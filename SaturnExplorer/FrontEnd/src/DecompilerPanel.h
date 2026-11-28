@@ -186,7 +186,7 @@ public:
         // Update, a navigation, another source) can change what is saved or what the header says about it.
         decomp::DecompileResult result;                          // the function's answer
         std::shared_ptr<const decomp::MemorySnapshot> snapshot;  // the memory it was decompiled from; null if no longer held
-        std::string text;                                        // what Copy Function copies for it
+        std::string text;                                        // what Copy Function copies for it, less the stale mark
         std::string source;                                      // the view's label for that memory ("live, paused", ...)
     };
     void RequestExport(int cpu, uint32_t addr);
@@ -270,7 +270,7 @@ public:
     const char* EntryText() const { return mEntryBuf; }
     bool EntryBoxActive() const { return mEntryActive; }   // the box has the keyboard focus (tests)
     // The marks Copy Line and Copy Function put in front of the text (A8-21): C comments, "" when the output is current and certain.
-    std::string CopyMarks() const;
+    std::string CopyMarks(bool staleMark = true) const;   // the export leaves the stale mark out: its header names the frame
     // The register hint the last Draw showed for a register-target call at the halt, or "".
     const std::string& HintText() const { return mHintText; }
     // The user notes the last Draw attached to each shown line ("" for none), by line index.

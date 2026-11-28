@@ -885,6 +885,7 @@ void TestFunctionExportWhileRunning()
         // The outcome owns what it settled on.
         CHECK(o.result.entry == entry && o.snapshot && o.snapshot->key == o.result.key);
         CHECK(Has(o.text, o.result.Text().c_str()) && o.source == "test");
+        CHECK(!Has(o.text, "stale"));   // the view has moved on by now, but the file's header names the frame
     }
     // Still cancelled by another navigation while it waits.
     f.gate.Close();

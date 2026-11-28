@@ -274,7 +274,9 @@ void DecompilerPanel::EndExport(bool ok, std::string error)
     if (!ok) return;
     mExportOutcome.result = mShown;
     if (mSnap && mSnap->key == mShown.key) mExportOutcome.snapshot = mSnap;
-    mExportOutcome.text = FunctionText();
+    // Without the stale mark: the file's header names the frame, and an answer from a running emulator is "stale" against the
+    // view a frame after it arrives, which says nothing about the file.
+    mExportOutcome.text = CopyMarks(false) + mShown.Text();
     mExportOutcome.source = mInspectionSource;
 }
 
@@ -819,12 +821,12 @@ bool DecompilerPanel::EnterAsksTarget() const
 // truncated, bad data, unimplemented, the engine's cautions, an address the flow does not reach, the entry's doubt). They are the marks
 // a reader had in front of them when choosing Copy; pasted, the text is read where they are not, so they go first as C comments (A8-21).
 // Nothing for output that is current and certain: the copy is then the pseudocode and nothing else.
-std::string DecompilerPanel::CopyMarks() const
+std::string DecompilerPanel::CopyMarks(bool staleMark) const
 {
     if (!mShownValid || mShown.status != DecompileStatus::Ok) return std::string();
     const auto comment = CCommentLine;
     std::string out;
-    if (ShownStale())
+    if (staleMark && ShownStale())
         out += comment(std::string(EmulatorMovedOn() ? Fmt("[stale: frame %llu] ", static_cast<unsigned long long>(mShown.key.frameNumber))
                                                        : std::string("[stale] ")) + StaleTooltip());
     bool unimplemented = false;
