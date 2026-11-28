@@ -377,8 +377,9 @@ SaveOutcome WebPlatform::SaveFile(const char* suggestedName, const void* data, s
     // failure at the flush inside close are all reported, and the previous contents of 'path'
     // survive a failure instead of being truncated before the first byte is written.
     std::string error;
-    return WriteFileAtomically(path, data, size, error) ? SaveOutcome::Saved
-                                                        : SaveOutcome::Failed;
+    if (!WriteFileAtomically(path, data, size, error)) return SaveOutcome::Failed;
+    mLastSavedPath = path;
+    return SaveOutcome::Saved;
 #endif
 }
 

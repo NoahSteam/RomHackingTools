@@ -113,7 +113,7 @@ private:
     void DumpMemory(IPlatform& platform);
     // Turn a SaveOutcome into the operation banner + log line. Returns true only for a real
     // save, so a caller can skip whatever it would have said about the file afterwards.
-    bool ReportSave(SaveOutcome outcome, const std::string& what);
+    bool ReportSave(SaveOutcome outcome, const std::string& what, const IPlatform* platform = nullptr);
     // Complain loudly if a save of the displayed frame is running before that frame has been
     // chosen. See the definition; 'what' names the feature for the message.
     void WarnIfNotFromDisplayedSnapshot(const char* what);

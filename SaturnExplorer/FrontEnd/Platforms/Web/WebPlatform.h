@@ -57,6 +57,7 @@ public:
     // Web: trigger a browser download of the blob. Native desktop: write it to the
     // current directory under 'suggestedName'.
     SaveOutcome SaveFile(const char* suggestedName, const void* data, size_t size) override;
+    std::string LastSavedPath() const override { return mLastSavedPath; }
 
     // Native desktop only (zenity/kdialog/osascript for the folder picker; the OS
     // file manager for reveal). On the web these keep the base "unsupported" default.
@@ -116,6 +117,7 @@ private:
 #if defined(SE_NATIVE_MENUBAR)
     MacMenuBar    mMenuBar;              // native macOS menu bar attached to [NSApp mainMenu]
 #endif
+    std::string mLastSavedPath;   // the path the last successful SaveFile wrote (LastSavedPath)
 };
 
 }  // namespace sfe

@@ -92,6 +92,11 @@ public:
     // for a file that was never written. FileWrite.h does this correctly; use it.
     virtual SaveOutcome SaveFile(const char* suggestedName, const void* data, size_t size) = 0;
 
+    // Where the last SaveFile that returned Saved put the file: the path the user chose in the
+    // dialog, which need not be the suggested name. Empty when there is no such path to name (a
+    // browser download, a test stub); callers then fall back to the suggested name.
+    virtual std::string LastSavedPath() const { return std::string(); }
+
     // --- Optional capabilities (default: unsupported). Used by the game-data
     // search: pick the data folder, and reveal a found file in the OS file
     // manager. Not pure-virtual so a backend that can't offer them (e.g. the web
