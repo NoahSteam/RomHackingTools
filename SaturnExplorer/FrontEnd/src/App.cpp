@@ -8473,7 +8473,9 @@ void App::DrawToolbar(std::vector<TopBarCommand>& commands)
                 {
                     if (ImGui::MenuItem("Help")) commands.emplace_back(TopBarCommandType::OpenHelp);
                     if (ImGui::MenuItem("Hardware Guides (web)...")) commands.emplace_back(TopBarCommandType::OpenGuides);
-                    if (ImGui::MenuItem("Profiler Reference (web)...")) commands.emplace_back(TopBarCommandType::OpenProfilerReference);
+                    for (int g = 0; g < kPanelGuideCount; ++g)
+                        if (ImGui::MenuItem((std::string(PanelGuideList()[g].label) + "...").c_str()))
+                            commands.emplace_back(TopBarCommandType::OpenPanelReference, g);
                     if (ImGui::MenuItem("Check for Updates...")) commands.emplace_back(TopBarCommandType::CheckForUpdates);
                     if (ImGui::MenuItem("About")) commands.emplace_back(TopBarCommandType::OpenAbout);
                     ImGui::EndMenu();
@@ -8522,7 +8524,9 @@ void App::DrawToolbar(std::vector<TopBarCommand>& commands)
             {
                 if (ImGui::MenuItem("Help")) commands.emplace_back(TopBarCommandType::OpenHelp);
                 if (ImGui::MenuItem("Hardware Guides (web)...")) commands.emplace_back(TopBarCommandType::OpenGuides);
-                if (ImGui::MenuItem("Profiler Reference (web)...")) commands.emplace_back(TopBarCommandType::OpenProfilerReference);
+                for (int g = 0; g < kPanelGuideCount; ++g)
+                    if (ImGui::MenuItem((std::string(PanelGuideList()[g].label) + "...").c_str()))
+                        commands.emplace_back(TopBarCommandType::OpenPanelReference, g);
                 ImGui::MenuItem("Check for Updates...", nullptr, false, false);
                 if (ImGui::MenuItem("About")) commands.emplace_back(TopBarCommandType::OpenAbout);
                 ImGui::EndPopup();
@@ -9614,9 +9618,10 @@ void App::ExecuteTopBarCommand(const TopBarCommand& command, IPlatform& platform
         // Plain-English hardware guides (audio / VDP1 / VDP2), hosted on GitHub Pages.
         platform.OpenURL(kGuidesSiteUrl);
         break;
-    case TopBarCommandType::OpenProfilerReference:
-        // web/guides/profiler-reference.html, published with the guides.
-        platform.OpenURL((std::string(kGuidesSiteUrl) + "profiler-reference.html").c_str());
+    case TopBarCommandType::OpenPanelReference:
+        // A page of web/guides, published with the guides. A stale index (none today) opens nothing.
+        if (command.index >= 0 && command.index < kPanelGuideCount)
+            platform.OpenURL((std::string(kGuidesSiteUrl) + PanelGuideList()[command.index].page).c_str());
         break;
     case TopBarCommandType::CheckForUpdates:
         mOpenUpdate = true;

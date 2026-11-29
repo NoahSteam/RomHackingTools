@@ -356,6 +356,19 @@ static void TestNativeMenuIdDecoding()
     CHECK(NativeMenuDecodeIndexedId(kMenuIdDumpTexBase + kLayerNbg2, 2, 2, 2, a));
     CHECK(a.command == MenuCommand::DumpTextures && a.index == kLayerNbg2);
     CHECK(!NativeMenuDecodeIndexedId(kMenuIdDumpTexBase + kNativeMenuTextureLayers, 2, 2, 2, a));
+    // Help > ... Reference (web): one id per guide page, carrying its PanelGuideList index through
+    // to the command that opens it. The range ends with the table.
+    CHECK(kMenuIdDumpTexBase + kNativeMenuTextureLayers <= kMenuIdGuideBase);
+    CHECK(NativeMenuDecodeIndexedId(kMenuIdGuideBase + 1, 2, 2, 2, a));
+    CHECK(a.command == MenuCommand::OpenPanelReference && a.index == 1);
+    CHECK(!NativeMenuDecodeIndexedId(kMenuIdGuideBase + kPanelGuideCount, 2, 2, 2, a));
+    {
+        TopBarCommand c;
+        CHECK(NativeMenuActionToCommand(NativeMenuAction(MenuCommand::OpenPanelReference, 1), c));
+        CHECK(c.type == TopBarCommandType::OpenPanelReference && c.index == 1);
+        CHECK(std::string(PanelGuideList()[0].page) == "profiler-reference.html");
+        CHECK(std::string(PanelGuideList()[1].page) == "sh2-reference.html");
+    }
 
     // The list counts bound the variable-length groups, so an id past the end of a list
     // decodes as nothing rather than as the next group's command.

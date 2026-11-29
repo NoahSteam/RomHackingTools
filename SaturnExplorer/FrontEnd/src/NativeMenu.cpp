@@ -31,6 +31,16 @@ const NativeMenuTextureLayer* NativeMenuTextureLayerList()
     return kLayers;
 }
 
+const PanelGuide* PanelGuideList()
+{
+    // The order the guides index lists them: the profiler first, then the panel pages.
+    static const PanelGuide kGuides[kPanelGuideCount] = {
+        { "Profiler Reference (web)",      "profiler-reference.html" },
+        { "SH-2 Assembly Reference (web)", "sh2-reference.html" },
+    };
+    return kGuides;
+}
+
 std::string BuildNativeMenuStructureKey(const NativeMenuState& state)
 {
     // Labels + list contents only. The \x1f / \x1e control bytes separate items and lists so two
@@ -59,6 +69,7 @@ bool NativeMenuDecodeIndexedId(int id, size_t emulatorCount, size_t recentRomCou
         { kMenuIdEmuLoadBase,   kNativeStateSlots,         MenuCommand::LoadEmulatorState },
         { kMenuIdEmuSaveBase,   kNativeStateSlots,         MenuCommand::SaveEmulatorState },
         { kMenuIdDumpTexBase,   kNativeMenuTextureLayers,  MenuCommand::DumpTextures },
+        { kMenuIdGuideBase,     kPanelGuideCount,          MenuCommand::OpenPanelReference },
     };
     for (const Group& g : groups)
     {
@@ -114,7 +125,7 @@ bool NativeMenuActionToCommand(const NativeMenuAction& a, TopBarCommand& out)
     case MenuCommand::ShowInputSettings: out = TopBarCommand(TopBarCommandType::ShowWindow, kControllerPanel); return true;
     case MenuCommand::OpenHelp:          out = TopBarCommand(TopBarCommandType::OpenHelp); return true;
     case MenuCommand::OpenGuides:        out = TopBarCommand(TopBarCommandType::OpenGuides); return true;
-    case MenuCommand::OpenProfilerReference: out = TopBarCommand(TopBarCommandType::OpenProfilerReference); return true;
+    case MenuCommand::OpenPanelReference: out = TopBarCommand(TopBarCommandType::OpenPanelReference, a.index); return true;
     case MenuCommand::CheckForUpdates:   out = TopBarCommand(TopBarCommandType::CheckForUpdates); return true;
     case MenuCommand::OpenAbout:         out = TopBarCommand(TopBarCommandType::OpenAbout); return true;
 

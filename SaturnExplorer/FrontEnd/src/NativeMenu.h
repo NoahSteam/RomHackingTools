@@ -42,7 +42,8 @@ enum : int
     kMenuIdLoadStateBase = 0xEC00,   // + save-state slot
     kMenuIdEmuLoadBase   = 0xED00,   // + the emulator's own save-state slot
     kMenuIdEmuSaveBase   = 0xED80,   // + the emulator's own save-state slot (save)
-    kMenuIdDumpTexBase   = 0xEE00    // + LayerId (Data > Dump Textures)
+    kMenuIdDumpTexBase   = 0xEE00,   // + LayerId (Data > Dump Textures)
+    kMenuIdGuideBase     = 0xEE40    // + PanelGuideList index (Help > ... Reference (web))
 };
 
 // How many layers "Data > Dump Textures" offers: the VDP1 sprite layer plus the five VDP2
@@ -63,6 +64,17 @@ struct NativeMenuTextureLayer
 // kNativeMenuTextureLayers entries, in display order (the sprite layer first, matching the
 // layer viewer tabs).
 const NativeMenuTextureLayer* NativeMenuTextureLayerList();
+
+// The panel reference pages on the guides site, one Help-menu entry each. One table, so the ImGui
+// menus, both native menu bars and the command handler cannot disagree on the order, a label or a
+// page. Add an entry only once its page exists in web/guides.
+struct PanelGuide
+{
+    const char* label;   // "Profiler Reference (web)": each menu adds its own ellipsis
+    const char* page;    // the file under web/guides, e.g. "profiler-reference.html"
+};
+constexpr int kPanelGuideCount = 2;
+const PanelGuide* PanelGuideList();
 
 // VDP layer/overlay toggles, in the order the ImGui "Layers" menu lists them. Carried as
 // the index of a NativeMenuAction whose command is LayerToggle; App maps each to the matching
@@ -139,7 +151,7 @@ enum class MenuCommand
     // Help
     OpenHelp,
     OpenGuides,
-    OpenProfilerReference,
+    OpenPanelReference,   // uses index (PanelGuideList)
     CheckForUpdates,
     OpenAbout,
     // View-only toggles (handled directly by App, not via the command queue)
@@ -156,7 +168,8 @@ enum class MenuCommand
 };
 
 // One menu selection reported back to App. `index` is meaningful only for the commands
-// noted above (SelectEmulator, SelectRecentRom, ToggleWindow, LayerToggle, DumpTextures).
+// noted above (SelectEmulator, SelectRecentRom, ToggleWindow, LayerToggle, DumpTextures,
+// OpenPanelReference).
 struct NativeMenuAction
 {
     MenuCommand command = MenuCommand::None;
