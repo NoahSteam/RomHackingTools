@@ -124,6 +124,8 @@ Watches, assembly comments and function names have explicit load/save methods ca
 - Step Out requires a recorded return and consistency checks; PR can be overwritten by nested calls. A heuristic caller chain is useful for navigation, not proof of a safe return target (`ChooseStepOutTarget`).
 - SH-2 registers are read-only in `DrawSh2Registers`; the public host API provides no register write operation.
 - Condition evaluation fails open on syntax/resolution errors, so a broken guard does not silently swallow a stop (`ConditionEval`).
+- `ConditionValidate` checks names as well as grammar (r0-r15, pc, pr, sr, gbr, vbr, mach, macl, frame, cycle), so the Breakpoints guard box and the Tracepoint editor's Condition field say "unknown value" as it is typed, rather than the guard failing open at every halt. `FormatString`'s `IsKnownName` uses the same spelling (no sign, no leading zero).
+- The Access Log starts its watch with `BreakpointManager::StartAccessWatch`, which refuses (with the reason shown under the controls) when the user already has a breakpoint of that address, kind and size: `AddMemory` de-duplicates, so it would otherwise hand back the user's breakpoint, switch it to logging, and Stop would delete it.
 - Tracepoint memory is sampled later than its captured hit registers. Non-log action effects are cleared by `Normalize`, rather than implied by editor/model fields.
 
 ## Testing and verification
