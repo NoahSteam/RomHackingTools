@@ -193,7 +193,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   <ul>
     <li><b>Live and running.</b> The listing follows the program counter and re-reads code every frame. You can set breakpoints and tracepoints, patch code and use <span class="ui">Run to Here</span>.</li>
     <li><b>Live and paused</b> (<span class="ui">Run → Pause</span>, F6). Everything holds still. The stepping buttons do not appear: they need a stop at a breakpoint, a step, or <span class="ui">Run to Here</span>.</li>
-    <li><b>Live and halted</b> at a breakpoint or after a step. The stepping buttons appear and the halted row turns red.</li>
+    <li><b>Live and halted</b> at a breakpoint or after a step. The stepping buttons appear. The halted row is red when a breakpoint stopped the game, green after a step.</li>
     <li><b>A recorded frame</b> (scrubbed back). The listing and registers are that frame's. See <a href="#recorded">Recorded frames</a>.</li>
   </ul>
 </section>
@@ -215,7 +215,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
     <li><b>Run control.</b> Shown only while the emulator is halted at a breakpoint or a step. See <a href="#stepping">Running and stepping</a>.</li>
     <li><b>Columns.</b> The margin, <span class="ui">Address</span>, <span class="ui">Bytes</span> (the 16-bit instruction word), <span class="ui">Instr</span> (mnemonic), <span class="ui">Operands</span> and <span class="ui">Comment</span>. Drag a column edge to resize it. A line between the header and the columns is kept for <a href="#editing">edit results</a> and the <a href="#recorded">recorded-frame note</a>.</li>
     <li><b>Margin.</b> A red dot is a breakpoint, a dim dot a disabled breakpoint, a blue diamond a tracepoint. Click the margin to add or remove a breakpoint. See <a href="#breakpoints">Breakpoints and tracepoints</a>.</li>
-    <li><b>Program counter row.</b> A <code>&gt;</code> marks it. Green while running or paused; red while halted at a breakpoint or step.</li>
+    <li><b>Program counter row.</b> A <code>&gt;</code> marks it. Red when a breakpoint or watchpoint stopped the game on it; green otherwise, including after a step or <span class="ui">Run to Here</span>.</li>
     <li><b>Selected address.</b> Click an address to select its row; Shift-click another to select a range. The selection is what <span class="ui">Find … in data directory</span> searches for and what F2 edits. Double-click an address to show it in the <span class="ui">Memory</span> panel.</li>
     <li><b>Branch target.</b> Blue addresses are links: click one to jump to that code.</li>
     <li><b>Generated comment.</b> A plain-English reading of the instruction, using the current register and memory values. See <a href="#comments">Comments</a>.</li>
@@ -259,8 +259,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
     <li><b>Literal loads</b>: <code>= [0601007C] = 0x78</code>, the address read and the value there now.</li>
     <li><b>Other memory moves</b>: <code>load long</code>, <code>store word</code> and so on.</li>
   </ul>
-  <p>Double-click a comment to type your own note there, then press Enter. An empty note removes it. Notes replace the generated comment, are shared by both CPUs, and are saved to <code>assembly_comments.txt</code> in the folder Saturn Explorer was started from. <span class="ui">Data → Dump SH-2...</span> and <span class="ui">Export SH-2 Function</span> include them.</p>
-  <p class="caveat"><strong>Where to double-click.</strong> Only the comment's text responds. On a row with no generated comment, double-click the first few pixels of the cell, or use <span class="ui">Edit Comment</span> from the right-click menu.</p>
+  <p>Double-click anywhere in a row's <span class="ui">Comment</span> cell to type your own note there, then press Enter. Esc leaves the note as it was. An empty note removes it. Notes replace the generated comment, are shared by both CPUs, and are saved to <code>assembly_comments.txt</code> in the folder Saturn Explorer was started from. <span class="ui">Data → Dump SH-2...</span> and <span class="ui">Export SH-2 Function</span> include them.</p>
   <h3 id="data">Data between functions</h3>
   <p>The panel decodes every 16-bit word as an instruction and does not know where code ends. Words that are not valid instructions are shown as <code>.word</code>. Data that happens to decode is shown as an instruction.</p>
   <figure class="shot">
@@ -293,7 +292,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
       <tr><td>Click an address; Shift-click another</td><td>Select one row; select a range.</td></tr>
       <tr><td>Double-click an address</td><td>Show it in the Memory panel.</td></tr>
       <tr><td>Double-click Bytes or Instr; F2 on the one selected row</td><td>Edit the instruction (<a href="#assemble">Assemble</a>).</td></tr>
-      <tr><td>Double-click a comment</td><td>Edit your note.</td></tr>
+      <tr><td>Double-click the Comment cell</td><td>Edit your note.</td></tr>
       <tr><td>Enter / Esc in an edit box</td><td>Write / cancel.</td></tr>
       <tr><td>F6</td><td>Pause or resume the emulator (the app's shortcut, not the panel's).</td></tr>
       <tr><td>F10</td><td>Advance one frame while paused (the app's shortcut). It does not step one instruction.</td></tr>
@@ -320,6 +319,11 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
     <a class="full" href="img/sh2/step-out-tooltip.png" title="Open full size"><img src="img/sh2/step-out-tooltip.png" width="1233" height="112" alt="The pointer over the greyed Step Out button, with the tooltip: no recorded call covers this frame, and PR is overwritten by any call the function makes, so its return address cannot be told from the stack alone."></a>
     <figcaption>In V1's main loop there is no caller to return to, so Step Out is unavailable.</figcaption>
   </figure>
+  <p>The halted row's colour says why the game stopped. It is red only when one of your breakpoints or watchpoints stopped it, as in the <a href="#tour">tour</a>. After <span class="ui">Step Into</span>, <span class="ui">Step Over</span>, <span class="ui">Step Out</span> or <span class="ui">Run to Here</span> it is the ordinary green, and the breakpoint you came from keeps its red dot. The Call Stack panel's heading says the same thing in words: <span class="ui">BREAKPOINT HIT</span> or <span class="ui">STEPPED</span>.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/stepped-row.png" title="Open full size"><img src="img/sh2/stepped-row.png" width="1233" height="432" alt="The panel after Step Into from a breakpoint: the run-control row (box 1), the red breakpoint dot on 06010032 (box 2), and the halted row 06010034 mov.l r0,@(0x8,r14) tinted green with the PC arrow (box 3)."></a>
+    <figcaption>One Step Into after the breakpoint at <code>06010032</code>: still halted (1), the breakpoint keeps its dot (2), and the new row is green (3).</figcaption>
+  </figure>
   <p>A frame pause (F6) is not a halt: the listing holds still with a green PC row, but there is no run-control row. To step from there, set a breakpoint or use <span class="ui">Run to Here</span>.</p>
   <figure class="shot">
     <a class="full" href="img/sh2/paused-pc-row.png" title="Open full size"><img src="img/sh2/paused-pc-row.png" width="1233" height="462" alt="The panel while the emulator is paused with F6: one header row, no stepping buttons, and the PC row 0601002A sleep tinted green and boxed in yellow."></a>
@@ -341,7 +345,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   <h2>Editing code</h2>
   <p>You can rewrite an instruction or the constant a PC-relative load reads. Edits write through to the source: a live emulator gets them at its next frame, and a recorded frame keeps them on that frame. A source that cannot be written greys out the menu items; hover for the reason.</p>
   <h3 id="assemble">Assemble an instruction</h3>
-  <p>Double-click the <span class="ui">Bytes</span> or <span class="ui">Instr</span> cell, press F2 with one row selected, or choose <span class="ui">Assemble...</span>. Type the instruction the way the listing shows it. While you type, <span class="ui">Bytes</span> previews the encoding and <span class="ui">Comment</span> shows any problem. Press Enter to write, Esc to cancel.</p>
+  <p>Double-click the <span class="ui">Bytes</span> or <span class="ui">Instr</span> cell, press F2 with one row selected, or choose <span class="ui">Assemble...</span>. Type the instruction the way the listing shows it. A branch or call target can also be a function's name, or <code>sub_</code> and its work-RAM address: <code>bsr sub_010138</code> assembles to the same <code>B089</code> as <code>bsr 0x06010138</code>. While you type, <span class="ui">Bytes</span> previews the encoding and <span class="ui">Comment</span> shows any problem. Press Enter to write, Esc to cancel.</p>
   <figure class="shot">
     <a class="full" href="img/sh2/assemble-edit.png" title="Open full size"><img src="img/sh2/assemble-edit.png" width="1233" height="272" alt="Row 06010024 being edited: Bytes previews 6003, the edit box holds mov r0,r0, and the comment reads Enter assembles, Esc cancels. The row is boxed in yellow."></a>
     <figcaption>Replacing a <code>nop</code> with <code>mov r0,r0</code>; Bytes previews <code>6003</code>.</figcaption>
@@ -407,7 +411,7 @@ func_0x06010478:
   <h2>Right-click menu</h2>
   <p>Right-click any cell of a row. Right-clicking an operand aims the memory items at that operand; elsewhere they use the instruction's first memory operand.</p>
   <figure class="shot narrow">
-    <a class="full" href="img/sh2/context-menu.png" title="Open full size"><img src="img/sh2/context-menu.png" width="570" height="476" alt="The right-click menu opened on row 0601003A: Toggle Breakpoint, Toggle Tracepoint, Create Tracepoint..., Run to Here, Follow Branch (greyed), Goto Decompiled Function, Goto Decompiled Line, Export SH-2 Function, Export Decompiled Code, Add Operand to Watch, Copy Address, Copy Instruction, Assemble... F2, Edit Literal Value..., Edit Comment, Clear Comment (greyed), View Address in Memory, Find this instruction in data directory (2 bytes), Set PC Here (greyed)."></a>
+    <a class="full" href="img/sh2/context-menu.png" title="Open full size"><img src="img/sh2/context-menu.png" width="565" height="485" alt="The right-click menu opened on row 0601003A: Toggle Breakpoint, Toggle Tracepoint, Create Tracepoint..., Run to Here, Follow Branch (greyed), Goto Decompiled Function, Goto Decompiled Line, Export SH-2 Function, Export Decompiled Code, Add Operand to Watch, Copy Address, Copy Instruction, Assemble... F2, Edit Literal Value..., Edit Comment, Clear Comment (greyed), View Address in Memory, Find this instruction in data directory (2 bytes)."></a>
     <figcaption>The menu on a PC-relative load, so <span class="ui">Edit Literal Value...</span> is available.</figcaption>
   </figure>
   <dl>
@@ -429,7 +433,6 @@ func_0x06010478:
     <dt>Clear Comment</dt><dd>Remove your note. Greyed when there is none.</dd>
     <dt>View Address in Memory</dt><dd>Open the Memory panel at the operand's address, or at the instruction's own address if it has none.</dd>
     <dt>Find this instruction / selected instructions in data directory (N bytes)</dt><dd>Search the game's files in the Data Directory for these code bytes, to find which file holds this code. With a range selected (Shift-click) it searches all of it, up to 4 KB. Results open in <span class="ui">Data Search Results</span>.</dd>
-    <dt>Set PC Here</dt><dd>Always greyed in this version.</dd>
   </dl>
   <p>The decompiler items appear only in builds that include the decompiler.</p>
 </section>
@@ -467,7 +470,7 @@ func_0x06010478:
   <table>
     <thead><tr><th>Message</th><th>Where</th><th>Meaning</th><th>What to do</th></tr></thead>
     <tbody>
-      <tr><td>No SH-2 state in this source. Load a savestate (or connect a live Yabause) that provides CPU registers.</td><td>Panel body</td><td>Nothing is loaded, or the source has no SH-2 registers.</td><td>Connect to the emulator or load a savestate.</td></tr>
+      <tr><td>No SH-2 state in this source. Connect to a live emulator (Session &gt; Source &gt; Connect to Emulator) or load a savestate that provides CPU registers.</td><td>Panel body</td><td>Nothing is loaded, or the source has no SH-2 registers.</td><td>Connect with <span class="ui">Session → Source → Connect to Emulator (live)</span>, or load a savestate.</td></tr>
       <tr><td>PC --------</td><td>Header</td><td>No registers to read.</td><td>As above.</td></tr>
       <tr><td><code>----</code> and <code>????</code> in a row</td><td>Listing</td><td>That address cannot be read from this source.</td><td>Go to a readable area, such as work RAM.</td></tr>
       <tr><td>(halted on the master SH-2) / (halted on the slave SH-2)</td><td>Run-control row</td><td>You are viewing the CPU that did not halt; stepping is greyed out.</td><td>Switch the CPU selector.</td></tr>
@@ -483,6 +486,10 @@ func_0x06010478:
     </tbody>
   </table>
   </div>
+  <figure class="shot">
+    <a class="full" href="img/sh2/no-sh2-state.png" title="Open full size"><img src="img/sh2/no-sh2-state.png" width="1233" height="122" alt="The panel with no source: PC --------, and the message No SH-2 state in this source. Connect to a live emulator (Session &gt; Source &gt; Connect to Emulator) or load a savestate that provides CPU registers, boxed in yellow."></a>
+    <figcaption>After <span class="ui">Disconnect (live)</span>: no registers to show.</figcaption>
+  </figure>
 </section>
 
 <section id="terms">
@@ -493,11 +500,11 @@ func_0x06010478:
     <dt>PR</dt><dd>Procedure register: holds the return address after a call. A further call overwrites it, which is why the return address is not always known.</dd>
     <dt>Delay slot</dt><dd>The instruction right after a delayed branch (<code>bra</code>, <code>bsr</code>, <code>jmp</code>, <code>rts</code> and others). It runs before the branch takes effect.</dd>
     <dt>Literal pool</dt><dd>Constants stored next to the code, read with <code>mov.w</code> or <code>mov.l @(disp,pc)</code>. The SH-2 cannot load a 32-bit constant any other way.</dd>
-    <dt>Halt</dt><dd>The emulator stopped at a breakpoint, a step or Run to Here, so you can step instruction by instruction. Different from a frame pause.</dd>
+    <dt>Halt</dt><dd>The emulator stopped at a breakpoint, a step or Run to Here, so you can step instruction by instruction. Different from a frame pause. Only a halt at one of your breakpoints or watchpoints turns the row red.</dd>
     <dt>Tracepoint</dt><dd>A marker that writes to the Log each time the instruction runs, without stopping.</dd>
     <dt>T bit</dt><dd>The flag compare instructions set and <code>bt</code>/<code>bf</code> test.</dd>
   </dl>
-  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>361cf03</code> (v1.6).</p>
+  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>361cf03</code> (v1.6) plus the SH-2 panel fixes on <code>fix/sh2-panel-issues</code> (<code>f2ecce8</code>). The menu, the stepped row and the no-source message were retaken on that build.</p>
 </section>
 
 <footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Assembly Reference (web).</footer>
