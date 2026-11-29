@@ -1179,9 +1179,6 @@ void AssemblyPanel::Draw(se_context* ctx, IMemoryBackend& backend, BreakpointMan
                     req.findBytes = std::move(selBytes);
                     req.findLabel = lbl;
                 }
-                ImGui::BeginDisabled();
-                ImGui::MenuItem("Set PC Here");
-                ImGui::EndDisabled();
                 ImGui::EndPopup();
             }
 
