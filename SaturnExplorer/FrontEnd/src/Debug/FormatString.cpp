@@ -30,12 +30,10 @@ bool IsKnownName(const std::string& n)
     if (n == "pc" || n == "pr" || n == "sr" || n == "gbr" || n == "vbr" ||
         n == "mach" || n == "macl" || n == "frame" || n == "cycle")
         return true;
-    if (n.size() >= 2 && n[0] == 'r')
-    {
-        char* end = nullptr;
-        long i = std::strtol(n.c_str() + 1, &end, 10);
-        return end && *end == '\0' && i >= 0 && i <= 15;
-    }
+    // r0..r15, digits only and no leading zero, as App's context (Sh2RegIndexFromName) reads them: strtol took a sign
+    // and leading zeros, so "r+5" or "r05" validated and then printed "?" (no value) when the tracepoint fired.
+    if (n.size() == 2 && n[0] == 'r' && std::isdigit(static_cast<unsigned char>(n[1]))) return true;
+    if (n.size() == 3 && n[0] == 'r' && n[1] == '1' && n[2] >= '0' && n[2] <= '5') return true;
     return false;
 }
 
@@ -66,7 +64,8 @@ bool ParseSpec(const std::string& raw, Spec& out, std::string& err)
     if (c == 'x')
     {
         out.fmt = Spec::Fmt::Hex;
-        out.upper = (raw.size() && (raw[0] == 'X'));
+        const std::string t = Trim(raw);   // "{r5: X8}": the case is the spec's, not the blank's before it
+        out.upper = (t.size() && (t[0] == 'X'));
         out.hexWidth = num.empty() ? 0 : std::atoi(num.c_str());
         out.size = out.hexWidth ? widthToSize(out.hexWidth) : 4;
         return true;
@@ -129,7 +128,7 @@ bool ResolveAddr(const std::string& expr, const IFormatContext& ctx, uint32_t& o
     {
         if (!ctx.GetValue(low, base)) { err = "no value for '" + e + "'"; return false; }
     }
-    else if (e.size() && (std::isdigit(static_cast<unsigned char>(e[0])) || e[0] == '-'))
+    else if (e.size() && std::isdigit(static_cast<unsigned char>(e[0])))   // as ValidateAddr: no sign
     {
         base = static_cast<uint32_t>(std::strtoul(e.c_str(), nullptr, 0));
     }
