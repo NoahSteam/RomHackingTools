@@ -70,6 +70,12 @@ namespace sfe
 namespace
 {
 
+// Monotonic host seconds, for stamping profiler records on arrival (Emulation Speed). Lives here so the
+// profiler model and panel never read a clock themselves and stay unit-testable.
+double ProfilerClockSeconds()
+{
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 // The web guides (SaturnExplorer/web/guides), deployed to GitHub Pages by saturn-explorer-guides.yml.
 const char* const kGuidesSiteUrl = "https://noahsteam.github.io/RomHackingTools/";
@@ -4895,6 +4901,8 @@ void App::UpdateProfiler()
     {
         se_live_perf_frame batch[32];
         uint32_t n;
+        // One stamp per drain: records of a batch arrive together, so this is the best the front end knows.
+        const double arrival = ProfilerClockSeconds();
         while ((n = se_live_drain_perf(&mDataSource, batch, 32)) != 0)
         {
             for (uint32_t i = 0; i < n; ++i)
@@ -4922,6 +4930,8 @@ void App::UpdateProfiler()
                 f.newestSeq = in.newest_seq;
                 f.functions = (in.flags & SE_LIVE_PROF_FUNCTIONS) != 0;
                 const uint32_t counters = std::min<uint32_t>(in.counter_count, SE_PERF_COUNT);
+                f.counterCount = counters;
+                f.arrivalSec = arrival;   // when the front end got it: Emulation Speed's host clock
                 for (uint32_t k = 0; k < counters; ++k) f.c[k] = in.counters[k];
                 const uint32_t fns = std::min<uint32_t>(in.fn_count, SE_LIVE_PERF_FUNCTIONS);
                 f.fns.reserve(fns);
@@ -5004,6 +5014,7 @@ void App::DrawProfiler()
 {
     ProfilerPanel::Host host;
     host.live = mbLiveSource && mContext;
+    host.nowSec = ProfilerClockSeconds();
 #ifdef SE_ENABLE_LIVE
     host.hasCounters = host.live && LiveHas(SE_LIVE_CAP_PROFILER);
     host.canFunctions = host.live && LiveHas(SE_LIVE_CAP_PROF_FUNCTIONS);
@@ -8516,10 +8527,10 @@ void App::DrawToolbar(std::vector<TopBarCommand>& commands)
 
         char info[128];
         if (mbLiveSource)
-            std::snprintf(info, sizeof(info), "FPS %.1f | VDP1: %zu | Live connected",
+            std::snprintf(info, sizeof(info), "UI FPS %.1f | VDP1: %zu | Live connected",
                           ImGui::GetIO().Framerate, se_sprite_count(mContext));
         else if (mbHasData)
-            std::snprintf(info, sizeof(info), "FPS %.1f | VDP1: %zu | Static dump",
+            std::snprintf(info, sizeof(info), "UI FPS %.1f | VDP1: %zu | Static dump",
                           ImGui::GetIO().Framerate, se_sprite_count(mContext));
         else
             info[0] = '\0';
@@ -8530,6 +8541,8 @@ void App::DrawToolbar(std::vector<TopBarCommand>& commands)
             ImGui::SameLine(infoX);
             ImGui::TextColored(mbLiveSource ? ui::Color(ImVec4(0.31f, 0.78f, 0.47f, 1.0f), ImVec4(0.086f,0.459f,0.235f,1.0f))
                                             : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), "%s", info);
+            ImGui::SetItemTooltip("How often this window redraws. It is not the game's frame rate: the Profiler's\n"
+                                  "Frame tab shows Game FPS and Emulation Speed.");
         }
     }
     ImGui::End();

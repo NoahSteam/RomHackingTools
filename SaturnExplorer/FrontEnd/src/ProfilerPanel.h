@@ -33,6 +33,9 @@ public:
         std::function<bool(uint32_t pc, uint32_t* entry)> functionContaining;
         std::function<void(int cpu, uint32_t address)> goToCode;      // show in SH-2 Assembly
         std::function<void(uint32_t address)> goToMemory;             // show in Memory
+        // The caller's monotonic clock in seconds (the same clock that stamped the records), or negative
+        // when unknown. Emulation Speed needs it to tell "paused" from "no record yet".
+        double   nowSec = -1.0;
         // The user is scrubbed back to a recorded frame (not live at the newest). Then every Frame /
         // Buses / Functions figure and the history marker are anchored at the record with exactly
         // this identity. scrubFrame is the displayed frame's number; scrubIdentityKnown says the
@@ -73,6 +76,10 @@ private:
     bool mFunctions = false;
     bool mPoolsVisible = false;
     int  mFnCpu = 0;             // 0 both, 1 master, 2 slave
+    // The record does not say NTSC or PAL; Game FPS and Emulation Speed convert frames to seconds with
+    // this assumption. 0 = NTSC (59.94 Hz), 1 = PAL (50 Hz).
+    int  mDisplayStd = 0;
+    double mNowSec = -1.0;       // Host::nowSec of the frame being drawn
     // The view resolved at the top of Draw. mViewEnd is the number of frames from the oldest that the
     // windows end at (Count() when live), mAnchor the marked record's index (-1 = none), and
     // mViewMissing means a scrubbed frame has no record: nothing per-frame is shown then.

@@ -149,7 +149,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
       <li data-section="averages"><a href="#averages">Understanding averages</a></li>
       <li data-section="open"><a href="#open">Open the profiler</a></li>
       <li data-section="top"><a href="#top">Top bar</a></li>
-      <li data-section="frame"><a href="#frame">Frame tab</a><ul class="subsections"><li><a href="#workloads">Additional examples</a></li><li><a href="#lost">Lost records</a></li></ul></li>
+      <li data-section="frame"><a href="#frame">Frame tab</a><ul class="subsections"><li><a href="#fps">Game FPS and Emulation Speed</a></li><li><a href="#workloads">Additional examples</a></li><li><a href="#lost">Lost records</a></li></ul></li>
       <li data-section="buses"><a href="#buses">Buses tab</a></li>
       <li data-section="memory"><a href="#memory">Memory tab</a></li>
       <li data-section="functions"><a href="#functions">Functions tab</a><ul class="subsections"><li><a href="#function-details">Technical details</a></li><li><a href="#function-examples">Tooltip examples</a></li></ul></li>
@@ -255,6 +255,19 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     </li>
     <li><b>History (0-100% of the frame, newest on the right).</b> One line per measure over the newest 600 frames: <span class="ui">Master SH-2 busy</span>, <span class="ui">Slave SH-2 busy</span> and <span class="ui">VDP1 command work</span>. The faint middle line is 50%. A frame that did not measure the value shows a short grey tick, and the line breaks where frames are missing.</li>
   </ol>
+
+  <h3 id="fps">Game FPS and Emulation Speed</h3>
+  <p>Two rows under the SH-2 bars. Both depend on the <span class="ui">Display Rate</span> list above the table, because the emulator does not say whether the game is NTSC (59.94 Hz) or PAL (50 Hz). Hover a row's name for its explanation.</p>
+  <ul>
+    <li><b>Game FPS.</b> How many new frames per second the game draws, as opposed to the fixed display rate. It reads <span class="ui">30.0 fps (8 of 16 frames drew)</span>: in 8 of the 16 display frames VDP1 started drawing. A game that updates every second frame and changes the frame buffer by hand reads about <span class="num">30</span>.</li>
+    <li><b>Reads the display rate in auto mode.</b> If VDP1 is set to restart its command table every display frame by itself (automatic draw start with 1-cycle frame-buffer change), it draws every frame whatever the game does, so a 30 fps game still reads about <span class="num">60</span>.</li>
+    <li><b>no VDP1 draws.</b> VDP1 started no drawing in the span, for example a game that only uses the VDP2 backgrounds. It is not 0 fps.</li>
+    <li><b>Counting limits.</b> Several draws within one display frame count once. A picture drawn across two display frames counts twice. A span needs at least 2 frames (<span class="ui">needs 2 or more frames</span>), and frames from an emulator that did not report the counter are left out (<span class="ui">not measured</span>).</li>
+    <li><b>Emulation Speed.</b> How fast the emulator runs against real time: <span class="num">100%</span> is full speed. It is the emulated time in the span divided by the real time the frames took to arrive, using frame numbers so dropped records do not skew it.</li>
+    <li><b>paused.</b> Shown while the emulator is paused or stepping, and for the first moments after resuming. Never a tiny or huge number. Slower than about <span class="num">3%</span> of real time also reads paused.</li>
+    <li><b>no timing.</b> The records have no frame number or arrival time (an older emulator), or the span is too short to measure. After a rewind or state load only the frames since it are used, so the figure appears again after a few frames.</li>
+    <li><b>Accuracy.</b> Frames arrive in batches, so a short span can be a few percent off. Both rows follow <span class="ui">Average over</span> and work on a scrubbed frame. The top bar's <span class="ui">UI FPS</span> is how often the window redraws, not the game's rate.</li>
+  </ul>
 
   <details class="extra" id="workloads">
   <summary>Additional examples: processor bars and History</summary>
@@ -464,6 +477,8 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
       <tr><td>No attributed frames in this window.</td><td>Functions</td><td>Attribution is off, or was off for the whole span.</td><td>Enable function timing and let the game run.</td></tr>
       <tr><td>Waiting for attributed frames...</td><td>Functions</td><td>Attribution is on but no timed frame has arrived yet. It stays while the emulator is paused or at a breakpoint.</td><td>Resume emulation and let a timed frame finish.</td></tr>
       <tr><td>No frame in this window carries the per-CPU split of the unlisted time (an older emulator). Choose both CPUs to see its functions.</td><td>Functions</td><td>With Master or Slave chosen on an older emulator. Choose <span class="ui">Both CPUs</span>.</td><td>Select Both CPUs, or update Mednafen.</td></tr>
+      <tr><td>no VDP1 draws / not measured / needs 2 or more frames</td><td>Game FPS</td><td>VDP1 started no drawing in the span / the emulator did not report the counter / the span holds fewer than 2 frames. None of them is 0 fps.</td><td>Use a longer <span class="ui">Average over</span>, or check the game draws with VDP1.</td></tr>
+      <tr><td>paused / no timing</td><td>Emulation Speed</td><td>The emulator is paused or stepping, or the records carry no frame number or arrival time, or the span is too short.</td><td>Resume emulation and wait a moment, or update Mednafen.</td></tr>
       <tr><td>not available</td><td>Frame, Buses</td><td>No frame in the span measured that value (an older emulator, or a figure the game has not produced yet). Never read it as zero.</td><td>Check emulator compatibility and whether the game has produced the value.</td></tr>
       <tr><td>(k of n frames)</td><td>after a value</td><td>Only k of the n frames in the span measured it. The value is the average over those k frames.</td><td>Read the average as covering only the measured frames.</td></tr>
       <tr><td>(all n frames)</td><td>68000 row</td><td>Shown when the Details line's idle/executing split covers fewer frames: the bar averages every frame, the Details line only the k that measured idle time.</td><td>Use the coverage labels when comparing the bar with Details.</td></tr>

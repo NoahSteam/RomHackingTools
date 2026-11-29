@@ -479,6 +479,70 @@ WindowShares ProfilerModel::Shares(size_t window, size_t end) const
     return out;
 }
 
+GameFpsWindow ProfilerModel::GameFps(size_t window, size_t end) const
+{
+    end = (std::min)(end, mCount);
+    GameFpsWindow out;
+    const size_t n = UsableFrames(window, end, &out.timelineCut);
+    out.measured.frames = n;
+    for (size_t k = 0; k < n; ++k)
+    {
+        const PerfFrame& f = At(end - 1 - k);
+        if (!f.HasDrawStartCounter()) continue;
+        ++out.measured.covered;
+        if (f.c[SE_PERF_VDP1_DRAW_STARTS] > 0) ++out.drew;
+    }
+    if (!out.measured.Any())                                   out.status = GameFpsWindow::Status::NoCounter;
+    else if (out.measured.covered < GameFpsWindow::kMinFrames) out.status = GameFpsWindow::Status::TooShort;
+    else if (out.drew == 0)                                    out.status = GameFpsWindow::Status::NoDrawing;
+    else                                                       out.status = GameFpsWindow::Status::Ok;
+    return out;
+}
+
+EmulationSpeedWindow ProfilerModel::EmulationSpeed(size_t window, size_t end, double displayHz, double nowSec) const
+{
+    end = (std::min)(end, mCount);
+    EmulationSpeedWindow out;
+    const size_t n = UsableFrames(window, end, &out.timelineCut);
+    if (n == 0 || !(displayHz > 0.0)) return out;
+    // Frame NUMBERS are the emulated clock, so a record that was dropped or evicted does not shorten it;
+    // they exist only on a v27 record with an identity.
+    auto stamped = [](const PerfFrame& f) { return !f.LegacyVdp1() && f.Has(SE_PERF_VALID_IDENTITY) && f.arrivalSec >= 0.0; };
+    const PerfFrame& newest = At(end - 1);
+    if (!stamped(newest)) return out;
+    // Live and silent: nothing arrived for a while. (A scrubbed window ends earlier in the ring and is
+    // judged by its own records.)
+    if (end == mCount && nowSec >= 0.0 && nowSec - newest.arrivalSec > kEmuPauseGapSec)
+    {
+        out.state = EmulationSpeedWindow::State::Paused;
+        return out;
+    }
+    size_t used = 1;
+    bool gapCut = false;
+    for (size_t k = 1; k < n; ++k)
+    {
+        const PerfFrame& older = At(end - 1 - k);
+        const PerfFrame& newer = At(end - k);
+        if (!stamped(older)) break;
+        if (newer.arrivalSec - older.arrivalSec > kEmuPauseGapSec) { gapCut = true; break; }
+        if (older.frameNo >= newer.frameNo || older.arrivalSec > newer.arrivalSec) break;   // not one run
+        ++used;
+    }
+    const PerfFrame& oldest = At(end - used);
+    out.hostSec = newest.arrivalSec - oldest.arrivalSec;
+    out.frameSpan = static_cast<size_t>(newest.frameNo - oldest.frameNo);
+    if (used < 2 || out.hostSec < kEmuMinHostSec)
+    {
+        // Right after a pause the first records follow a long gap: say "paused" until there is a span to
+        // divide by, rather than a tiny or huge ratio.
+        if (gapCut) out.state = EmulationSpeedWindow::State::Paused;
+        return out;
+    }
+    out.speed = (static_cast<double>(out.frameSpan) / displayHz) / out.hostSec;
+    out.state = EmulationSpeedWindow::State::Running;
+    return out;
+}
+
 bool ProfilerModel::FindIdentity(uint32_t timelineId, uint64_t frameNo, size_t* index) const
 {
     // Identity only: a frame number alone repeats across timelines (a rewind replays them), and a

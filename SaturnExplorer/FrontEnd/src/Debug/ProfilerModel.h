@@ -55,6 +55,13 @@ struct PerfFrame
     // Counter 5 means something: a v26 record's all-or-nothing figure, or a v27 record's integrated
     // one (SE_PERF_VALID_SSH2_INT). A v27 record without the bit has no slave on-time.
     bool SlaveOnTimeKnown() const { return LegacyVdp1() || Has(SE_PERF_VALID_SSH2_INT); }
+    // How many counters the record really carried (a short record's missing ones read 0, which is
+    // "not measured", not a measured zero). Hand-built frames default to a complete record.
+    uint32_t counterCount = SE_PERF_COUNT;
+    bool HasDrawStartCounter() const { return counterCount > SE_PERF_VDP1_DRAW_STARTS; }
+    // Host time (monotonic seconds) the front end received this record, stamped by the caller so the
+    // model never reads a clock. Negative = not stamped. Only Emulation Speed uses it.
+    double arrivalSec = -1.0;
     bool     functions = false;   // function attribution was on for this frame
     uint64_t c[SE_PERF_COUNT] = {};
     struct Fn { uint32_t key; uint32_t cycles; };
@@ -186,6 +193,55 @@ struct WindowShares
     // timeline (a rewind or state load replaced it); 'frames' is the length actually used.
     bool timelineCut = false;
 };
+
+// ---- Game FPS and Emulation Speed ----
+// The record does not say NTSC or PAL, so the display rate is the caller's assumption.
+constexpr double kDisplayHzNtsc = 59.94;
+constexpr double kDisplayHzPal = 50.0;
+
+// How many new frames the game draws, from the VDP1 draw-start counter: a display frame in which VDP1
+// started at least one draw is a frame the game produced. See ProfilerModel::GameFps for what that
+// does and does not mean (auto-draw modes, games that draw nothing with VDP1).
+struct GameFpsWindow
+{
+    enum class Status
+    {
+        Ok,          // Fraction() is meaningful
+        NoCounter,   // no frame of the window carried the counter
+        TooShort,    // fewer than kMinFrames measured frames: one frame can only read 0% or 100%
+        NoDrawing,   // measured, but VDP1 never started a draw: not 0 fps, the game is not using VDP1 here
+    };
+    static constexpr size_t kMinFrames = 2;
+    Coverage measured;            // frames carrying the counter, out of the window
+    size_t   drew = 0;            // measured frames with at least one draw start
+    bool     timelineCut = false;
+    Status   status = Status::NoCounter;
+    double   Fraction() const { return measured.covered ? static_cast<double>(drew) / static_cast<double>(measured.covered) : 0.0; }
+    double   Fps(double displayHz) const { return Fraction() * displayHz; }
+};
+
+// What the emulator's speed against real time reads over a window, from the host times the front end
+// stamped on the records and the frame NUMBERS they carry (so a dropped record does not skew it).
+struct EmulationSpeedWindow
+{
+    enum class State
+    {
+        Running,        // 'speed' is meaningful (1.0 = real time)
+        Paused,         // paused or stepping: records are not arriving continuously
+        NotAvailable,   // no timestamps / identity, or the span is too short to divide by
+    };
+    State  state = State::NotAvailable;
+    double speed = 0;        // emulated seconds per host second
+    size_t frameSpan = 0;    // emulated frames covered (last frame number - first)
+    double hostSec = 0;      // host seconds covered
+    bool   timelineCut = false;
+};
+// Records further apart than this mean the emulator was not running continuously (paused, stepping, or
+// the app stalled): the window stops at the gap rather than dividing by the pause. 0.5 s is 3% of real
+// time at 60 Hz, so a legitimately slower emulator reads "paused" below that.
+constexpr double kEmuPauseGapSec = 0.5;
+// A host span shorter than this is within the batching jitter of when records were polled.
+constexpr double kEmuMinHostSec = 0.1;
 
 // Which SH-2 the Functions tab lists.
 enum class FnCpu { Both = 0, Master = 1, Slave = 2 };
@@ -319,6 +375,18 @@ public:
     // v26 remainder cannot be assigned to a CPU; "Both" uses every attributed frame.
     FunctionWindow Functions(size_t window, FnCpu cpu) const;
     FunctionWindow Functions(size_t window, size_t end, FnCpu cpu) const;
+    // Game FPS over the window ending at At(end - 1). Counts each measured frame once if VDP1 started a
+    // draw in it (several starts in one display frame are still one). Per StartDrawing in the emulator:
+    // a start comes from a PTMR write (software-triggered draw) or, with automatic draw start, at the
+    // frame-buffer swap -- which in 1-cycle auto change happens EVERY display frame whatever the game
+    // does (reads the display rate), but only when the game asks for it in manual change. Limits: a
+    // game that draws nothing with VDP1 reads NoDrawing, never 0; one picture drawn across two display
+    // frames counts twice. A frame whose record lacked the counter is excluded, not read as 0.
+    GameFpsWindow GameFps(size_t window, size_t end) const;
+    // Emulation speed over the window ending at At(end - 1). 'nowSec' is the caller's monotonic clock
+    // (negative = unknown, so no pause is inferred from silence): when the window ends at the newest
+    // record and it is older than kEmuPauseGapSec the emulator is paused.
+    EmulationSpeedWindow EmulationSpeed(size_t window, size_t end, double displayHz, double nowSec = -1.0) const;
     // The identity of the newest frame that has one (false if none): what the memory tab keys on.
     bool LatestIdentity(uint32_t* timelineId, uint64_t* frameNo) const;
     // The retained record whose identity is EXACTLY (timelineId, frameNo): never a position, never a
