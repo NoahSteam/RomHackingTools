@@ -49,7 +49,8 @@ public:
     bool Connected() const override { return true; }
     uint64_t SourceId() const override { return id; }
     bool CanWrite(uint32_t a) const override { return InRange(a, 1); }
-    std::string WriteRefusal(uint32_t) const override { return "the source refused it"; }
+    std::string refusal = "the source refused it";
+    std::string WriteRefusal(uint32_t) const override { return refusal; }
     WriteDest WriteDestination(uint32_t) const override { return dest; }
 
     // A recorded frame on screen, as App says it each frame (see ContextBackend::SetRecordedFrameEdits).
@@ -111,6 +112,8 @@ struct Fixture
     MockBackend   backend;
     HexEditorPanel panel;
     bool          cover = false;    // draw a window stacked over the cell under 'coverAt'
+    float         height = 500.0f;  // the Memory window's size
+    float         width = 900.0f;
     ImVec2        coverAt;
     ImGuiHarness  h;
 
@@ -125,7 +128,7 @@ struct Fixture
     void Ui()
     {
         ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(900, 500), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(width, height), ImGuiCond_Always);
         panel.Draw(backend, false, 1.0f / 60.0f);
         if (cover)
         {
@@ -520,6 +523,45 @@ void CommittingAByteUnchangedWritesNothing()
     f.Key(ImGuiKey_Enter);             // a real change still writes
     CHECK(f.backend.writes == 1 && f.backend.ram[8] == 0x01);
 }
+// The line under the selection line -- why a byte was not written, or why it is read-only -- must be on screen at
+// any window height. The grid used to reserve one footer line, so the second always fell below the window's
+// edge: it was drawn and clipped, and the reason could not be read. Reserving room for it must not make the grid
+// jump when the line comes and goes.
+void TheWhyLineIsOnScreen(float height, float width, bool longReason)
+{
+    Fixture f;
+    f.height = height;
+    f.width = width;
+    if (longReason)
+        f.backend.refusal = "VDP registers can only be edited in a loaded dump or savestate. On a live emulator or a recorded "
+                            "frame the edit would change this view and nothing else, and the next capture would undo it.";
+    f.h.Settle();
+    f.h.Click(f.Cell(0, 0));
+    f.h.Settle();
+    const float gridBottom = FindGrid()->OuterRect.Max.y;
+    CHECK(!Says("Not written"));
+
+    f.backend.refuseOffset = 0;
+    f.Type("AB", true);
+    f.h.Settle();
+    CHECK(f.panel.WriteError() == f.backend.refusal);
+    CHECK(Says("Not written: " + f.backend.refusal));   // every word of it is drawn...
+    const ImGuiWindow* w = ImGui::FindWindowByName("Memory");
+    bool found = false;
+    for (const drawn::Run& r : drawn::WindowRuns("Memory"))
+    {
+        if (r.y0 < FindGrid()->OuterRect.Max.y) continue;   // the footer only
+        const std::string t = drawn::Squash(r.text);
+        if (t.empty() || t.find(drawn::Squash("Selection:")) != std::string::npos) continue;
+        found = true;
+        CHECK(r.y1 <= w->InnerClipRect.Max.y);   // ...and inside the window, not below its edge
+        CHECK(r.x1 <= w->InnerClipRect.Max.x);   // nor past its right side
+    }
+    CHECK(found);
+    // A one-line reason fits the line kept for it: the grid does not move when it comes. A longer one takes the room
+    // it needs.
+    if (!longReason) CHECK(FindGrid()->OuterRect.Max.y == gridBottom);
+}
 }  // namespace
 
 int main()
@@ -544,6 +586,9 @@ int main()
     RecordedFrameLineAndRevert();
     NoticeNamesTheRecordedFrame();
     CommittingAByteUnchangedWritesNothing();
+    TheWhyLineIsOnScreen(500.0f, 900.0f, false);
+    TheWhyLineIsOnScreen(220.0f, 900.0f, false);
+    TheWhyLineIsOnScreen(220.0f, 420.0f, true);
     if (gFailures)
     {
         std::cerr << gFailures << " check(s) failed\n";
