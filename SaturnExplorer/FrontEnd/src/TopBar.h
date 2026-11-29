@@ -102,6 +102,13 @@ struct TopBarViewModel
     // not need it: a breakpoint halt is released by the same command, gate or not.
     bool canPause = true;
     bool launchValid = false;
+    // Connected to a live emulator this app did not start. Launch would start a second one beside it:
+    // a relaunch stops only the emulator the app owns, and Mednafen refuses a second instance on the
+    // same base directory. Cleared by a disconnect or by that emulator exiting (the connection closes).
+    bool liveEmulatorNotOwned = false;
+    // A launch has started and its emulator has not connected yet. Launch is not offered again until it
+    // settles, so repeated presses cannot stack relaunches that each stop the one before.
+    bool launchInFlight = false;
     bool operationBusy = false;
     // A savestate has been received and the emulator can restore one, so the save-state
     // slots are usable. False when rewind support is missing from the emulator build.
@@ -122,6 +129,9 @@ struct TopBarViewModel
 
 // Pure enablement policy matching the specification's state table.
 bool TopBarCommandEnabled(TopBarCommandType command, const TopBarViewModel& state);
+
+// Why Launch is unavailable, for the line under the disabled item; empty when it is available.
+std::string LaunchDisabledReason(const TopBarViewModel& state);
 
 // A Mednafen launch attaches automatically; other emulators are wired up with the
 // manual Connect command. Auto-connect never replaces a dump or an existing live

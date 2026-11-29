@@ -22,7 +22,7 @@ bool TopBarCommandEnabled(TopBarCommandType command, const TopBarViewModel& stat
     case TopBarCommandType::StopRecording:
         return state.recording;
     case TopBarCommandType::Launch:
-        return state.launchValid && !state.operationBusy;
+        return state.launchValid && !state.operationBusy && !state.liveEmulatorNotOwned && !state.launchInFlight;
     case TopBarCommandType::TogglePause:
         return state.connected && state.frameControl && (state.paused || state.canPause);
     case TopBarCommandType::StepFrame:
@@ -62,6 +62,17 @@ bool TopBarCommandEnabled(TopBarCommandType command, const TopBarViewModel& stat
     default:
         return true;
     }
+}
+
+std::string LaunchDisabledReason(const TopBarViewModel& state)
+{
+    if (TopBarCommandEnabled(TopBarCommandType::Launch, state)) return std::string();
+    if (!state.launchValid) return state.launchValidationMessage;
+    if (state.launchInFlight) return "Launching: waiting for the emulator to connect.";
+    if (state.liveEmulatorNotOwned)
+        return "Connected to an emulator Saturn Explorer did not start, which it cannot close. Close that emulator, or "
+               "disconnect (Session > Source > Disconnect (live)) and close it, to launch another.";
+    return std::string();
 }
 
 bool ShouldAutoConnectAfterLaunch(const std::string& emulatorKey, SourceType source)

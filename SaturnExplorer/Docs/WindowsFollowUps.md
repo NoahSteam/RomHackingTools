@@ -74,12 +74,13 @@ leaves these to do in `WindowsPlatform.cpp`:
   the platform: call `TerminateLaunchedProcess()` at the top of the override.
 - **A stop that fails must block the replacement.** `IPlatform::StopEmulator(error)` is the contract: false
   means the emulator is still running and still owned, and the app then refuses to launch another
-  (`App::StopOwnedEmulator`). The macOS side implements it (`OwnedChild`); Windows inherits the default,
-  which calls `TerminateLaunchedProcess` and always reports success. Override it: `TerminateProcess`, then
-  `WaitForSingleObject(handle, ~2000)`; on timeout keep the handle and return false with a message.
+  (`App::StopOwnedEmulator`). The macOS side implements it (`OwnedChild`). **Done for Windows**
+  (`fix/pseudocode-issues`): `WindowsPlatform::StopEmulator` posts WM_CLOSE to the emulator's windows, waits
+  1.5 s, then `TerminateProcess` and waits 1 s more; on timeout it keeps the handle and returns false.
 - `sei.hProcess` can be NULL when the target reused an existing process; then nothing is tracked and a
   relaunch cannot stop it. Decide what that should mean (probably: report "already running").
-- Windows `TerminateLaunchedProcess` calls `TerminateProcess` directly and does not wait. That cannot hang,
+- Windows `TerminateLaunchedProcess` (no longer on the relaunch path, which goes through `StopEmulator`)
+  calls `TerminateProcess` directly and does not wait. That cannot hang,
   but check it releases whatever the emulator held (the live socket) before the next launch reconnects:
   `WaitForSingleObject(handle, ~2000)` after `TerminateProcess` is the Windows equivalent of
   `StopChild`'s bounded wait.

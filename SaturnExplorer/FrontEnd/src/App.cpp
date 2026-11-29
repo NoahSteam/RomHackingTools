@@ -1541,6 +1541,9 @@ bool App::OpenSavestateBuffer(const uint8_t* data, size_t size)
 
 void App::BuildUI(IPlatform& platform)
 {
+    // The emulator the app launched was closed by hand: it owns nothing now, so Launch does not treat whatever
+    // the live source reattaches to next as an emulator it can close and replace.
+    if (mbLaunchedEmulator && platform.LaunchedEmulatorRunning() == 0) mbLaunchedEmulator = false;
     // Menus may have pushed style overrides. Apply their request next frame, before
     // any windows, so PopStyleColor cannot restore pieces of the old palette.
     mTheme.ApplyPending();
@@ -8279,6 +8282,17 @@ TopBarViewModel App::BuildTopBarViewModel() const
 #endif
     vm.launchValid = mLaunchValidation.valid;
     vm.launchValidationMessage = mLaunchValidation.message;
+#ifdef SE_ENABLE_LIVE
+    // An emulator this app started is replaced by Launch (LaunchSession stops it first); one it did not
+    // start cannot be, and a second would be refused or run beside it. Only while that emulator is there:
+    // the live source stays open after it exits, waiting to reattach, and a launch then is what it attaches to.
+    vm.liveEmulatorNotOwned = mbLiveSource && !mbLaunchedEmulator && se_live_attached(&mDataSource) != 0;
+    // Bounded, so an emulator that never connects (a wrong game, a build without the live server) does not
+    // leave Launch greyed for good.
+    const double kLaunchSettleSeconds = 15.0;
+    vm.launchInFlight = mbLaunchedEmulator && mbAutoConnectLive && !mbLiveSource && mLaunchStartedAt >= 0.0 &&
+                        ImGui::GetTime() - mLaunchStartedAt < kLaunchSettleSeconds;
+#endif
     // Auto-connect is a cheap background poll. It must not disable launching or
     // loading a dump while Saturn Explorer waits for an emulator to appear.
     vm.operationBusy = false;
@@ -8348,8 +8362,23 @@ void App::CollectToolbarShortcuts(std::vector<TopBarCommand>& commands, const To
     if (AppShortcut(ImGuiMod_Ctrl | ImGuiKey_O) &&
         TopBarCommandEnabled(TopBarCommandType::LoadYabauseState, state))
         commands.emplace_back(TopBarCommandType::LoadYabauseState);
-    if (AppShortcut(ImGuiKey_F5) && TopBarCommandEnabled(TopBarCommandType::Launch, state))
-        commands.emplace_back(TopBarCommandType::Launch);
+    if (AppShortcut(ImGuiKey_F5))
+    {
+        if (TopBarCommandEnabled(TopBarCommandType::Launch, state))
+            commands.emplace_back(TopBarCommandType::Launch);
+        else
+        {
+            // The native menu greys the item with no room for a reason; a key press would otherwise do nothing
+            // at all. A press during a launch in flight is ignored quietly (it is said in the status line only).
+            const std::string why = LaunchDisabledReason(state);
+            if (!why.empty())
+            {
+                mOperationStatus = why;
+                mOperationError = false;
+                if (!state.launchInFlight) mLog.Info("Launch: " + why);
+            }
+        }
+    }
     if (AppShortcut(ImGuiKey_F6) && TopBarCommandEnabled(TopBarCommandType::TogglePause, state))
         commands.emplace_back(TopBarCommandType::TogglePause);
     if (AppShortcut(ImGuiKey_F10) && TopBarCommandEnabled(TopBarCommandType::StepFrame, state))
@@ -9310,8 +9339,11 @@ void App::DrawSessionMenu(const TopBarViewModel& state, std::vector<TopBarComman
     const bool launchEnabled = TopBarCommandEnabled(TopBarCommandType::Launch, state);
     if (ImGui::MenuItem("Launch", "F5", false, launchEnabled))
         commands.emplace_back(TopBarCommandType::Launch);
-    if (!launchEnabled && !state.launchValidationMessage.empty())
-        ImGui::TextDisabled("%s", state.launchValidationMessage.c_str());
+    if (!launchEnabled)
+    {
+        const std::string why = LaunchDisabledReason(state);
+        if (!why.empty()) ImGui::TextDisabled("%s", why.c_str());
+    }
 
     ImGui::Separator();
     // --- Source (formerly a standalone toolbar button) ---
@@ -10449,6 +10481,14 @@ void App::DrawLaunchSettingsModal(IPlatform& platform)
 bool App::StopOwnedEmulator(IPlatform& platform)
 {
     if (!mbLaunchedEmulator) return true;
+    // Disconnect first, releasing held input, so the emulator is not stopped mid-exchange and nothing
+    // reconnects to it while it closes. The relaunch re-arms the connection for the new one.
+    if (mSource.type == SourceType::Live)
+    {
+        mController.ClearAll();
+        SendInput(0);
+        CloseData();
+    }
     std::string error;
     if (!platform.StopEmulator(&error))
     {
@@ -10456,12 +10496,6 @@ bool App::StopOwnedEmulator(IPlatform& platform)
         mOperationError = true;
         mLog.Error(error);
         return false;
-    }
-    if (mSource.type == SourceType::Live)
-    {
-        mController.ClearAll();
-        SendInput(0);
-        CloseData();
     }
     mbLaunchedEmulator = false;
     return true;
@@ -10487,6 +10521,7 @@ bool App::LaunchSession(IPlatform& platform, const std::string& romOverride)
 
     // Relaunch: if SE already started an emulator, stop it before launching again so the new
     // game replaces it instead of leaving the old emulator running beside a second instance.
+    const bool replaced = mbLaunchedEmulator;
     if (!StopOwnedEmulator(platform)) return false;
 
     // The arguments go to the emulator as an argv, never through a shell: the template is split first and
@@ -10522,7 +10557,8 @@ bool App::LaunchSession(IPlatform& platform, const std::string& romOverride)
         return false;
     }
     mbLaunchedEmulator = true;   // SE owns this emulator process now (for relaunch)
-    mLog.Info("Launched " + sel->label +
+    mLaunchStartedAt = ImGui::GetTime();
+    mLog.Info((replaced ? "Closed the running emulator and launched " : "Launched ") + sel->label +
               (rom.empty() ? std::string() : " with " + PathBasename(rom)));
     // Follow the ROM with its containing folder. Data search can then scan companion files
     // as well as the disc image itself.
@@ -10540,6 +10576,13 @@ bool App::LaunchSession(IPlatform& platform, const std::string& romOverride)
         // Never replace a loaded dump or an existing live connection automatically.
         // A Mednafen launch arms the background connection poll.
         EnableLiveAutoConnect(nullptr);   // no-op off SE_ENABLE_LIVE
+    }
+    else if (mSource.type == SourceType::Live && mbLiveSource)
+    {
+        // The live source is still open, waiting for an emulator on its endpoint (the one it was attached to
+        // exited): it attaches to this one by itself.
+        mOperationStatus = "Launched " + sel->label + ". The open live connection attaches to it.";
+        mOperationError = false;
     }
     else if (ShouldAutoConnectAfterLaunch(sel->key, SourceType::None) && (mbHasData || mContext))
     {

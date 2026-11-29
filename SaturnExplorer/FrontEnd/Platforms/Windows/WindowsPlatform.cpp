@@ -495,6 +495,45 @@ bool WindowsPlatform::LaunchTool(const char* path, const std::vector<std::string
     return false;
 }
 
+namespace
+{
+// Asks every top-level window of process 'pid' to close, as its own close button would: Mednafen then
+// exits the normal way, writing its configuration and the game's backup memory.
+BOOL CALLBACK CloseWindowOfProcess(HWND hwnd, LPARAM pid)
+{
+    DWORD owner = 0;
+    ::GetWindowThreadProcessId(hwnd, &owner);
+    if (owner == static_cast<DWORD>(pid) && ::IsWindowVisible(hwnd)) ::PostMessageA(hwnd, WM_CLOSE, 0, 0);
+    return TRUE;
+}
+}  // namespace
+
+bool WindowsPlatform::StopEmulator(std::string* error)
+{
+    // A polite close, a short grace, then TerminateProcess, as the POSIX backend does with SIGTERM and SIGKILL.
+    // Both waits are bounded, so an emulator that ignores the request cannot hold the UI (a relaunch calls this
+    // on the UI thread) for more than about 2.5 s. The caller starts a replacement only on true: the old
+    // process must be gone, or the new one would find the live endpoint (and Mednafen's base directory) taken.
+    if (!mLaunchedProcess) return true;
+    if (::WaitForSingleObject(mLaunchedProcess, 0) == WAIT_TIMEOUT)
+    {
+        ::EnumWindows(CloseWindowOfProcess, static_cast<LPARAM>(::GetProcessId(mLaunchedProcess)));
+        if (::WaitForSingleObject(mLaunchedProcess, 1500) == WAIT_TIMEOUT)
+        {
+            ::TerminateProcess(mLaunchedProcess, 0);
+            if (::WaitForSingleObject(mLaunchedProcess, 1000) == WAIT_TIMEOUT)
+            {
+                // Still running and still owned: keep the handle, so a later attempt can try again.
+                if (error) *error = "The running emulator did not exit, so a new one was not started.";
+                return false;
+            }
+        }
+    }
+    ::CloseHandle(mLaunchedProcess);
+    mLaunchedProcess = nullptr;
+    return true;
+}
+
 void WindowsPlatform::TerminateLaunchedProcess()
 {
     if (!mLaunchedProcess) return;

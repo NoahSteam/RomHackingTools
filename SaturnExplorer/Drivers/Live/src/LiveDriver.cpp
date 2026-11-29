@@ -2515,6 +2515,17 @@ extern "C" uint32_t se_live_connection_generation(const se_data_source* ds)
     });
 }
 
+extern "C" int se_live_attached(const se_data_source* ds)
+{
+    if (!ds || !ds->user || ds->close != CbClose) { return 0; }
+    return se::Guard(0, [&]() -> int
+    {
+        LiveState* st = St(ds->user);
+        std::lock_guard<std::mutex> lk(st->ctlMtx);
+        return st->connected ? 1 : 0;
+    });
+}
+
 extern "C" uint32_t se_live_captured_generation(const se_data_source* ds)
 {
     if (!ds || !ds->user || ds->close != CbClose) { return 0; }

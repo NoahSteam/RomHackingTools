@@ -194,6 +194,12 @@ public:
     // already exited, or the backend has no process control (web/headless).
     virtual void TerminateLaunchedProcess() {}
 
+    // Whether the emulator LaunchEmulator started is still running: 1 yes, 0 it has exited, -1 this backend
+    // cannot tell (or holds no handle to it). App drops its ownership on 0, so an emulator the user closed by
+    // hand is not mistaken for one Launch can replace -- the live source reattaches to whatever starts next,
+    // possibly an emulator the app did not start.
+    virtual int LaunchedEmulatorRunning() { return -1; }
+
     // Stop the owned emulator and say whether it is GONE. False, with the reason in `error`, when it would
     // not exit: it is still running and still owned, so the caller must not start a replacement (two
     // emulators, the old one still holding the live endpoint). The default stops it the way
