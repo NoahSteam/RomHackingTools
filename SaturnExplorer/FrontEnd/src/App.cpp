@@ -5352,11 +5352,13 @@ void App::BuildCallStack(int cpu, const se_sh2_regs& regs, CallStack& out)
             // Graft a heuristic tail below the deepest recorded frame (recording may
             // have started mid-run), composing the reliable head with a best-effort tail.
             out.ReconcileHeuristicTail(cpu, regs, mMemBackend);
+            out.ResolveCurrentFrame(cpu, mFunctionNames);
             return;
         }
     }
 #endif
     out.Reconstruct(cpu, regs, mMemBackend);
+    out.ResolveCurrentFrame(cpu, mFunctionNames);
 }
 
 // Double-clicking a frame navigates the SH-2 Assembly panel to that frame's code — the
@@ -5478,7 +5480,7 @@ void App::DrawCallStack(IPlatform& platform)
         {
             std::string err;
             const size_t n = mFunctionNames.Import(path.c_str(), &err);
-            if (n) SaveFunctionNames();   // persist the merged names
+            if (n) { SaveFunctionNames(); mCallStackDirty = true; }   // persist; frame #0 names itself from the store when built
             mLog.Info(n ? ("Imported " + std::to_string(n) + " symbols from " + path)
                         : std::string("No symbols found in " + path));
             if (!err.empty()) mLog.Error("Symbol map: " + err);
@@ -5733,6 +5735,7 @@ void App::DrawRenameFunctionModal()
         {
             mFunctionNames.Rename(mRenameAddr, mRenameBuf);
             SaveFunctionNames();
+            mCallStackDirty = true;   // frame #0's entry came from the store when the stack was built
         }
         ImGui::EndPopup();
     }

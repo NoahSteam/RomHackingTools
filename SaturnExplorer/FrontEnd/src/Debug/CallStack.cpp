@@ -7,6 +7,7 @@
 #include <map>
 
 #include "AddressNameLine.h"
+#include "Decompiler/Sh2FunctionFinder.h"
 #include "FileRead.h"
 #include "FileWrite.h"
 #include "StoreMerge.h"
@@ -87,6 +88,35 @@ bool FunctionNames::HasName(uint32_t address) const
 {
     auto it = mNames.find(address);
     return it != mNames.end() && !it->second.empty();
+}
+
+bool FunctionNames::FunctionContaining(uint32_t address, uint32_t& entry) const
+{
+    // Names are keyed by the address as the user or map wrote it, which may be the cached or the
+    // cache-through spelling of the same location; look at both and keep the nearer entry.
+    const uint32_t low = address & 0x0FFFFFFFu;
+    bool found = false;
+    uint32_t bestDistance = 0;
+    for (uint32_t region : {0x00000000u, 0x20000000u})
+    {
+        const uint32_t at = low | region;
+        auto it = mNames.upper_bound(at);
+        while (it != mNames.begin())
+        {
+            --it;
+            if (it->first < region || at - it->first > decomp::kMaxFunctionSpan) break;   // another mirror, or too far
+            if (it->second.empty()) continue;
+            const uint32_t distance = at - it->first;
+            if (!found || distance < bestDistance)
+            {
+                found = true;
+                bestDistance = distance;
+                entry = it->first;
+            }
+            break;
+        }
+    }
+    return found;
 }
 
 void FunctionNames::Rename(uint32_t address, const std::string& name)
@@ -343,6 +373,19 @@ void CallStack::ReconcileHeuristicTail(int cpu, const se_sh2_regs& regs, IMemory
                 mFrames[idx].back().currentAddress = mFrames[idx][mFrames[idx].size() - 2].returnAddress;
             first = false;
         }
+}
+
+void CallStack::ResolveCurrentFrame(int cpu, const FunctionNames& names)
+{
+    std::vector<CallStackFrame>& frames = mFrames[Idx(cpu)];
+    if (frames.empty()) return;
+    CallStackFrame& f0 = frames.front();
+    // Only the PC-only row: a recorded call already carries its entry, and a caller row is not the PC.
+    if (f0.functionKnown || f0.returnRecorded || f0.confidence != FrameConfidence::Confirmed) return;
+    uint32_t entry = 0;
+    if (!names.FunctionContaining(f0.currentAddress, entry)) return;
+    f0.functionAddress = entry;
+    f0.functionKnown = true;
 }
 
 void CallStack::SetConfirmed(int cpu, std::vector<CallStackFrame> frames)

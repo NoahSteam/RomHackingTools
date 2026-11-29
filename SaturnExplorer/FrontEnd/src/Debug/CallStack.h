@@ -70,6 +70,13 @@ public:
     bool        HasName(uint32_t address) const;
     void        Rename(uint32_t address, const std::string& name);  // empty clears
 
+    // The named function an address is in: the nearest NAMED entry at or below it, within
+    // decomp::kMaxFunctionSpan (the same "nearest known entry at or below" rule the decompiler's
+    // function finder applies to symbols; names carry no sizes). The cache-through mirror
+    // (0x2xxxxxxx) of an address matches the cached one. 'entry' is the key as stored, so NameOf and
+    // Rename take it as is. False when no name is that close: an unnamed function is not guessed at.
+    bool        FunctionContaining(uint32_t address, uint32_t& entry) const;
+
     // Load replaces the names from saturn_functions.txt (a missing file leaves them as they are and is not an error).
     // False, with 'error', when the file is there and was not read: not a regular file, over 8 MiB, unreadable.
     // Lines that are not "<address> <name>" are skipped and counted (SkippedLines).
@@ -124,6 +131,12 @@ public:
     // address) than the deepest confirmed frame's — composing the reliable head with a
     // best-effort tail. No-op if there are no confirmed frames (use Reconstruct instead).
     void ReconcileHeuristicTail(int cpu, const se_sh2_regs& regs, IMemoryBackend& mem);
+
+    // Frame #0 is the PC alone: a stack walk has no call to say where its function starts. When the
+    // name store knows the function the PC is in (a loaded symbol file, a user rename), give the
+    // frame that entry so it is labelled, navigated and renamed like every other frame. Leaves a
+    // frame that already has an entry (a recorded call) and an unnamed function as they are.
+    void ResolveCurrentFrame(int cpu, const FunctionNames& names);
 
     void Clear(int cpu);
     void ClearAll();

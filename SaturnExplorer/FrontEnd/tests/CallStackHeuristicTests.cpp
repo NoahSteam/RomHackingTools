@@ -183,6 +183,151 @@ void TestFrameZeroDoesNotClaimAnEntryPoint()
     CHECK(frames[0].returnAddress == regs.pr);
 }
 
+// Frame #0 takes the function the name store says the PC is in -- a loaded symbol file or a user
+// rename -- so it is labelled, navigated and renamed like the caller frames (App::FrameLabel names a
+// frame NameOf(functionAddress) once functionKnown). Reported from the app: PC at a symbol's exact
+// address, frame #0 still read "at 06002000".
+std::string LabelOf(const sfe::CallStackFrame& f, const sfe::FunctionNames& names)
+{
+    return f.functionKnown ? names.NameOf(f.functionAddress) : std::string("unnamed");
+}
+
+void TestFrameZeroNamedWhenPcIsAtASymbol()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc, "Main_Loop");
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    cs.ResolveCurrentFrame(0, names);
+    const sfe::CallStackFrame& f0 = cs.Frames(0).front();
+    CHECK(f0.functionKnown);
+    CHECK(f0.functionAddress == Regs().pc);
+    CHECK(LabelOf(f0, names) == "Main_Loop");
+    CHECK(f0.currentAddress == Regs().pc);        // still the PC the stack was built from
+    CHECK(f0.returnAddress == Regs().pr);
+    CHECK(!f0.returnRecorded);                    // naming it does not make PR a recorded return
+    CHECK(f0.confidence == sfe::FrameConfidence::Confirmed);
+}
+
+void TestFrameZeroNamedWhenPcIsInsideANamedFunction()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc - 0x120, "Update");    // entry below the PC
+    names.Rename(Regs().pc - 0x4000, "Far");      // an older symbol must not win
+    names.Rename(Regs().pc + 0x10, "Later");      // one above the PC is a different function
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    cs.ResolveCurrentFrame(0, names);
+    const sfe::CallStackFrame& f0 = cs.Frames(0).front();
+    CHECK(f0.functionKnown);
+    CHECK(f0.functionAddress == Regs().pc - 0x120);
+    CHECK(LabelOf(f0, names) == "Update");
+    CHECK(f0.currentAddress == Regs().pc);        // "At" stays the PC, "Func" is the entry
+}
+
+void TestFrameZeroAcceptsTheCacheThroughSpelling()
+{
+    sfe::FunctionNames names;
+    names.Rename(0x26002000u, "Mirror");          // a map written with the uncached address
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    cs.ResolveCurrentFrame(0, names);
+    CHECK(cs.Frames(0).front().functionKnown);
+    CHECK(LabelOf(cs.Frames(0).front(), names) == "Mirror");
+}
+
+void TestFrameZeroUnchangedWithNoKnownFunction()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc + 0x10, "Later");               // only above the PC
+    names.Rename(Regs().pc - 0x20000, "TooFar");           // beyond any function's reach
+    names.Rename(0x00200000u, "OtherRegion");              // below, but in LWRAM
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    const sfe::CallStackFrame before = cs.Frames(0).front();
+    cs.ResolveCurrentFrame(0, names);
+    const sfe::CallStackFrame& f0 = cs.Frames(0).front();
+    CHECK(!f0.functionKnown);
+    CHECK(f0.functionAddress == before.functionAddress);
+    CHECK(f0.currentAddress == before.currentAddress);
+
+    sfe::FunctionNames empty;
+    cs.ResolveCurrentFrame(0, empty);
+    CHECK(!cs.Frames(0).front().functionKnown);
+}
+
+void TestUserRenameOutranksAnImportedSymbol()
+{
+    // One store, one entry per address: a rename replaces the symbol the map put there.
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc, "FromMap");
+    names.Rename(Regs().pc, "Mine");
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    cs.ResolveCurrentFrame(0, names);
+    CHECK(LabelOf(cs.Frames(0).front(), names) == "Mine");
+}
+
+void TestFrameZeroNamingLeavesCallersAndRecordedFramesAlone()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc, "Cur");
+    FakeMemory mem;
+    mem.PutU32(kSp, kRet);
+    mem.PutU16(kRet - 4, 0xB010u);
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    const sfe::CallStackFrame caller = cs.Frames(0)[1];
+    cs.ResolveCurrentFrame(0, names);
+    CHECK(cs.Frames(0)[1].functionAddress == caller.functionAddress);
+    CHECK(cs.Frames(0)[1].functionKnown == caller.functionKnown);
+
+    // A recorded innermost frame already has its entry; one recorded without it is not the PC row.
+    sfe::CallStackFrame rec;
+    rec.cpu = 1;
+    rec.functionAddress = 0x06005000;
+    rec.functionKnown = true;
+    rec.currentAddress = rec.functionAddress;
+    rec.returnAddress = 0x06001000;
+    rec.returnRecorded = true;
+    rec.confidence = sfe::FrameConfidence::Confirmed;
+    sfe::CallStackFrame recNoEntry = rec;
+    recNoEntry.functionKnown = false;
+    recNoEntry.functionAddress = 0;
+    recNoEntry.currentAddress = Regs().pc;
+    names.Rename(0x06005000, "Rec");
+
+    sfe::CallStack s2;
+    s2.SetConfirmed(1, {rec});
+    s2.ResolveCurrentFrame(1, names);
+    CHECK(s2.Frames(1).front().functionAddress == 0x06005000);
+    s2.SetConfirmed(1, {recNoEntry});
+    s2.ResolveCurrentFrame(1, names);
+    CHECK(!s2.Frames(1).front().functionKnown);
+
+    sfe::CallStack none;
+    none.ResolveCurrentFrame(0, names);           // an empty stack is not an error
+    CHECK(none.Empty(0));
+}
+
+// The slave's stack is the same code path: its PC frame resolves against the same store.
+void TestFrameZeroNamedOnTheSlave()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc - 0x40, "SlaveTask");
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(1, Regs(), mem);
+    cs.ResolveCurrentFrame(1, names);
+    CHECK(cs.Frames(1).front().functionKnown);
+    CHECK(LabelOf(cs.Frames(1).front(), names) == "SlaveTask");
+}
+
 // A 3-deep walk: leaf (frame 0, PR = kPr) <- F (bsr, ret r1) <- G (bsr, ret r2). Each caller is at
 // the return address of the frame below it, not its own.
 void TestCallerFramesAreAtTheCalleesReturn()
@@ -432,6 +577,13 @@ int main()
     TestJsrLeavesEntryPointUnknown();
     TestBsrfLeavesEntryPointUnknown();
     TestFrameZeroDoesNotClaimAnEntryPoint();
+    TestFrameZeroNamedWhenPcIsAtASymbol();
+    TestFrameZeroNamedWhenPcIsInsideANamedFunction();
+    TestFrameZeroAcceptsTheCacheThroughSpelling();
+    TestFrameZeroUnchangedWithNoKnownFunction();
+    TestUserRenameOutranksAnImportedSymbol();
+    TestFrameZeroNamingLeavesCallersAndRecordedFramesAlone();
+    TestFrameZeroNamedOnTheSlave();
     TestCallerFramesAreAtTheCalleesReturn();
     TestDroppedCandidateIsSkippedInTheChain();
     TestUnreadableOpcodeFramesAreChained();
