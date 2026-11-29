@@ -204,7 +204,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
 <section id="tour">
   <h2>Panel tour</h2>
   <figure class="shot">
-    <a class="full" href="img/decompiler/tour.png" title="Open full size"><img src="img/decompiler/tour.png" width="1070" height="872" alt="The SH-2 Pseudocode panel showing V1's start function. Toolbar: Master SH-2 selector, Open Registers, Follow PC ticked, entry box 06010000, Refresh, Auto-refresh unticked, BIOS and Volatile. Status line: live, paused, frame 1949, start @ 0x06010000 (entry from symbol, 90%). Under it: 1 note on instructions with no line of their own. The listing starts void start(void), sets SR and VBR, clears four globals, calls hw_init, writes SCU_IMS with a grey trailing comment explaining the register, calls phase_enter, then loops: a do-while around Sleep_Standby, and calls to phase_enter and phase_frame. The line iRam0600ff08 = iRam0600ff04 is highlighted. Fourteen yellow numbered boxes mark the parts."></a>
+    <a class="full" href="img/decompiler/tour.png" title="Open full size"><img src="img/decompiler/tour.png" width="1078" height="870" alt="The SH-2 Pseudocode panel showing V1's start function. Toolbar: Master SH-2 selector, Open Registers, Follow PC ticked, entry box 06010000, Refresh, Auto-refresh unticked, BIOS and Volatile. Status line: live, paused, frame 42182, start @ 0x06010000 (entry from a symbol, 90%). Under it: 1 note on instructions with no line of their own. The listing starts void start(void), sets SR and VBR, clears four globals, calls hw_init, writes SCU_IMS with a grey trailing comment explaining the register, calls phase_enter, then loops: a do-while around Sleep_Standby, and calls to phase_enter and phase_frame. The line iRam0600ff08 = iRam0600ff04 is highlighted. Fourteen yellow numbered boxes mark the parts."></a>
     <figcaption>V1's <code>start</code> function, paused in its main loop, with each part numbered as in the list below.</figcaption>
   </figure>
   <ol class="callouts">
@@ -238,7 +238,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   <p>While a function is being decompiled, a <span class="ui">Stop</span> button appears after <span class="ui">Refresh</span>. It cancels the request; the old output stays.</p>
   <h3 id="bios">BIOS</h3>
   <figure class="shot">
-    <a class="full" href="img/decompiler/bios-menu.png" title="Open full size"><img src="img/decompiler/bios-menu.png" width="902" height="137" alt="The BIOS button, boxed and numbered 1, with its menu open, boxed and numbered 2: Choose BIOS Image..., and the greyed Reload BIOS Image and Stop Using BIOS Image."></a>
+    <a class="full" href="img/decompiler/bios-menu.png" title="Open full size"><img src="img/decompiler/bios-menu.png" width="892" height="133" alt="The BIOS button, boxed and numbered 1, with its menu open, boxed and numbered 2: Choose BIOS Image..., and the greyed Reload BIOS Image and Stop Using BIOS Image."></a>
     <figcaption>The BIOS menu with no image chosen yet: only <span class="ui">Choose BIOS Image...</span> is available.</figcaption>
   </figure>
   <p>Without a BIOS image, code that calls into the BIOS stops at the call, with an amber warning. To follow those calls, give the panel a BIOS image you dumped from your own console:</p>
@@ -270,17 +270,17 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   <h2>Status lines</h2>
   <p>The first line under the toolbar always reads, from left to right:</p>
   <ul>
-    <li>the source and frame, such as <code>live, paused · frame 1949</code>;</li>
+    <li>the source and frame, such as <code>live, paused · frame 42182</code>;</li>
     <li>the function's name and entry, such as <code>start @ 0x06010000</code>, and <code>(run at …)</code> when you asked for a mirror;</li>
-    <li>how the entry was found: <code>user-set entry</code> when you typed it or set it, otherwise the finder's source and its confidence: <code>symbol</code> 90%, <code>call-site target</code> 80%, <code>callee</code> 70%, <code>rts scan</code> 60%, less 20 when the finder has a doubt;</li>
+    <li>how the entry was found: <code>(entry set by you)</code> when you typed it or set a function start there; otherwise where the finder found it, and how sure it is: <code>(entry from a symbol, 90%)</code>, <code>(entry from a call in the call stack, 80%)</code>, <code>(entry from a call in another function's output, 70%)</code> or <code>(entry guessed from the previous rts, 60%)</code>, 20 lower when the finder has a doubt;</li>
     <li><code>decompiling…</code> or <code>stopping…</code> while a request is out, and the <a href="#stale">stale badge</a>.</li>
   </ul>
   <p>Lines under it say what you should know before trusting the output: red for a failure, amber for a warning, grey for notes. They wrap at the panel's edge.</p>
   <h3 id="stale">Stale output</h3>
   <p>Output always belongs to one moment. When what is on screen changes, the panel marks the output instead of silently replacing it: an amber <code>[stale]</code> badge, and the code dimmed. Hover the badge to see why.</p>
   <figure class="shot">
-    <a class="full" href="img/decompiler/stale.png" title="Open full size"><img src="img/decompiler/stale.png" width="1030" height="137" alt="The status line reads live, running · frame 2578 · start @ 0x06010000 (entry from symbol, 90%) followed by an amber [stale: frame 1949] badge, boxed and numbered 1. Its tooltip, boxed and numbered 2, reads The emulator has moved on since this was decompiled. Press Refresh."></a>
-    <figcaption>The emulator kept running after the output was made at frame 1949.</figcaption>
+    <a class="full" href="img/decompiler/stale.png" title="Open full size"><img src="img/decompiler/stale.png" width="1080" height="137" alt="The status line reads live, running · frame 42823 · start @ 0x06010000 (entry from a symbol, 90%) followed by an amber [stale: frame 42182] badge, boxed and numbered 1. Its tooltip, boxed and numbered 2, reads The emulator has moved on since this was decompiled. Press Refresh."></a>
+    <figcaption>The emulator kept running after the output was made at frame 42182.</figcaption>
   </figure>
   <ul>
     <li><code>[stale: frame N]</code>: the live emulator has moved on; the output is from frame N. Press <span class="ui">Refresh</span>, or turn on <span class="ui">Auto-refresh</span>.</li>
@@ -289,7 +289,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   <p>Output from a source you then close stays on screen, stale, until there is something to replace it.</p>
   <h3 id="warnings">Warnings</h3>
   <figure class="shot">
-    <a class="full" href="img/decompiler/warnings.png" title="Open full size"><img src="img/decompiler/warnings.png" width="1070" height="572" alt="V1's hw_init function. Under the status line, boxed and numbered 1, an amber line: 0x06010754: flow runs into hw_init2 at 0x06010754, another function's entry: that code is shown as part of this function. Under it, boxed and numbered 2, a grey 1 warning, with its tooltip, boxed and numbered 3, repeating the same text. Boxed and numbered 4, fifteen register writes by name: VDP2_TVMD, VDP2_BKTAU, VDP2_BKTAL, VDP1_TVMR, VDP1_FBCR, VDP1_PTMR, VDP2_BGON, VDP2_PRISA to PRISD, VDP2_CCCTL, VDP2_LNCLEN, VDP2_CLOFEN and VDP2_TVMD again."></a>
+    <a class="full" href="img/decompiler/warnings.png" title="Open full size"><img src="img/decompiler/warnings.png" width="1078" height="587" alt="V1's hw_init function. Under the status line, boxed and numbered 1, an amber line: 0x06010754: flow runs into hw_init2 at 0x06010754, another function's entry: that code is shown as part of this function. Under it, boxed and numbered 2, a grey 1 warning, with its tooltip, boxed and numbered 3, repeating the same text. Boxed and numbered 4, fifteen register writes by name: VDP2_TVMD, VDP2_BKTAU, VDP2_BKTAL, VDP1_TVMR, VDP1_FBCR, VDP1_PTMR, VDP2_BGON, VDP2_PRISA to PRISD, VDP2_CCCTL, VDP2_LNCLEN, VDP2_CLOFEN and VDP2_TVMD again."></a>
     <figcaption><code>hw_init</code> ends by jumping into <code>hw_init2</code>, so that code is shown as part of it.</figcaption>
   </figure>
   <ol class="callouts">
@@ -318,7 +318,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   <p>A call to a function the panel has already decompiled uses that function's parameters and return, so decompile callees first for the best results.</p>
   <h3 id="hardware">Hardware registers</h3>
   <figure class="shot">
-    <a class="full" href="img/decompiler/hardware.png" title="Open full size"><img src="img/decompiler/hardware.png" width="1072" height="422" alt="V1's smpc_cmd function: a do-while loop reading SMPC_SF until bit 0 clears (the read boxed and numbered 1), SMPC_SF = 1, then SMPC_COMREG = param_1 with a trailing comment. Boxed and numbered 2, the start of the comment: send the command byte. Boxed and numbered 3, the rest: SMPC_COMREG: the byte written is the SMPC command it executes (INTBACK is 0x10, RESENAB 0x19 … The function ends with a second wait loop and return."></a>
+    <a class="full" href="img/decompiler/hardware.png" title="Open full size"><img src="img/decompiler/hardware.png" width="1074" height="422" alt="V1's smpc_cmd function: a do-while loop reading SMPC_SF until bit 0 clears (the read boxed and numbered 1), SMPC_SF = 1, then SMPC_COMREG = param_1 with a trailing comment. Boxed and numbered 2, the start of the comment: send the command byte. Boxed and numbered 3, the rest: SMPC_COMREG: the byte written is the SMPC command it executes (INTBACK is 0x10, RESENAB 0x19 … The function ends with a second wait loop, whose read of SMPC_SF is selected, and return."></a>
     <figcaption><code>smpc_cmd</code> waits for the SMPC, sends a command, and waits again.</figcaption>
   </figure>
   <ol class="callouts">
@@ -351,15 +351,15 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   </ul>
   <p>When no line names the instruction, the panel selects a nearby line and says so:</p>
   <figure class="shot">
-    <a class="full" href="img/decompiler/goto-line.png" title="Open full size"><img src="img/decompiler/goto-line.png" width="1072" height="422" alt="phase_enter decompiled. Boxed and numbered 1, a grey line: No line names 0x0601015E; the nearby mapped line shown is 0x06010162's. Boxed and numbered 2, the selected line return;."></a>
+    <a class="full" href="img/decompiler/goto-line.png" title="Open full size"><img src="img/decompiler/goto-line.png" width="1074" height="427" alt="phase_enter decompiled. Boxed and numbered 1, a grey line: No line names 0x0601015E; the nearby mapped line shown is 0x06010162's. Boxed and numbered 2, the selected line return;."></a>
     <figcaption><span class="ui">Goto Decompiled Line</span> on the <code>nop</code> at 0601015E, a delay slot with no line of its own.</figcaption>
   </figure>
   <p>That note is only about where the panel took you; it does not mean the instruction was folded into that line. When the instruction is not part of the function at all (a literal pool, code never reached), the note says that instead.</p>
   <h3 id="halt-hint">Calls at a halt</h3>
   <p>When the CPU is halted on a call or jump through a register (<code>jsr @rN</code>, <code>jmp @rN</code>, <code>braf</code>, <code>bsrf</code>), the panel reads the register and shows where the call goes this time:</p>
   <figure class="shot">
-    <a class="full" href="img/decompiler/halt-hint.png" title="Open full size"><img src="img/decompiler/halt-hint.png" width="1072" height="407" alt="phase_enter halted at its indirect call. Boxed and numbered 1, an amber status line: jsr 0x0601015C: r1 = 0x060101EC at the halt (e_vdp1_one). Boxed and numbered 2, the trailing comment on the line (*pcVar1)(param_1);: // r1 = 0x060101EC at the halt (e_vdp1_one)."></a>
-    <figcaption>Halted at a breakpoint on <code>phase_enter</code>'s <code>jsr @r1</code>: this time it calls <code>e_vdp1_one</code>.</figcaption>
+    <a class="full" href="img/decompiler/halt-hint.png" title="Open full size"><img src="img/decompiler/halt-hint.png" width="1074" height="407" alt="phase_enter halted at its indirect call. Boxed and numbered 1, an amber status line: jsr 0x0601015C: r1 = 0x0601042C at the halt (e_m68k_off). Boxed and numbered 2, the trailing comment on the line (*pcVar1)(param_1);: // r1 = 0x0601042C at the halt (e_m68k_off)."></a>
+    <figcaption>Halted at a breakpoint on <code>phase_enter</code>'s <code>jsr @r1</code>: this time it calls <code>e_m68k_off</code>.</figcaption>
   </figure>
   <p>The target is computed, so the next call may go elsewhere. The hint appears only while the CPU is stopped and the output is not stale.</p>
 </section>
@@ -532,7 +532,7 @@ void smpc_cmd(xunknown1 param_1)
       <figcaption>A name typed in the entry box: it takes addresses only. The old output stays, stale.</figcaption>
     </figure>
     <figure class="shot">
-      <a class="full" href="img/decompiler/no-code.png" title="Open full size"><img src="img/decompiler/no-code.png" width="1072" height="124" alt="The entry box holding 25F80000. Status line: ? @ 0x05F80000 (run at 0x25F80000) (entry from user-set entry). Boxed, a red line: no code at 0x25F80000: uncaptured memory at 0x05F80000 (VDP2)."></a>
+      <a class="full" href="img/decompiler/no-code.png" title="Open full size"><img src="img/decompiler/no-code.png" width="1078" height="124" alt="The entry box holding 25F80000. Status line: ? @ 0x05F80000 (run at 0x25F80000) (entry set by you). Boxed, a red line: no code at 0x25F80000: uncaptured memory at 0x05F80000 (VDP2)."></a>
       <figcaption>A VDP2 register address: there is no code there.</figcaption>
     </figure>
 </section>
@@ -551,7 +551,7 @@ void smpc_cmd(xunknown1 param_1)
     <dt>Signature</dt><dd>A function's parameters and return type. Callers use it once the function has been decompiled.</dd>
     <dt>Mirror</dt><dd>Another address that reaches the same memory. On the Saturn, <code>0x2…</code> addresses reach the same RAM as <code>0x0…</code> but bypass the cache.</dd>
   </dl>
-  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>4397a90</code>. V1's function names were loaded from a map written from its assembler's labels.</p>
+  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>4397a90</code> plus the fixes on <code>fix/pseudocode-issues</code>; the status-line shots were retaken on that build. V1's function names were loaded from a map written from its assembler's labels.</p>
 </section>
 
 <footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Pseudocode Reference (web).</footer>
