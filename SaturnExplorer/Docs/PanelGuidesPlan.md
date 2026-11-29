@@ -53,6 +53,15 @@ difference in the hand-over.
 from the related `Docs/*.md` guide if one exists. Cross-link sibling pages where a task crosses
 panels (for example SH-2 → Decompiler → Breakpoints).
 
+**Help menu.** Each page ships with its own Help menu entry, named `<Panel> Reference (web)...`,
+grouped with the existing `Profiler Reference (web)...` and in the page order of this plan. Follow
+that entry in all three places it lives: the ImGui menus and command handler in `FrontEnd/src/App.cpp`
+(`TopBarCommandType::OpenProfilerReference`, opened from `kGuidesSiteUrl`), the Windows native menu
+(`FrontEnd/Platforms/Windows/Win32MenuBar.cpp`) and the macOS native menu
+(`FrontEnd/Platforms/macOS/MacMenuBar.mm`). Prefer one command carrying the page name over a new
+command type per page. Add an entry only in the same change as its page, so no entry opens a missing
+page. Check the Windows entry opens the right page; macOS is checked by CI building it.
+
 **Hand-over.** Per page: the branch and commit, the list of screenshots, anything in the app that
 looked wrong while documenting it (report it, do not document around it), and anything left out and
 why. Ask the user before pushing, as usual.
