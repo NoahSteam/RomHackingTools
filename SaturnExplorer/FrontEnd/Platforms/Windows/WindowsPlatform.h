@@ -36,6 +36,7 @@ public:
 
     bool OpenFileDialog(std::string& outPath) override;
     SaveOutcome SaveFile(const char* suggestedName, const void* data, size_t size) override;
+    std::string LastSavedPath() const override { return mLastSavedPath; }
     bool PickDirectory(std::string& outPath) override;
     bool HasHostFilesystem() override { return true; }
     bool OpenFileDialogFiltered(std::string& outPath, const char* filterLabel,
@@ -91,6 +92,7 @@ private:
     std::vector<int16_t>    mWaveBuf;
 
     static WindowsPlatform* sInstance;  // for the static WndProc
+    std::string mLastSavedPath;   // the path the last successful SaveFile wrote (LastSavedPath)
 };
 
 }  // namespace sfe

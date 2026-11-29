@@ -357,8 +357,9 @@ SaveOutcome WindowsPlatform::SaveFile(const char* suggestedName, const void* dat
     // Staged and close-checked by WriteFileAtomically, so a save that runs out of disk
     // reports it and leaves whatever was at that path intact.
     std::string error;
-    return WriteFileAtomically(file, data, size, error) ? SaveOutcome::Saved
-                                                        : SaveOutcome::Failed;
+    if (!WriteFileAtomically(file, data, size, error)) return SaveOutcome::Failed;
+    mLastSavedPath = file;
+    return SaveOutcome::Saved;
 }
 
 bool WindowsPlatform::PickDirectory(std::string& outPath)

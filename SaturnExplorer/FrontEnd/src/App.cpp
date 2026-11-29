@@ -26,6 +26,7 @@
 
 #include "Platform/IPlatform.h"
 #include "Debug/BreakpointEdit.h"   // Breakpoints panel Edit popup text parsing
+#include "Debug/FunctionExport.h"   // SH-2 Assembly's Export SH-2 Function / Export Decompiled Code text
 #include "PanelWidgets.h"     // shared row/cell widget helpers (row Selectable flags)
 #include "SaturnRegions.h"
 #include "Theme.h"
@@ -840,13 +841,17 @@ void App::WarnIfNotFromDisplayedSnapshot(const char* what)
 
 // One place that turns a SaveOutcome into what the user sees, so every save in the app says
 // the same three things -- and so "cancelled" never reads as a failure. 'what' names the
-// artifact ("saturn_frame_42.sedump", "the screenshot").
-bool App::ReportSave(SaveOutcome outcome, const std::string& what)
+// artifact ("saturn_frame_42.sedump", "the screenshot"). With 'platform', a successful save names
+// the path the user actually chose in the dialog instead: 'what' is only the suggested name.
+bool App::ReportSave(SaveOutcome outcome, const std::string& what, const IPlatform* platform)
 {
     switch (outcome)
     {
     case SaveOutcome::Saved:
-        mOperationStatus = "Saved " + what + ".";
+    {
+        const std::string path = platform ? platform->LastSavedPath() : std::string();
+        mOperationStatus = "Saved " + (path.empty() ? what : path) + ".";
+    }
         mOperationError = false;
         mLog.Info(mOperationStatus);
         return true;
@@ -962,7 +967,7 @@ void App::DumpMemory(IPlatform& platform)
     char name[64];
     std::snprintf(name, sizeof(name), "saturn_frame_%llu.sedump",
                   static_cast<unsigned long long>(se_frame_number(mContext)));
-    ReportSave(platform.SaveFile(name, out.data(), out.size()), name);
+    ReportSave(platform.SaveFile(name, out.data(), out.size()), name, &platform);
 }
 
 // Data > Dump Textures. The work itself is the layer viewer's export (LayerExport.cpp), so the
@@ -1148,7 +1153,7 @@ void App::DrawDumpSh2Modal(IPlatform& platform)
         // A dump is a second of work, so staying silent about where it went -- or about its not
         // going anywhere -- is the worst of the save paths to leave unreported. ReportSave also
         // keeps "cancelled at the file dialog" from reading as a failure.
-        ReportSave(platform.SaveFile(name.c_str(), text.data(), text.size()), name);
+        ReportSave(platform.SaveFile(name.c_str(), text.data(), text.size()), name, &platform);
     }
 
     // Opened once when the job starts, from outside the options popup: a popup opened from
@@ -2974,7 +2979,7 @@ void App::PumpCompareExport(IPlatform& platform)
             mCompareExport.reset();
             if (result == CsvResult::Ok)
                 ReportSave(platform.SaveFile(mCompareExportName.c_str(), mCompareExportSink.text.data(),
-                                             mCompareExportSink.text.size()), mCompareExportName);
+                                             mCompareExportSink.text.size()), mCompareExportName, &platform);
             else
             {
                 mOperationStatus = "Could not export the memory diff.";
@@ -3378,6 +3383,7 @@ void App::DrawAssembly()
         mDecompilerPanel.ShowInstruction(mAssemblyPanel.Cpu(), req.pseudoAddr);
         mPanels.decompiler = true;
     }
+    if (req.exportKind != FunctionExportKind::None) BeginFunctionExport(req.exportKind, mAssemblyPanel.Cpu(), req.exportAddr);
 #endif
 }
 
@@ -3463,6 +3469,7 @@ void App::UpdateDecompiler(IPlatform& platform)
     };
     in.callSitesRevision = mCallStackRevision;
     mDecompilerPanel.Update(view, *mDecompilerRunner, in, mPanels.decompiler);
+    PumpFunctionExport(platform);
     if (!mPanels.decompiler) return;
 
     DecompilerPanel::Request req;
@@ -3516,6 +3523,70 @@ void App::UpdateDecompiler(IPlatform& platform)
         mBiosPath.clear();
         mSettingsDirty = true;
     }
+}
+
+void App::FailFunctionExport(FunctionExportKind kind, uint32_t addr, const std::string& why)
+{
+    char b[64];
+    std::snprintf(b, sizeof b, "%s (function containing %08X): ", FunctionExportLabel(kind), addr);
+    mOperationStatus = b + why;
+    mOperationError = true;
+    mLog.Error(mOperationStatus);
+}
+
+void App::BeginFunctionExport(FunctionExportKind kind, int cpu, uint32_t addr)
+{
+    if (!mDecompilerRunner)
+    {
+        FailFunctionExport(kind, addr, "the decompiler is not available" + (mDecompilerUnavailable.empty() ? std::string() : ": " + mDecompilerUnavailable));
+        return;
+    }
+    mPendingExport.kind = kind;
+    mPendingExport.cpu = cpu;
+    mPendingExport.addr = addr;
+    mDecompilerPanel.RequestExport(cpu, addr);
+    mPanels.decompiler = true;
+    char b[96];
+    std::snprintf(b, sizeof b, "Exporting the function containing %08X: waiting for the decompiler...", addr);
+    mOperationStatus = b;
+    mOperationError = false;
+}
+
+void App::PumpFunctionExport(IPlatform& platform)
+{
+    DecompilerPanel::ExportOutcome outcome;
+    if (!mDecompilerPanel.TakeExportOutcome(outcome)) return;
+    const PendingFunctionExport job = mPendingExport;
+    mPendingExport = PendingFunctionExport();
+    if (job.kind == FunctionExportKind::None) return;
+    if (!outcome.ok) return FailFunctionExport(job.kind, job.addr, outcome.error);
+
+    // The outcome owns what it settled on: the panel may have captured or navigated since.
+    const decomp::DecompileResult& shown = outcome.result;
+    FunctionExportInfo info;
+    info.name = shown.name;
+    info.entry = shown.entry;
+    info.cpu = job.cpu;
+    info.source = outcome.source;
+    info.frame = shown.key.frameNumber;
+    std::string text, why;
+    if (job.kind == FunctionExportKind::Pseudocode)
+        text = FormatDecompiledExport(info, outcome.text);
+    else
+    {
+        // The bytes come from the snapshot the decompiler ran on, so the listing is the code its flow ranges describe, at the
+        // frame the header names -- not the live memory, which may have moved on since.
+        const decomp::MemorySnapshot* snap = outcome.snapshot.get();
+        const ExportMemoryReader read = [snap](uint32_t a, uint32_t n, std::vector<uint8_t>& out, std::string& err) {
+            out.resize(n);
+            return snap->Read(a, out.data(), n, &err);
+        };
+        if (!snap) why = "the memory it was decompiled from is no longer held";
+        if (!snap || !FormatSh2FunctionListing(info, shown.flowBlockRanges, read, &mAssemblyPanel.UserComments(), text, why))
+            return FailFunctionExport(job.kind, job.addr, why);
+    }
+    const std::string file = FunctionExportFileName(info, job.kind);
+    ReportSave(platform.SaveFile(file.c_str(), text.data(), text.size()), file, &platform);
 }
 
 // Read and hash a BIOS image once, here; the panel's per-frame key uses the stored hash (A1).
@@ -6869,7 +6940,7 @@ void App::ExportTexture(IPlatform& platform, const se_command& cmd, int w, int h
         bmp = BuildBmp(w, h, mTexBuffer, 0, nullptr);
     }
 
-    ReportSave(platform.SaveFile(name, bmp.data(), bmp.size()), name);
+    ReportSave(platform.SaveFile(name, bmp.data(), bmp.size()), name, &platform);
 }
 
 // Kick a "find this texture in the game data" search. The needle is the texture's
@@ -10040,7 +10111,7 @@ void App::SaveScreenshot(IPlatform& platform)
     }
     const std::vector<uint8_t> bmp = BuildBmpRgba(mFrameWidth, mFrameHeight, mFrameBuffer);
     ReportSave(platform.SaveFile("saturn-screenshot.bmp", bmp.data(), bmp.size()),
-               "saturn-screenshot.bmp");
+               "saturn-screenshot.bmp", &platform);
 }
 
 // Launch Settings: a compact card for each emulator, with the common fields prominent
@@ -11454,7 +11525,7 @@ void App::ExportSound(IPlatform& platform, int slot)
         BuildWav(pcm.data(), static_cast<size_t>(frames), static_cast<int>(rate), 1);
     char name[32];
     std::snprintf(name, sizeof(name), "sound_slot%02d.wav", slot);
-    if (!ReportSave(platform.SaveFile(name, wav.data(), wav.size()), name))
+    if (!ReportSave(platform.SaveFile(name, wav.data(), wav.size()), name, &platform))
     {
         return;   // nothing on disk, so nothing to describe
     }
