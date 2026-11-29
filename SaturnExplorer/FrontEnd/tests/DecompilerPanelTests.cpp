@@ -2300,6 +2300,47 @@ void TestFlowUncertaintyShown()
     }
 }
 
+// REQUEST-34: an entry typed while the emulator runs is a request, as Refresh is: the panel takes a fresh copy of memory
+// after the commit and decompiles from it, rather than from the copy it held (taken at the last Refresh, which would show
+// the answer marked "[stale: frame N]" for that old frame). Paused, nothing has moved: no extra copy is taken.
+void TestTypedEntryWhileRunningTakesAFreshCopy()
+{
+    {
+        Fixture f;
+        f.kind = DecompViewKind::LiveRunning;
+        f.trackSerial = false;
+        CHECK(f.WaitShown("+ 1"));
+        const uint64_t heldFrame = f.Shown().key.frameNumber;
+        // The emulator runs on; the panel keeps its copy (no auto-refresh).
+        for (int i = 0; i < 40; ++i) { ++f.frame; ++f.fixedSerial; f.Idle(); }
+        const uint64_t c = f.panel.Captures();
+        CHECK(f.panel.ShownStale());
+        char text[16];
+        std::snprintf(text, sizeof text, "%08X", dts::kFixture1Callee);
+        const uint64_t committedAt = f.frame;
+        f.TypeInto("entry", text);
+        CHECK(f.WaitShown());
+        CHECK(f.Shown().requestedEntry == dts::kFixture1Callee);
+        CHECK(f.panel.Captures() == c + 1);                    // one fresh copy, for this request
+        CHECK(f.Shown().key.frameNumber >= committedAt);       // taken after the commit...
+        CHECK(f.Shown().key.frameNumber != heldFrame);         // ...not the copy held from before
+        CHECK(!f.panel.ShownStale());                          // so it does not arrive already stale
+    }
+    {
+        Fixture f;
+        f.kind = DecompViewKind::LivePaused;
+        CHECK(f.WaitShown("+ 1"));
+        const uint64_t c = f.panel.Captures();
+        char text[16];
+        std::snprintf(text, sizeof text, "%08X", dts::kFixture1Callee);
+        f.TypeInto("entry", text);
+        CHECK(f.WaitShown());
+        CHECK(f.Shown().requestedEntry == dts::kFixture1Callee);
+        CHECK(f.panel.Captures() == c);                        // paused: the copy held is the view, nothing to take
+        CHECK(!f.panel.ShownStale());
+    }
+}
+
 // Review of c426c2e, finding 1: with Follow PC and auto-refresh, the PC moving into another mirror
 // of the shown function has left it -- the mirror is another question.
 void TestAutoRefreshFollowsMirror()
@@ -3269,6 +3310,7 @@ int main(int argc, char** argv)
     try
     {
         RUN(TestTokenHitTesting());
+        RUN(TestTypedEntryWhileRunningTakesAFreshCopy());
         RUN(TestCapturedInspectionUi());
         RUN(TestCapturedInspectionRefusedActions());
         RUN(TestCapturedInspectionUntypedAndWide());
