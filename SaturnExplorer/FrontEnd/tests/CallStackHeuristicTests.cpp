@@ -409,6 +409,17 @@ static void TestStopBannerNamesTheCause()
     // macOS run: a re-hit after a step read WATCHPOINT HIT with no watchpoint set. With none set,
     // a stop nothing explains is not called one.
     CHECK(label(true,  false, false, false, false) == "HALTED");
+
+    // The Assembly panel's red row is exactly the banner's "... HIT": never after a step, a frame
+    // pause or an unexplained halt. Checked over every combination so the two cannot drift.
+    for (int m = 0; m < 32; ++m)
+    {
+        const bool halt = (m & 1) != 0, step = (m & 2) != 0, dma = (m & 4) != 0, bp = (m & 8) != 0, watch = (m & 16) != 0;
+        const std::string l = label(halt, step, dma, bp, watch);
+        const bool hit = l.size() >= 3 && l.compare(l.size() - 3, 3, "HIT") == 0;
+        CHECK(sfe::StopIsBreakpointHit(halt, step, dma, bp, watch) == hit);
+    }
+    CHECK(!sfe::StopIsBreakpointHit(true, true, false, true, false));   // a step that lands on a breakpoint
 }
 
 int main()

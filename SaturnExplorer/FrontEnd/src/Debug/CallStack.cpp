@@ -385,6 +385,13 @@ const char* StopBannerLabel(bool haltActive, bool fromStep, bool dmaWatch, bool 
     return "HALTED";
 }
 
+bool StopIsBreakpointHit(bool haltActive, bool fromStep, bool dmaWatch, bool userBreakpoint,
+                         bool watchpointArmed)
+{
+    // The same decision as the banner's, so the strip and the row colour cannot disagree.
+    return haltActive && !fromStep && (dmaWatch || userBreakpoint || watchpointArmed);
+}
+
 StepOutTarget ChooseStepOutTarget(const std::vector<CallStackFrame>& frames, const se_sh2_regs& regs)
 {
     StepOutTarget t;

@@ -103,6 +103,10 @@ public:
     // Called by the App each frame from the live stop state.
     void SetBreakpointStop(bool active, int cpu, uint32_t pc)
     { mBpStopActive = active; mBpStopCpu = cpu; mBpStopPc = pc; }
+    // Whether that halt is a breakpoint hit (StopIsBreakpointHit): only then is the halted row red.
+    // After a step, Run to Here or an unexplained halt it keeps the ordinary current-PC green, so red
+    // never sends the user looking for a breakpoint that did not fire. Called with SetBreakpointStop.
+    void SetHaltIsBreakpointHit(bool hit) { mHaltIsHit = hit; }
     // Whether Step Out is offered in the header, and the reason when it is not. The App decides, from the
     // live halt, so this header and the Call Stack strip cannot disagree. Defaults to offered.
     // 'returnAddress' is named in the tooltip when 'ok', as the Call Stack strip's does.
@@ -162,8 +166,9 @@ private:
     bool     mOfferDecompile = false;
     bool     mFollowPc = true;
 
-    // Live breakpoint-hit state (set by SetBreakpointStop): tint the halted row red.
+    // Live halt state (set by SetBreakpointStop): the PC to follow and the CPU stepping applies to.
     bool     mBpStopActive = false;
+    bool     mHaltIsHit = false;           // the halt is a breakpoint hit: tint its row red
     bool     mStepOutOk = true;            // see SetStepOutOffer
     const char* mStepOutWhy = nullptr;
     uint32_t mStepOutReturn = 0;

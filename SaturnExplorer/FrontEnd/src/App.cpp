@@ -3347,6 +3347,10 @@ void App::DrawAssembly()
     mAssemblyPanel.SetOfferDecompile(true);
 #endif
     mAssemblyPanel.SetBreakpointStop(mStepHalt.HaltActive(), mStepHalt.HaltCpu(), mStepHalt.HaltPc());
+    // The same classification as the Call Stack strip's heading (StopBannerLabel), so the red row and
+    // "BREAKPOINT HIT" / "STEPPED" always agree.
+    mAssemblyPanel.SetHaltIsBreakpointHit(sfe::StopIsBreakpointHit(mStepHalt.HaltActive(), mHaltFromStep, mHaltDmaWatch,
+                                                                   mHaltUserBp, mHaltWatchArmed));
     if (mStepHalt.HaltActive())
     {
         const StepOutDecision& out = StepOutOffer();   // the same decision as the Call Stack strip's

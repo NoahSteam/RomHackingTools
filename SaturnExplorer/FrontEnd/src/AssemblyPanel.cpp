@@ -825,9 +825,10 @@ void AssemblyPanel::Draw(se_context* ctx, IMemoryBackend& backend, BreakpointMan
             if (!lp) continue;   // unreachable: LoadPages just filled every page in the range
             const Line& ln = *lp;
             const bool isPc = ln.addr == pc;
-            const bool isBpHit = mBpStopActive && mCpu == mBpStopCpu && ln.addr == mBpStopPc;
+            const bool isBpHit = mBpStopActive && mHaltIsHit && mCpu == mBpStopCpu && ln.addr == mBpStopPc;
             ImGui::TableNextRow();
-            // A breakpoint halt tints the hit row faint red; otherwise the live PC row is green.
+            // A breakpoint hit tints its row faint red; any other PC row -- running, paused, or halted
+            // after a step -- is the ordinary green.
             if (isBpHit)   ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, kColBpHitRow());
             else if (isPc) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, kColPcRow());
             ImGui::PushID((int)ln.addr);
