@@ -1,5 +1,7 @@
 # Call Stack + Paused-State Workspace — design
 
+How to use the panel as built: the [debugging panels reference](../web/guides/debugging-reference.html#callstack).
+
 When execution stops (a breakpoint / watch hit, or a loaded savestate), the debugger
 should show **where the CPU is in the program** — the chain of function calls that led
 to the halted instruction — and turn the Assembly area into a coordinated *paused-state

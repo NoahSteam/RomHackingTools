@@ -209,7 +209,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   </figure>
   <ol class="callouts">
     <li><b>CPU selector.</b> <span class="ui">Master SH-2</span> or <span class="ui">Slave SH-2</span>. It decides only whose program counter <span class="ui">Follow PC</span> reads. Both CPUs share memory, so with Follow PC off, switching keeps the output.</li>
-    <li><b>Open Registers.</b> Opens the Registers panel on its SH-2 tab, for the CPU chosen here.</li>
+    <li><b>Open Registers.</b> Opens the <a href="debugging-reference.html#registers">Registers panel</a> on its SH-2 tab, for the CPU chosen here.</li>
     <li><b>Follow PC.</b> Shows the function the chosen CPU is in, and selects the line the PC is at whenever the emulator is stopped. See <a href="#entry">Choosing a function</a>.</li>
     <li><b>Entry box.</b> The start address of the function shown. Type another (hexadecimal, no <code>0x</code> needed) and press Enter to decompile the function starting there.</li>
     <li><b>Refresh.</b> Decompile again. On a running emulator it first takes a fresh copy of memory.</li>
@@ -391,7 +391,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
     <dt>Rename Callee 0x…...</dt><dd>On a line that calls another function: name that function.</dd>
     <dt>Set Function Start Here</dt><dd>Tell the panel a function starts at this line's instruction, and decompile from there. Use it when the panel guessed a function's start wrong.</dd>
   </dl>
-  <p>Names are saved in <code>saturn_functions.txt</code>, notes in <code>assembly_comments.txt</code> and function starts in <code>saturn_function_bounds.txt</code>, all in the folder Saturn Explorer was started from. Each line is an address, then the name or note. To bring in many names at once, use <span class="ui">Load Symbols...</span> in the Call Stack panel (see <a href="#task-names">Name functions from a map</a>).</p>
+  <p>Names are saved in <code>saturn_functions.txt</code>, notes in <code>assembly_comments.txt</code> and function starts in <code>saturn_function_bounds.txt</code>, all in the folder Saturn Explorer was started from. Each line is an address, then the name or note. To bring in many names at once, use <span class="ui">Load Symbols...</span> in the <a href="debugging-reference.html#cs-symbols">Call Stack panel</a> (see <a href="#task-names">Name functions from a map</a>).</p>
   <p>SH-2 Assembly has no label column, so names do not appear on its rows.</p>
 </section>
 
@@ -554,7 +554,7 @@ void smpc_cmd(xunknown1 param_1)
   <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>4397a90</code> plus the fixes on <code>fix/pseudocode-issues</code>; the status-line shots were retaken on that build. V1's function names were loaded from a map written from its assembler's labels.</p>
 </section>
 
-<footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · <a href="memory-reference.html">Memory panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Pseudocode Reference (web).</footer>
+<footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · <a href="memory-reference.html">Memory panel reference</a> · <a href="debugging-reference.html">Debugging panels reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Pseudocode Reference (web).</footer>
 </main>
 </div>
 

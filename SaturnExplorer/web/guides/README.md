@@ -17,6 +17,8 @@ guides (audio, VDP1, VDP2). Edit the content here.
   `img/decompiler/`. Help > SH-2 Pseudocode Reference (web) opens it.
 - `memory-reference.html` — the Memory panel (hex view and editor), with screenshots from `img/memory/`.
   Help > Memory Reference (web) opens it.
+- `debugging-reference.html` — the Breakpoints, Tracepoints, Access Log, Call Stack, Registers, Watch and
+  Log panels, with screenshots from `img/debugging/`. Help > Debugging Reference (web) opens it.
 
 The panel reference pages share one shell (styles, sidebar, section order); start a new one as a copy of
 `profiler-reference.html`. Each has a Help-menu entry, listed in `PanelGuideList()` in

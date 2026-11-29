@@ -329,13 +329,13 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
     <a class="full" href="img/sh2/paused-pc-row.png" title="Open full size"><img src="img/sh2/paused-pc-row.png" width="1233" height="462" alt="The panel while the emulator is paused with F6: one header row, no stepping buttons, and the PC row 0601002A sleep tinted green and boxed in yellow."></a>
     <figcaption>Paused with F6: green PC row, no stepping buttons.</figcaption>
   </figure>
-  <p>The Call Stack panel has the same four buttons. Both always agree on whether Step Out is offered.</p>
+  <p>The <a href="debugging-reference.html#callstack">Call Stack panel</a> has the same four buttons. Both always agree on whether Step Out is offered.</p>
 </section>
 
 <section id="breakpoints">
   <h2>Breakpoints and tracepoints</h2>
   <ul>
-    <li><b>Breakpoint</b> (red dot): click the margin, or right-click and choose <span class="ui">Toggle Breakpoint</span>. Breakpoints are by address, so a breakpoint set on one CPU shows, and stops, on both. Disable, edit or delete it in the Breakpoints panel; a disabled one shows as a dim dot.</li>
+    <li><b>Breakpoint</b> (red dot): click the margin, or right-click and choose <span class="ui">Toggle Breakpoint</span>. Breakpoints are by address, so a breakpoint set on one CPU shows, and stops, on both. Disable, edit or delete it in the <a href="debugging-reference.html#breakpoints">Breakpoints panel</a>; a disabled one shows as a dim dot.</li>
     <li><b>Tracepoint</b> (blue diamond): right-click and choose <span class="ui">Toggle Tracepoint</span>. It writes a line to the Log each time the instruction runs, without stopping. Tracepoints belong to the CPU you set them on. <span class="ui">Create Tracepoint...</span> opens the editor to choose what is logged. A disabled tracepoint is a dim diamond.</li>
   </ul>
   <p>The margin dot and the diamond can sit on the same row.</p>
@@ -424,7 +424,7 @@ func_0x06010478:
     <dt>Goto Decompiled Line</dt><dd>The same, and select the line this instruction became. See <a href="decompiler-reference.html#goto-line">Goto Decompiled Line</a>.</dd>
     <dt>Export SH-2 Function</dt><dd>Save the function as a <code>.s</code> listing. See <a href="#exports">Exports</a>.</dd>
     <dt>Export Decompiled Code</dt><dd>Save the function as a <code>.c</code> file.</dd>
-    <dt>Add Operand to Watch</dt><dd>Add the memory operand's address to the Watch panel, as a byte, word or long to match the instruction, named <code>op_&lt;address&gt;</code>. Greyed when the instruction has no memory operand whose address is known now.</dd>
+    <dt>Add Operand to Watch</dt><dd>Add the memory operand's address to the <a href="debugging-reference.html#watch">Watch panel</a>, as a byte, word or long to match the instruction, named <code>op_&lt;address&gt;</code>. Greyed when the instruction has no memory operand whose address is known now.</dd>
     <dt>Copy Address</dt><dd>Copy <code>0x0601003A</code>-style text.</dd>
     <dt>Copy Instruction</dt><dd>Copy the address, mnemonic and operands as one line.</dd>
     <dt>Assemble... (F2)</dt><dd>Edit the instruction. See <a href="#assemble">Assemble</a>.</dd>
@@ -507,7 +507,7 @@ func_0x06010478:
   <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>361cf03</code> (v1.6) plus the SH-2 panel fixes on <code>fix/sh2-panel-issues</code> (<code>f2ecce8</code>). The menu, the stepped row and the no-source message were retaken on that build.</p>
 </section>
 
-<footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · <a href="decompiler-reference.html">SH-2 Pseudocode panel reference</a> · <a href="memory-reference.html">Memory panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Assembly Reference (web).</footer>
+<footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · <a href="decompiler-reference.html">SH-2 Pseudocode panel reference</a> · <a href="memory-reference.html">Memory panel reference</a> · <a href="debugging-reference.html">Debugging panels reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Assembly Reference (web).</footer>
 </main>
 </div>
 

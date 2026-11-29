@@ -1,7 +1,12 @@
 # Design: Execution Actions (Tracepoints, structured Log, and beyond)
 
-**Status:** proposal / not started. Captures the vision + architecture so it can be
-built in phases later. Nothing here is implemented yet.
+**Status:** phases 1–4 are built: Log-type tracepoints with a format string, a condition and a
+repeat policy, the Tracepoints panel and editor, and the structured Log panel. The other action
+types (pause, screenshot, snapshot, sound, script) are not; see [Phasing](#phasing). One departure
+from Phase 3: the emulator captures the registers on every hit, and the condition is evaluated in
+Saturn Explorer (`App::DrainTraceEvents`) against those registers and its latest memory copy, so
+memory in a condition or the output can be up to a frame later than the hit. How to use what
+is built: the [debugging panels reference](../web/guides/debugging-reference.html).
 
 ## The idea
 

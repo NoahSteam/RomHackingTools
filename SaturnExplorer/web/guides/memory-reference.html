@@ -309,7 +309,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     <figcaption>The menu over four selected bytes, with the breakpoint submenus open.</figcaption>
   </figure>
   <dl>
-    <dt>Add breakpoint → Break on Read / Break on Write / Break on Read or Write → Byte (8-bit) / Short (16-bit) / Long (32-bit)</dt><dd>Stop the game when the SH-2 reads or writes memory at the first selected byte, covering 1, 2 or 4 bytes from there. The breakpoint appears in the Breakpoints panel. The submenu names the address at its top.</dd>
+    <dt>Add breakpoint → Break on Read / Break on Write / Break on Read or Write → Byte (8-bit) / Short (16-bit) / Long (32-bit)</dt><dd>Stop the game when the SH-2 reads or writes memory at the first selected byte, covering 1, 2 or 4 bytes from there. The breakpoint appears in the <a href="debugging-reference.html#breakpoints">Breakpoints panel</a>. The submenu names the address at its top.</dd>
     <dt>Copy N bytes (Ctrl+C)</dt><dd>Copy the selection as hex text.</dd>
     <dt>Find these N bytes in RAM...</dt><dd>Search the RAM areas for other places holding the same bytes. See <a href="#find-ram">Find in RAM</a>.</dd>
     <dt>Find N selected bytes in data directory</dt><dd>Search the game's files in the Data Directory for these bytes, to find which file they were loaded from. Results open in <span class="ui">Data Search Results</span>.</dd>
@@ -338,7 +338,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   <ol class="steps">
     <li>Leave <span class="ui">Auto Refresh</span> and <span class="ui">Highlight Changes</span> on and play: the bytes that change flash amber.</li>
     <li>Select the bytes to read their value as <code>U16</code> or <code>U32</code> on the selection line.</li>
-    <li>To keep an eye on it while you use other panels, add its address to the Watch panel.</li>
+    <li>To keep an eye on it while you use other panels, add its address to the <a href="debugging-reference.html#watch">Watch panel</a>.</li>
   </ol>
   <h3 id="task-copies">Find other copies of some bytes</h3>
   <ol class="steps">
@@ -397,7 +397,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>8f8db67</code> (<code>fix/pseudocode-issues</code>); the read-only shot from <code>9f45fc4</code> (<code>fix/pseudocode-enter-memory-footer</code>).</p>
 </section>
 
-<footer><a href="index.html">← All guides</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · <a href="decompiler-reference.html">SH-2 Pseudocode panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → Memory Reference (web).</footer>
+<footer><a href="index.html">← All guides</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · <a href="decompiler-reference.html">SH-2 Pseudocode panel reference</a> · <a href="debugging-reference.html">Debugging panels reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → Memory Reference (web).</footer>
 </main>
 </div>
 
