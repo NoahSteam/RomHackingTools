@@ -4420,7 +4420,7 @@ void App::DrawBreakpoints()
                 if (ImGui::MenuItem("Edit...")) editRequest = b.id;
                 ImGui::EndDisabled();
                 if (b.logAccess && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                    ImGui::SetTooltip("This watchpoint belongs to the Find What Accesses panel.");
+                    ImGui::SetTooltip("This watchpoint belongs to the Access Log panel; stop it there.");
                 if (ImGui::MenuItem("Delete")) toRemove = b.id;
                 ImGui::EndPopup();
             }
