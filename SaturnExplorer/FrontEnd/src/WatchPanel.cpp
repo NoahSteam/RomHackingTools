@@ -138,7 +138,11 @@ void WatchPanel::Draw(IMemoryBackend& backend, IExpressionResolver& resolver,
     if (ImGui::Button("Clear All")) { mList.Clear(); mRows.clear(); }
     ImGui::SameLine();
     if (!backend.Connected()) { ImGui::TextDisabled("(disconnected)"); }
-    else                      { ImGui::TextDisabled("%d watches", (int)mList.Entries().size()); }
+    else
+    {
+        const int n = (int)mList.Entries().size();
+        ImGui::TextDisabled("%d watch%s", n, n == 1 ? "" : "es");
+    }
 
     if (!mNotice.empty())
     {
@@ -349,7 +353,7 @@ void WatchPanel::DoImport(IPlatform& platform)
     }
     else
     {
-        mNotice = "Imported " + std::to_string(n) + " watches";
+        mNotice = "Imported " + std::to_string(n) + (n == 1 ? " watch" : " watches");
         if (!errors.empty())
             mNotice += " (" + std::to_string(errors.size()) + " skipped: " + errors[0] + ")";
     }
@@ -362,7 +366,7 @@ void WatchPanel::DoExport(IPlatform& platform)
     const SaveOutcome saved = platform.SaveFile("watches.json", json.data(), json.size());
     if (saved == SaveOutcome::Saved)
     {
-        mNotice = "Exported " + std::to_string(mList.Entries().size()) + " watches";
+        mNotice = "Exported " + std::to_string(mList.Entries().size()) + (mList.Entries().size() == 1 ? " watch" : " watches");
         mNoticeTime = 4.0f;
     }
     else if (saved == SaveOutcome::Failed)
