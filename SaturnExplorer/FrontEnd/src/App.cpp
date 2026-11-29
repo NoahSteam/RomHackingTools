@@ -3305,7 +3305,9 @@ void App::DrawWatch(IPlatform& platform)
     WatchPanel::ViewAsStructRequest viewAsStruct;
     mWatchPanel.Draw(mMemBackend, mExprResolver, platform, mBreakpoints,
                      ImGui::GetIO().DeltaTime, &hexJump, &viewAsStruct);
-    if (hexJump != 0) mHexEditor.GoTo(hexJump);   // "View in Hex Editor"
+    // "View in Memory": go there AND show the panel, as every other "View in Memory" does -- a closed Memory panel
+    // used to stay closed, so the item seemed to do nothing.
+    if (hexJump != 0) { mHexEditor.GoTo(hexJump); mPanels.hexEditor = true; }
     if (viewAsStruct.pending)
     {
         mStructPanel.RequestViewAt(viewAsStruct.address, viewAsStruct.label);
@@ -3321,7 +3323,7 @@ void App::DrawStructs(IPlatform& platform)
     StructPanel::WatchRequest watchReq;
     mStructPanel.Draw(mMemBackend, mExprResolver, platform, mBreakpoints,
                       ImGui::GetIO().DeltaTime, &hexJump, &watchReq);
-    if (hexJump != 0) mHexEditor.GoTo(hexJump);   // "View in Memory", as Watch's
+    if (hexJump != 0) { mHexEditor.GoTo(hexJump); mPanels.hexEditor = true; }   // "View in Memory", as Watch's
     if (watchReq.pending) mWatchPanel.AddWatch(watchReq.name, watchReq.expression, watchReq.type);
 
     // Autosave: the file is the user's only copy of their struct definitions, so a crash must not lose a session's
