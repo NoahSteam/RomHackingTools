@@ -33,15 +33,15 @@ public:
         std::function<bool(uint32_t pc, uint32_t* entry)> functionContaining;
         std::function<void(int cpu, uint32_t address)> goToCode;      // show in SH-2 Assembly
         std::function<void(uint32_t address)> goToMemory;             // show in Memory
+        // The caller's monotonic clock in seconds (the same clock that stamped the records), or negative
+        // when unknown. Emulation Speed needs it to tell "paused" from "no record yet".
+        double   nowSec = -1.0;
         // The user is scrubbed back to a recorded frame (not live at the newest). Then every Frame /
         // Buses / Functions figure and the history marker are anchored at the record with exactly
         // this identity. scrubFrame is the displayed frame's number; scrubIdentityKnown says the
         // timeline it was captured on is known too (an emulator that does not state it, or a
         // recording that predates it, can never match a record). Matching is by (timeline, frame),
         // never by position or by number alone.
-        // The caller's monotonic clock in seconds (the same clock that stamped the records), or negative
-        // when unknown. Emulation Speed needs it to tell "paused" from "no record yet".
-        double   nowSec = -1.0;
         bool     scrubbed = false;
         bool     scrubIdentityKnown = false;
         uint32_t scrubTimeline = 0;
