@@ -135,7 +135,18 @@ void WatchPanel::Draw(IMemoryBackend& backend, IExpressionResolver& resolver,
     if (ImGui::Button("Export")) DoExport(platform);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Save the watch list (JSON).");
     ImGui::SameLine();
-    if (ImGui::Button("Clear All")) { mList.Clear(); mRows.clear(); }
+    // Asked first, as Breakpoints and Tracepoints ask: the list is the user's work and there is no undo.
+    ImGui::BeginDisabled(mList.Entries().empty());
+    if (ImGui::Button("Clear All")) ImGui::OpenPopup("ClearAllWatches");
+    ImGui::EndDisabled();
+    if (ImGui::BeginPopup("ClearAllWatches"))
+    {
+        ImGui::TextUnformatted("Remove all watches?");
+        if (ImGui::Button("Yes, clear")) { mList.Clear(); mRows.clear(); ImGui::CloseCurrentPopup(); }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
     ImGui::SameLine();
     if (!backend.Connected()) { ImGui::TextDisabled("(disconnected)"); }
     else
