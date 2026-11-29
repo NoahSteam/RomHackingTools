@@ -461,14 +461,14 @@ std::string Verify(DecompilerPanel& panel, const trust::TrueState& t, const std:
         }
         bad(which + ": the model expects these amber and red lines in this order\n" + Dump(exp) + "  and the panel drew\n" + Dump(got));
     }
-    // (area 8 fixer, A8-36, A8-37) The status row's "(entry from ...)" is the verdict on the entry of the output on screen, when the driver
+    // (area 8 fixer, A8-36, A8-37) The status row's "(entry ...)" label is the verdict on the entry of the output on screen, when the driver
     // knows what confirms it: a pin is not confirmed by being kept, a typed entry is the user's, a symbol erased is no source.
     if (e.labelChecked)
     {
         std::string all;
         for (const drawn::Run& r : runs) all += r.text + " ";
         const std::string n = Norm(all);
-        const size_t at = n.find("(entryfrom");
+        const size_t at = n.find("(entry");   // "(entry set by you)", "(entry from a symbol, 90%)", "(entry guessed ...)"
         const std::string label = at == std::string::npos ? std::string() : n.substr(at, n.find(')', at) == std::string::npos ? std::string::npos : n.find(')', at) - at + 1);
         bool ok = false;
         std::string want;
@@ -690,7 +690,7 @@ std::string Verify(DecompilerPanel& panel, const trust::TrueState& t, const std:
 //
 // "<source label> . frame N" is the VIEW's; "<name> @ 0x<entry>" and "(run at 0x...)" are the SHOWN result's (A8-15 (a), closed in the fixer's
 // round: the first version of this test passed a row that showed the shown output's frame for the view's). Read from the glyphs of the
-// row, which may be wrapped over several rows (A8-17), not asked of the panel. The finder's own texts, "(entry from ...)" and the doubt,
+// row, which may be wrapped over several rows (A8-17), not asked of the panel. The finder's own texts, the "(entry ...)" label and the doubt,
 // are area 4's: their place is held, not their words.
 uint64_t gStatusChecks = 0;
 std::string StatusProblem(Rig& r)
@@ -2058,7 +2058,7 @@ void RunAutoRefreshPin()
 }
 
 // A8-30 (area 8 fixer): Follow PC turned off pins the entry the finder found, and that entry is still the finder's guess. The label keeps
-// its figure, "(entry from rts scan, 60%)", and the amber "Entry: ..." line stays, on screen and in the Copy marks, as the guide says of an
+// its figure, "(entry guessed from the previous rts, 60%)", and the amber "Entry: ..." line stays, on screen and in the Copy marks, as the guide says of an
 // entry found only by the rts scan. Both ways in: the entry Follow PC found, and the entry of the output shown when the PC is where no
 // function is. Only an entry the user types drops them. The finder's words are area 4's; here they are what the screen showed before the pin.
 void RunPinnedEntryPins()
@@ -2074,7 +2074,7 @@ void RunPinnedEntryPins()
         m.Frame();
         const std::vector<std::string> u = m.panel.Uncertainties();
         const bool line = std::find(u.begin(), u.end(), "Entry: " + doubt + ".") != u.end();
-        const bool label = drawnText().find(Norm("(entry from rts scan, 60%)")) != std::string::npos;
+        const bool label = drawnText().find(Norm("(entry guessed from the previous rts, 60%)")) != std::string::npos;
         const bool drawnLine = drawnText().find(Norm("Entry: " + doubt + ".")) != std::string::npos;
         const bool copied = m.panel.CopyMarks().find(doubt) != std::string::npos;
         MiniCheck(what, line && label && drawnLine && copied,
@@ -2112,7 +2112,7 @@ void RunPinnedEntryPins()
         CHECK(m.Settle());
         const std::vector<std::string> u = m.panel.Uncertainties();
         MiniCheck("A8-30: ...the same entry typed: the user's entry, no figure and no Entry line",
-                  drawnText().find(Norm("(entry from user-set entry)")) != std::string::npos && u.empty() &&
+                  drawnText().find(Norm("(entry set by you)")) != std::string::npos && u.empty() &&
                       m.panel.CopyMarks().find(doubt) == std::string::npos, "window: " + drawnText());
     }
     {
@@ -2182,7 +2182,7 @@ void RunEntryOriginPins()
         m.Frame();
         const std::vector<std::string> u = m.panel.Uncertainties();
         const std::string w = drawnText();
-        const bool labelOk = label.empty() ? w.find(Norm("(entry from")) == std::string::npos : w.find(Norm(label)) != std::string::npos;
+        const bool labelOk = label.empty() ? w.find(Norm("(entry ")) == std::string::npos : w.find(Norm(label)) != std::string::npos;
         bool lineOk = true;
         if (doubt.empty())
         {
@@ -2231,7 +2231,7 @@ void RunEntryOriginPins()
         CHECK(EnterUntouched(m));
         m.Idle(3);
         CHECK(m.Settle());
-        says(m, "A8-36: ...Enter on the untouched box asks the pin again: still the finder's guess", "(entry from rts scan, 60%)", guess);
+        says(m, "A8-36: ...Enter on the untouched box asks the pin again: still the finder's guess", "(entry guessed from the previous rts, 60%)", guess);
         model(m, "A8-36: ...and the model holds the label to what confirms the entry", rts);
     }
     {
@@ -2242,7 +2242,7 @@ void RunEntryOriginPins()
         m.Idle(3);
         CHECK(m.Settle());
         MiniCheck("A8-36: Enter on the box Follow PC filled pins the function found", !m.panel.FollowPc() && m.panel.WantedEntry() == cEntry);
-        says(m, "A8-36: ...the finder's guess, not a user-set entry", "(entry from rts scan, 60%)", guess);
+        says(m, "A8-36: ...the finder's guess, not a user-set entry", "(entry guessed from the previous rts, 60%)", guess);
         model(m, "A8-36: ...held to the model", rts);
     }
     {
@@ -2264,7 +2264,7 @@ void RunEntryOriginPins()
         MiniCheck("A8-42: Enter in the focused, unedited box asks the output shown (A), not C as typed",
                   m.panel.Shown() && m.panel.Shown()->requestedEntry == aEntry && m.panel.WantedEntry() == aEntry && std::string(m.panel.EntryText()) == Hex(aEntry),
                   std::string(m.panel.EntryText()));
-        MiniCheck("A8-42: ...no 'user-set entry' label", drawnText().find(Norm("user-set entry")) == std::string::npos, drawnText());
+        MiniCheck("A8-42: ...no 'user-set entry' label", drawnText().find(Norm("(entry set by you)")) == std::string::npos, drawnText());
     }
     {
         // A8-46 (probe8 E1 to E3): an edit taken back (Escape, Backspace, Ctrl+Z) leaves the panel's text; Enter on it is the untouched box's
@@ -2297,7 +2297,7 @@ void RunEntryOriginPins()
             PressEnterInBox(m);
             m.Idle(3);
             CHECK(m.Settle());
-            says(m, "A8-46: Enter after an edit taken back: still the finder's guess, with its Entry line", "(entry from rts scan, 60%)", guess);
+            says(m, "A8-46: Enter after an edit taken back: still the finder's guess, with its Entry line", "(entry guessed from the previous rts, 60%)", guess);
             MiniCheck("A8-46: ...a pin of C, not a typed entry", m.panel.WantedEntry() == cEntry);
             model(m, "A8-46: ...held to the model", rts);
         }
@@ -2318,7 +2318,7 @@ void RunEntryOriginPins()
             m.Idle(3);
             CHECK(m.Settle());
             MiniCheck("A8-46 (control): C typed over A shown stays the user's entry",
-                      m.panel.WantedEntry() == cEntry && drawnText().find(Norm("user-set entry")) != std::string::npos, drawnText());
+                      m.panel.WantedEntry() == cEntry && drawnText().find(Norm("(entry set by you)")) != std::string::npos, drawnText());
         }
     }
     {
@@ -2385,7 +2385,7 @@ void RunEntryOriginPins()
         CHECK(EnterUntouched(m));
         m.Idle(3);
         CHECK(m.Settle());
-        says(m, "A8-36: no registers, Follow PC off and Enter on the entry, as the tooltip says: still the finder's guess", "(entry from rts scan, 60%)", guess);
+        says(m, "A8-36: no registers, Follow PC off and Enter on the entry, as the tooltip says: still the finder's guess", "(entry guessed from the previous rts, 60%)", guess);
         model(m, "A8-36: ...held to the model", rts);
     }
     {
@@ -2411,7 +2411,7 @@ void RunEntryOriginPins()
         CHECK(EnterUntouched(m));
         m.Idle(3);
         CHECK(m.Settle());
-        says(m, "A8-36: ...and Enter there is the user's entry", "(entry from user-set entry)", "");
+        says(m, "A8-36: ...and Enter there is the user's entry", "(entry set by you)", "");
     }
     {
         // A8-37, probe case F: a symbol confirms the entry, Follow PC off pins it, the symbol is erased.
@@ -2420,12 +2420,12 @@ void RunEntryOriginPins()
         ++m.namesGen;
         paused(m, cEntry + 4);
         follow(m);
-        says(m, "A8-37: a pin the symbol confirms", "(entry from symbol, 90%)", "");
+        says(m, "A8-37: a pin the symbol confirms", "(entry from a symbol, 90%)", "");
         m.names.erase(cEntry);
         ++m.namesGen;
         m.Idle(3);
         CHECK(m.Settle());
-        says(m, "A8-37: ...the symbol erased: the pin is the rts scan's guess again", "(entry from rts scan, 60%)", guess);
+        says(m, "A8-37: ...the symbol erased: the pin is the rts scan's guess again", "(entry guessed from the previous rts, 60%)", guess);
         model(m, "A8-37: ...held to the model", rts);
     }
     {
@@ -2435,13 +2435,13 @@ void RunEntryOriginPins()
         ++m.stackRevision;
         paused(m, cEntry + 4);
         follow(m);
-        says(m, "A8-37: a pin the call stack confirms", "(entry from call-site target, 80%)", "");
+        says(m, "A8-37: a pin the call stack confirms", "(entry from a call in the call stack, 80%)", "");
         m.stackEntries.clear();
         ++m.stackRevision;
         EditMini(m);
         m.Idle(3);
         CHECK(m.Settle());
-        says(m, "A8-37: ...the stack gone and C edited: the rts scan's guess again", "(entry from rts scan, 60%)", guess);
+        says(m, "A8-37: ...the stack gone and C edited: the rts scan's guess again", "(entry guessed from the previous rts, 60%)", guess);
         model(m, "A8-37: ...held to the model", rts);
     }
     {
@@ -2452,7 +2452,7 @@ void RunEntryOriginPins()
         m.bounds.SetEntry(cEntry);
         m.Idle(3);
         CHECK(m.Settle());
-        says(m, "A8-33: a start set at the pinned entry: the user's entry, no doubt", "(entry from user-set entry)", "");
+        says(m, "A8-33: a start set at the pinned entry: the user's entry, no doubt", "(entry set by you)", "");
         trust::TrueState t;
         t.evidenceKnown = true;
         t.userEntry = true;
@@ -2461,7 +2461,7 @@ void RunEntryOriginPins()
         m.bounds.ClearEntry(cEntry);
         m.Idle(3);
         CHECK(m.Settle());
-        says(m, "A8-33: ...the start cleared: the rts scan's guess again", "(entry from rts scan, 60%)", guess);
+        says(m, "A8-33: ...the start cleared: the rts scan's guess again", "(entry guessed from the previous rts, 60%)", guess);
     }
     {
         // A pin no source names any more: a start set below it, which the finder never overrides, takes the address in. No label, and the
@@ -2512,7 +2512,7 @@ void RunEntryOriginPins()
         ++m.frame;
         m.Idle(3);
         CHECK(m.Settle());
-        says(m, "A8-39: the PC in the BIOS, C stale on screen: its label and its Entry line, drawn and copied", "(entry from rts scan, 60%)", guess);
+        says(m, "A8-39: the PC in the BIOS, C stale on screen: its label and its Entry line, drawn and copied", "(entry guessed from the previous rts, 60%)", guess);
     }
 }
 
@@ -2530,7 +2530,7 @@ void RunProbe5()
         std::string u;
         for (const std::string& x : m.panel.Uncertainties()) u += "[" + x + "]";
         const std::string w = drawnText();
-        const size_t at = w.find(Norm("(entry from"));
+        const size_t at = w.find(Norm("(entry "));
         std::printf("PROBE5 %s\n   label: %s\n   uncertainties: %s\n   copy: %s\n", what,
                     at == std::string::npos ? "(none)" : w.substr(at, 40).c_str(), u.c_str(), m.panel.CopyMarks().c_str());
     };
@@ -2602,7 +2602,7 @@ void RunProbe6()
         std::string u;
         for (const std::string& x : m.panel.Uncertainties()) u += "[" + x + "]";
         const std::string w = drawnText();
-        const size_t at = w.find(Norm("(entry from"));
+        const size_t at = w.find(Norm("(entry "));
         const DecompileResult* s = m.panel.Shown();
         std::printf("PROBE6 %s\n   label: %s\n   uncertainties: %s\n   box: %s, follow %d, wanted %08X, shown %s, stale %d, pending %d\n"
                     "   tooltip: %s\n   error: %s\n   copy: %s\n",
@@ -2826,7 +2826,7 @@ void RunProbe7()
         std::string u;
         for (const std::string& x : m.panel.Uncertainties()) u += "[" + x + "]";
         const std::string w = drawnText();
-        const size_t at = w.find(Norm("(entry from"));
+        const size_t at = w.find(Norm("(entry "));
         const DecompileResult* s = m.panel.Shown();
         std::printf("PROBE7 %s\n   label: %s\n   uncertainties: %s\n   box: %s, follow %d, wanted %08X, shown %s, stale %d, pending %d\n"
                     "   tooltip: %s\n   error: %s\n   copy: %s\n",
@@ -3070,7 +3070,7 @@ void RunProbeDone()
         std::string u;
         for (const std::string& x : m.panel.Uncertainties()) u += "[" + x + "]";
         const std::string w = drawnText();
-        const size_t at = w.find(Norm("(entry from"));
+        const size_t at = w.find(Norm("(entry "));
         const DecompileResult* s = m.panel.Shown();
         std::printf("PROBEDONE %s\n   label: %s\n   uncertainties: %s\n   box: %s, active %d, follow %d, wanted %08X, shown %s, stale %d\n"
                     "   tooltip: %s\n   error: %s\n",
@@ -3258,7 +3258,7 @@ void RunProbe9()
         std::string u;
         for (const std::string& x : m.panel.Uncertainties()) u += "[" + x + "]";
         const std::string w = drawnText();
-        const size_t at = w.find(Norm("(entry from"));
+        const size_t at = w.find(Norm("(entry "));
         const DecompileResult* s = m.panel.Shown();
         std::printf("PROBE9 %s\n   label: %s\n   uncertainties: %s\n   box: %s, active %d, follow %d, wanted %08X, shown %s, stale %d\n"
                     "   tooltip: %s\n   error: %s\n",
@@ -3475,7 +3475,7 @@ void RunProbe8()
         std::string u;
         for (const std::string& x : m.panel.Uncertainties()) u += "[" + x + "]";
         const std::string w = drawnText();
-        const size_t at = w.find(Norm("(entry from"));
+        const size_t at = w.find(Norm("(entry "));
         const DecompileResult* s = m.panel.Shown();
         std::printf("PROBE8 %s\n   label: %s\n   uncertainties: %s\n   box: %s, active %d, follow %d, wanted %08X, shown %s, stale %d, pending %d\n"
                     "   tooltip: %s\n   error: %s\n   copy: %s\n",
@@ -5213,7 +5213,8 @@ void CheckGuide()
                                 "You stopped its replacement; press Refresh to ask for it again.", "nothing is being decompiled. Press Refresh to replace it.",
                                 "/* WARNING: <the amber line> */", "/* [stale] This output is from an earlier state.", "wrap at the panel's edge",
                                 // (area 8 fixer) the label's figures (trust::EntryLabels), the pin asked again, Enter on the box, nothing to keep
-                                "user-set entry (no figure), symbol 90%, call-site target 80%, callee 70%, rts scan 60%, less 20 for a doubt",
+                                "\"(entry set by you)\" (no figure), \"(entry from a symbol, 90%)\", \"(entry from a call in the call stack, 80%)\", "
+                                "\"(entry from a call in another function's output, 70%)\", \"(entry guessed from the previous rts, 60%)\"; a doubt takes 20 off",
                                 "is asked of the finder again whenever what it knows changes", "only text you type is your entry",
                                 "Follow PC is off, and there was no function to keep", "kept by you from the finder, and no source names",
                                 "The line belongs to the output on screen" })

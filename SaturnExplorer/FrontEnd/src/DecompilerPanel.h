@@ -400,6 +400,8 @@ private:
     // of budget? Then asking again is the same question (A1-6).
     bool PcStillInTooLargeFunction(uint32_t pc, uint32_t canonicalPc, const DecompilerInputs& inputs) const;
     static const char* const kRefusedEntryMessage;
+    // The status row's "(entry set by you)" / "(entry from a symbol, 90%)": empty for no source.
+    static std::string EntryLabel(decomp::EntrySource source, int confidence);
     void Install(decomp::DecompileResult& result, const ViewId& snapId, uint64_t namesGeneration);
     const CacheEntry* CacheFind(const Question& q);
     void CachePut(const Question& q, const decomp::DecompileResult& r, const ViewId& snapId);

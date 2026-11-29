@@ -67,9 +67,9 @@ struct ShownFacts
 // so there was nothing to keep (A8-38).
 enum class NoEntry { None, NoRegisters, FollowNotFound, ContainingNotFound, EntryRefused, EntryNotCode, NothingPinned };
 
-// The finder's sources, as the status row's "(entry from SOURCE, N%)" names them, with the figure each has when the finder does not doubt it
+// The finder's sources, as the status row's "(entry from a symbol, N%)" and its kin name them, with the figure each has when the finder does not doubt it
 // (the guide's "Entry: ..." row). The figure drops by 20 for a doubt; the doubt every rts-scan entry carries ("guessed from the previous rts")
-// is not one of those. An entry the user typed, or a function start the user set, is "user-set entry", with no figure and no doubt.
+// is not one of those. An entry the user typed, or a function start the user set, is "(entry set by you)", with no figure and no doubt.
 inline const char* RtsGuess() { return "guessed from the previous rts; no symbol, call or user entry confirms it"; }
 
 // The true state.
@@ -159,17 +159,17 @@ struct Expected
 // The labels the status row may give the entry of the output on screen, from what confirms it and the finder's doubt about it.
 inline std::vector<std::string> EntryLabels(const TrueState& t)
 {
-    if (t.userEntry) return { "(entry from user-set entry)" };
+    if (t.userEntry) return { "(entry set by you)" };
     if (t.unconfirmedPin) return { "" };
     const bool rtsGuess = t.entryDoubt == RtsGuess();
     const int drop = !t.entryDoubt.empty() && !rtsGuess ? 20 : 0;
-    auto with = [&](const char* name, int figure) { return std::string("(entry from ") + name + ", " + std::to_string(figure - drop) + "%)"; };
-    if (t.symbolEntry) return { with("symbol", 90) };
-    if (t.callSiteEntry) return { with("call-site target", 80) };
+    auto with = [&](const char* name, int figure) { return std::string("(") + name + ", " + std::to_string(figure - drop) + "%)"; };
+    if (t.symbolEntry) return { with("entry from a symbol", 90) };
+    if (t.callSiteEntry) return { with("entry from a call in the call stack", 80) };
     // Known to nothing else: the rts scan, which always doubts, or a callee another output found (the panel's own bookkeeping).
-    if (rtsGuess) return { with("rts scan", 60) };
-    if (t.entryDoubt.empty()) return { with("callee", 70) };
-    return { with("rts scan", 60), with("callee", 70) };
+    if (rtsGuess) return { with("entry guessed from the previous rts", 60) };
+    if (t.entryDoubt.empty()) return { with("entry from a call in another function's output", 70) };
+    return { with("entry guessed from the previous rts", 60), with("entry from a call in another function's output", 70) };
 }
 
 // The key phrase of each reason's tooltip. Each is in the guide; a tooltip names its reason and only its reason.
