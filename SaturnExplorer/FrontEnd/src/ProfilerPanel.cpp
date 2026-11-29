@@ -47,6 +47,11 @@ struct Segment { double fraction; ImU32 color; const char* name; };
 const size_t kWindowFrames[] = { 1, 30, 60, 300, 600 };
 const char* const kWindowNames[] = { "Last frame", "0.5 s", "1 s", "5 s", "10 s" };
 const int kWindowCount = 5;
+// The emulator does not say NTSC or PAL, so the display rate is the user's choice. The two rates are
+// the nominal ones; the real NTSC rate is a fraction of a percent lower in some video modes.
+const char* const kDisplayNames[] = { "NTSC (59.94 Hz)", "PAL (50 Hz)" };
+const int kDisplayCount = 2;
+double DisplayHz(int standard) { return standard == 1 ? kDisplayHzPal : kDisplayHzNtsc; }
 // A history strip spans this many frames whatever the model holds: the model keeps as many as the
 // scrub history (deeper than ten seconds), and a strip that rescaled with that would change how the
 // live view looks.
@@ -370,6 +375,7 @@ bool ProfilerPanel::Draw(const ProfilerModel& model, const MemoryPoolTracker& po
 {
     bool clear = false;
     mPoolsVisible = false;
+    mNowSec = host.nowSec;
     if (!ImGui::Begin("Profiler")) { ImGui::End(); return false; }
     ResolveView(model, host);
 
@@ -451,6 +457,14 @@ void ProfilerPanel::DrawFrameTab(const ProfilerModel& model)
     ImGui::SameLine(0.0f, 12.0f);
     Swatch(ColOff(), "Off");
 
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Display Rate");
+    ImGui::SetItemTooltip("Game FPS and Emulation Speed turn frames into seconds with this rate. The emulator's\n"
+                          "records do not say whether the game is NTSC or PAL, so pick the one that matches.");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ComboWidth(kDisplayNames, kDisplayCount));
+    ImGui::Combo("##display", &mDisplayStd, kDisplayNames, kDisplayCount);
+
     if (ImGui::BeginTable("##budget", 3, ImGuiTableFlags_SizingFixedFit))
     {
         ImGui::TableSetupColumn("what", ImGuiTableColumnFlags_WidthFixed);
@@ -474,6 +488,62 @@ void ProfilerPanel::DrawFrameTab(const ProfilerModel& model)
             if (!known) ImGui::TextDisabled("not available");
             else if (cs.off >= 0.999) ImGui::TextDisabled("off");
             else ImGui::Text("%s busy%s", Percent(cs.busy).c_str(), c ? CoverageNote(w.slave).c_str() : "");
+        }
+        // Game FPS and Emulation Speed share the display rate chosen above the table.
+        {
+            const double hz = DisplayHz(mDisplayStd);
+            const GameFpsWindow g = model.GameFps(WindowFrames(), mViewEnd);
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn(); ImGui::TextUnformatted("Game FPS");
+            ImGui::SetItemTooltip(
+                "How many new frames per second the game draws, as opposed to the fixed display rate.\n"
+                "It is the share of display frames in the window in which VDP1 started drawing, times the\n"
+                "display rate chosen above (the emulator does not say NTSC or PAL).\n\n"
+                "Limits:\n"
+                "- If VDP1 is set to restart its command table every display frame by itself (automatic draw\n"
+                "  start with 1-cycle frame-buffer change), it draws every frame whatever the game does, so\n"
+                "  this reads the display rate. Games that change the frame buffer manually read their real rate.\n"
+                "- A game that draws nothing with VDP1 shows \"no VDP1 draws\", not 0.\n"
+                "- Several draws within one display frame count once; one picture drawn across two display\n"
+                "  frames counts twice.\n"
+                "- Frames whose record lacks the counter are left out; a window needs at least 2 frames.");
+            ImGui::TableNextColumn();
+            const Segment seg[1] = { { g.status == GameFpsWindow::Status::Ok ? g.Fraction() : 0.0, ColVdp1(),
+                                       "Display frames in which VDP1 started a draw" } };
+            StackedBar("##gamefps", seg, 1, barH);
+            ImGui::TableNextColumn();
+            switch (g.status)
+            {
+            case GameFpsWindow::Status::Ok:
+                ImGui::Text("%.1f fps (%zu of %zu frames drew)%s", g.Fps(hz), g.drew, g.measured.covered,
+                            CoverageNote(g.measured).c_str());
+                break;
+            case GameFpsWindow::Status::NoDrawing: ImGui::TextDisabled("no VDP1 draws"); break;
+            case GameFpsWindow::Status::TooShort:  ImGui::TextDisabled("needs 2 or more frames"); break;
+            case GameFpsWindow::Status::NoCounter: ImGui::TextDisabled("not measured"); break;
+            }
+
+            const EmulationSpeedWindow e = model.EmulationSpeed(WindowFrames(), mViewEnd, hz, mViewEnd == model.Count() ? mNowSec : -1.0);
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn(); ImGui::TextUnformatted("Emulation Speed");
+            ImGui::SetItemTooltip(
+                "How fast the emulator runs against real time: 100%% is full speed.\n"
+                "It is the emulated time in the window (frame numbers divided by the display rate chosen\n"
+                "above) over the host time the records took to arrive.\n\n"
+                "Limits:\n"
+                "- Records are timed when this window receives them, in batches, so a short window can\n"
+                "  be off by a few percent.\n"
+                "- Paused, stepping, or slower than about 3%% of real time shows \"paused\".\n"
+                "- A rewind or state load starts a new measurement.\n"
+                "- Needs records with a frame number (a current emulator).");
+            ImGui::TableNextColumn();
+            ImGui::TableNextColumn();
+            switch (e.state)
+            {
+            case EmulationSpeedWindow::State::Running: ImGui::TextUnformatted(Percent(e.speed).c_str()); break;
+            case EmulationSpeedWindow::State::Paused:  ImGui::TextDisabled("paused"); break;
+            case EmulationSpeedWindow::State::NotAvailable: ImGui::TextDisabled("no timing"); break;
+            }
         }
         // VDP1: a v26 server's elapsed figure and a v27 server's command work are different
         // quantities. A window holding both shows both, each over its own frames; neither is ever

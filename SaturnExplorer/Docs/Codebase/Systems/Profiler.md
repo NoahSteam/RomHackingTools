@@ -1,6 +1,8 @@
 # Profiler
 
 Scrubbed view (anchoring, capacity) added on `prof-scrub` on top of `f61913a`.
+Game FPS and Emulation Speed (front end only, protocol stays v27) re-inspected against `2876bad6`; the
+draw-start counter semantics were read from the Mednafen 1.32.1 `vdp1.cpp` and `apply.py`, not run.
 Inspected revision: the change that introduced it (protocol v26), on top of
 `6491e73`, plus the v27 wire/counter freeze; "Cost of attribution" re-inspected against `ece035f` and the pinned Mednafen 1.32.1 fork base `783518d` (Step 0 of [ProfilerFixPlan](../../ProfilerFixPlan.md)).
 **v27 status:** the record layout and counter indices below are frozen; the fields the fix plan
@@ -525,6 +527,55 @@ over every frame and says "(all N frames)" when that differs), the
 functions-on count of the latched mode, and the lost-record counts (`TotalServerLost`,
 `TotalDriverEvicted`, `LostIn(window)`). The Buses tab names its unit ("bus requests"), the cache mode and
 the A-bus dummy and unmapped buckets. "Busy" is labelled as including bus waits.
+
+### Game FPS and Emulation Speed (front end only)
+
+Two rows on the Frame tab, between the SH-2 rows and the VDP1 row. No emulator, wire or protocol change:
+both come from what a v27 record already carries. `ProfilerModel::GameFps` and `EmulationSpeed` take the
+same `(window, end)` pair as `Shares`, so both use `UsableFrames` (timeline clamp) and anchor at a scrubbed
+frame. The display rate is **not** in the stream (no NTSC / PAL field anywhere in the record or the
+context), so the panel has a `Display Rate` list (`NTSC (59.94 Hz)` default, `PAL (50 Hz)`; `kDisplayHzNtsc`
+/ `kDisplayHzPal`) and says so in both tooltips. It is a view setting, not saved.
+
+**Game FPS** = (measured frames with `SE_PERF_VDP1_DRAW_STARTS` > 0) / (measured frames) x display rate, shown
+as `30.0 fps (8 of 16 frames drew)`. Counter 8 is bumped at the top of `StartDrawing` in `vdp1.cpp`
+(`VDP1_PERF_START_HOOK`, `apply.py`), which is reached from exactly two places: a write to PTMR with bit 0
+set (software-triggered draw) and the frame-buffer swap at v-blank-in when PTMR bit 1 is set (automatic
+draw start, "only if we swapped the frame"). The counters are per-frame totals, so the value is per display
+frame. What it reads (from source; not run against a game):
+
+| VDP1 mode | Reads |
+|---|---|
+| Manual frame-buffer change (FCM=1), draw started by a PTMR write or by auto-start after a requested swap | the rate at which the game submits a picture: 30 for a game that updates every second display frame |
+| 1-cycle auto change (FCM=0) with automatic draw start (PTMR=2) | the **display rate**: `StartDrawing` runs at every swap whatever the game does, so a 30 fps game still reads ~60. Not detectable from the counter |
+| A game that draws nothing with VDP1 (VDP2-only) | **no VDP1 draws**, shown as such, never 0 fps |
+| One picture drawn across two display frames, or a game that re-triggers PTMR every frame with unchanged content | over-counts (one per display frame with a start) |
+| Several starts inside one display frame | counted once (the measure is frames with >= 1 start, not the start sum) |
+
+Validity: `PerfFrame::counterCount` (set by `App::UpdateProfiler` from the wire's counter count) says whether
+the record was long enough to hold counter 8; a short record is excluded from both the numerator and the
+denominator (`measured` coverage, `(k of n frames)` when partial) and a window with none says `not measured`.
+Fewer than 2 measured frames say `needs 2 or more frames` (one frame can only be 0% or 100%). A window with
+frames but no start says `no VDP1 draws` (a game that pauses VDP1 for the whole window reads the same).
+
+**Emulation Speed** = (frame-number span / display rate) / (host seconds between the window's first and last
+record). `PerfFrame::arrivalSec` is the front end's monotonic clock (`ProfilerClockSeconds` in `App.cpp`, one
+stamp per `UpdateProfiler` drain); the model never reads a clock, and `Host::nowSec` carries "now" for the
+pause test. Frame **numbers** (v27 identity) are used rather than record counts, so dropped or evicted
+records do not skew it. States: `Running` (`100%`), `Paused` (`paused`), `NotAvailable` (`no timing`: records
+without a stamp or identity, or a host span under `kEmuMinHostSec` = 0.1 s, which is inside the batching jitter).
+Pause rules, in order: a live window whose newest record is older than `kEmuPauseGapSec` (0.5 s) is paused;
+the window stops at the first gap between consecutive arrivals longer than that (a pause inside the window is
+never averaged in), and if fewer than two records or too short a span remain after such a gap it is `Paused`
+(stepping, and the first instants after a resume). A timeline change is handled by `UsableFrames` (the new
+timeline's records only; the frame number would restart lower otherwise); right after a load there is no
+number until a second record arrives. A scrubbed window is judged by its own records, not by the clock.
+Limits: records of one batch share a stamp, so a short window can be a few percent off; a legitimately
+emulator slower than ~3% of real time reads `paused`; a wrong Display Rate scales the figure directly.
+
+No History strip was added: a per-frame "drew / did not" value is a 0/1 square wave on a 0-100% strip whose
+tooltip would read "100%", which says the wrong thing. Tests: `ProfilerModelTests` (`TestGameFps*`,
+`TestEmulationSpeed*`), `ProfilerPanelTests` (`TestGameFpsAndSpeedRows`, `TestGameFpsAndSpeedScrubbed`).
 
 ### Scrubbed view (anchoring at the displayed frame)
 

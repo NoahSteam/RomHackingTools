@@ -917,8 +917,106 @@ void TestRewoundTimelineWindows()
     CHECK(yClean > 0 && yClean == yLive && yLive == yScrub);
 }
 
+// ---- Game FPS and Emulation Speed rows ----
+// Sixteen v27 frames with an identity, stamped as if they arrived 'hostPerFrame' apart; 'drawEvery' 0 =
+// VDP1 never started a draw, otherwise every Nth frame did.
+void FillSpeedModel(Rig& rig, int drawEvery, double hostPerFrame = 1.0 / kDisplayHzNtsc)
+{
+    rig.model.Clear();
+    for (uint64_t i = 0; i < 16; ++i)
+    {
+        PerfFrame f = V27(i + 1, SE_PERF_VALID_SSH2_INT | SE_PERF_VALID_IDENTITY);
+        f.timelineId = 1;
+        f.frameNo = 2000 + i;
+        f.arrivalSec = 50.0 + static_cast<double>(i) * hostPerFrame;
+        if (drawEvery > 0 && i % static_cast<uint64_t>(drawEvery) == 0) f.c[SE_PERF_VDP1_DRAW_STARTS] = 1;
+        rig.model.Push(f);
+    }
+}
+
+void TestGameFpsAndSpeedRows()
+{
+    {   // A game that draws every other display frame, emulated in real time.
+        Rig rig;
+        FillSpeedModel(rig, 2);
+        rig.host.nowSec = 50.0 + 15.0 / kDisplayHzNtsc + 0.01;
+        ImGuiHarness harness([&] { rig.Draw(); });
+        harness.Settle();
+        if (!Drawn("30.0 fps (8 of 16 frames drew)")) std::printf("drawn: %s\n", Dump().c_str());
+        CHECK(Drawn("Game FPS"));
+        CHECK(Drawn("30.0 fps (8 of 16 frames drew)"));
+        CHECK(Drawn("Emulation Speed"));
+        CHECK(Drawn("100%"));
+        CHECK(Drawn("Display Rate"));
+        CHECK(Drawn("NTSC (59.94 Hz)"));
+        // The tooltips state the measure and its limits.
+        for (int i = 0; i < 20; ++i) harness.Hover(Where("Game FPS"));   // item tooltips wait out a hover delay
+        if (!Tip("share of display frames in the window in which VDP1 started drawing")) std::printf("tooltip: %s\n", TipDump().c_str());
+        CHECK(Tip("share of display frames in the window in which VDP1 started drawing"));
+        CHECK(Tip("reads the display rate"));
+        CHECK(Tip("nothing with VDP1"));
+        for (int i = 0; i < 20; ++i) harness.Hover(Where("Emulation Speed"));
+        CHECK(Tip("100% is full speed"));
+        CHECK(Tip("paused"));
+    }
+    {   // Half speed: each frame takes twice the host time.
+        Rig rig;
+        FillSpeedModel(rig, 1, 2.0 / kDisplayHzNtsc);
+        rig.host.nowSec = 50.0 + 30.0 / kDisplayHzNtsc;
+        ImGuiHarness harness([&] { rig.Draw(); });
+        harness.Settle();
+        CHECK(Drawn("59.9 fps (16 of 16 frames drew)"));
+        CHECK(Drawn("50%"));
+    }
+    {   // No VDP1 drawing is not 0 fps; a silent stream is paused, not a number.
+        Rig rig;
+        FillSpeedModel(rig, 0);
+        rig.host.nowSec = 80.0;
+        ImGuiHarness harness([&] { rig.Draw(); });
+        harness.Settle();
+        CHECK(Drawn("no VDP1 draws"));
+        CHECK(Drawn("paused"));
+        CHECK(!Drawn("0.0 fps"));
+    }
+    {   // Records without a counter or a timestamp: nothing is invented.
+        Rig rig;
+        rig.model.Clear();
+        for (uint64_t i = 1; i <= 4; ++i)
+        {
+            PerfFrame f = V27(i, 0);
+            f.counterCount = 4;
+            rig.model.Push(f);
+        }
+        ImGuiHarness harness([&] { rig.Draw(); });
+        harness.Settle();
+        CHECK(Drawn("not measured"));
+        CHECK(Drawn("no timing"));
+        CHECK(!Drawn("fps ("));
+    }
+}
+
+// Scrubbed back, the rows are those of the anchored window: Game FPS is counter-based, so it works on
+// any recorded frame; the speed is from the records' own arrival times.
+void TestGameFpsAndSpeedScrubbed()
+{
+    Rig rig;
+    FillSpeedModel(rig, 2);
+    rig.host.nowSec = 500.0;      // long after: live this would read "paused"
+    rig.host.scrubbed = true;
+    rig.host.scrubIdentityKnown = true;
+    rig.host.scrubTimeline = 1;
+    rig.host.scrubFrame = 2011;   // index 11: twelve frames end there
+    ImGuiHarness harness([&] { rig.Draw(); });
+    harness.Settle();
+    CHECK(Drawn("30.0 fps (6 of 12 frames drew)"));
+    CHECK(Drawn("100%"));
+    CHECK(!Drawn("paused"));
+}
+
 int main()
 {
+    TestGameFpsAndSpeedRows();
+    TestGameFpsAndSpeedScrubbed();
     TestRewoundTimelineWindows();
     TestScrubbedAnchorsFigures();
     TestScrubbedNewestHasNoNote();

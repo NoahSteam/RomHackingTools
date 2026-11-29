@@ -1037,8 +1037,317 @@ void TestTimelineWindowWrappedRing()
 
 }  // namespace
 
+// ---- Game FPS (VDP1 draw starts) ----
+// A frame the game drew is one in which VDP1 started at least one draw; the figure is that share of the
+// window times the display rate. 'pattern' says per frame how many starts there were.
+ProfilerModel FpsModel(const std::vector<int>& starts, uint32_t timeline = 1, uint64_t firstFrame = 1)
+{
+    ProfilerModel m(256);
+    uint64_t seq = 1;
+    for (size_t i = 0; i < starts.size(); ++i)
+    {
+        PerfFrame f = IdFrame(seq++, timeline, firstFrame + i);
+        f.c[SE_PERF_VDP1_DRAW_STARTS] = static_cast<uint64_t>(starts[i]);
+        m.Push(f);
+    }
+    return m;
+}
+
+std::vector<int> EveryNth(size_t frames, size_t n, int starts = 1)
+{
+    std::vector<int> v(frames, 0);
+    for (size_t i = 0; i < frames; i += n) v[i] = starts;
+    return v;
+}
+
+void TestGameFpsPatterns()
+{
+    // 60 / 30 / 20 new frames per second on a 60 Hz display: every, every 2nd, every 3rd frame.
+    const size_t cadence[3] = { 1, 2, 3 };
+    const double expected[3] = { 60.0, 30.0, 20.0 };
+    for (int k = 0; k < 3; ++k)
+    {
+        const ProfilerModel m = FpsModel(EveryNth(60, cadence[k]));
+        const GameFpsWindow g = m.GameFps(60, m.Count());
+        CHECK(g.status == GameFpsWindow::Status::Ok);
+        CHECK(g.measured.covered == 60 && g.measured.Full());
+        CHECK(g.drew == 60 / cadence[k]);
+        CHECK(Near(g.Fps(60.0), expected[k]));
+    }
+    // Several starts in one display frame are still one new frame.
+    const ProfilerModel multi = FpsModel(EveryNth(60, 2, 3));
+    CHECK(Near(multi.GameFps(60, multi.Count()).Fps(60.0), 30.0));
+    // PAL: the same cadence against 50 Hz.
+    const ProfilerModel pal = FpsModel(EveryNth(50, 2));
+    CHECK(Near(pal.GameFps(50, pal.Count()).Fps(kDisplayHzPal), 25.0));
+    // A window shorter than the history uses the newest frames.
+    std::vector<int> v(30, 1);
+    const std::vector<int> half = EveryNth(30, 2);
+    v.insert(v.end(), half.begin(), half.end());   // 30 fps-at-60 frames, then a 30 fps game
+    const ProfilerModel mix = FpsModel(v);
+    CHECK(Near(mix.GameFps(30, mix.Count()).Fraction(), 0.5));
+    CHECK(Near(mix.GameFps(60, mix.Count()).Fraction(), 0.75));
+}
+
+void TestGameFpsNotAvailable()
+{
+    // A game that draws nothing with VDP1 is "no drawing", never 0 fps.
+    const ProfilerModel none = FpsModel(std::vector<int>(60, 0));
+    const GameFpsWindow g = none.GameFps(60, none.Count());
+    CHECK(g.status == GameFpsWindow::Status::NoDrawing && g.measured.covered == 60 && g.drew == 0);
+
+    // One frame can only be 0% or 100%: too short, whatever it held.
+    const ProfilerModel one = FpsModel(std::vector<int>(1, 1));
+    CHECK(one.GameFps(1, one.Count()).status == GameFpsWindow::Status::TooShort);
+    const ProfilerModel oneOfMany = FpsModel(EveryNth(60, 2));
+    CHECK(oneOfMany.GameFps(1, oneOfMany.Count()).status == GameFpsWindow::Status::TooShort);
+
+    ProfilerModel empty(8);
+    CHECK(empty.GameFps(60, 0).status == GameFpsWindow::Status::NoCounter);
+}
+
+void TestGameFpsInvalidCounterFramesExcluded()
+{
+    // Frames whose record was too short to carry the counter are neither draws nor idle frames: 20 such
+    // frames among 40 that alternate must read 50% of the 40, not 25% of 60 or 0 for the rest.
+    ProfilerModel m(256);
+    uint64_t seq = 1;
+    for (int i = 0; i < 60; ++i)
+    {
+        PerfFrame f = IdFrame(seq++, 1, 1 + i);
+        if (i % 3 == 0) f.counterCount = SE_PERF_VDP1_DRAW_STARTS;   // too short: index 8 is not in it
+        else f.c[SE_PERF_VDP1_DRAW_STARTS] = (i % 2 == 0) ? 1 : 0;
+        m.Push(f);
+    }
+    const GameFpsWindow g = m.GameFps(60, m.Count());
+    CHECK(g.measured.frames == 60 && g.measured.covered == 40 && !g.measured.Full());
+    CHECK(g.drew == 20 && Near(g.Fraction(), 0.5) && Near(g.Fps(60.0), 30.0));
+    CHECK(g.status == GameFpsWindow::Status::Ok);
+
+    // Every frame short: no counter at all, not "no drawing".
+    ProfilerModel all(16);
+    for (int i = 0; i < 4; ++i)
+    {
+        PerfFrame f = IdFrame(1 + i, 1, 1 + i);
+        f.counterCount = 4;
+        f.c[SE_PERF_VDP1_DRAW_STARTS] = 9;   // garbage past the end of a short record is never read
+        all.Push(f);
+    }
+    CHECK(all.GameFps(4, all.Count()).status == GameFpsWindow::Status::NoCounter);
+}
+
+void TestGameFpsTimelineClampAndAnchor()
+{
+    // 5 frames at 60 on timeline 1, then a rewind and 6 frames of a 30 fps game on timeline 2.
+    ProfilerModel m(32);
+    uint64_t seq = 1;
+    for (int i = 0; i < 5; ++i)
+    {
+        PerfFrame f = IdFrame(seq++, 1, 100 + i);
+        f.c[SE_PERF_VDP1_DRAW_STARTS] = 1;
+        m.Push(f);
+    }
+    for (int i = 0; i < 6; ++i)
+    {
+        PerfFrame f = IdFrame(seq++, 2, 50 + i);
+        f.c[SE_PERF_VDP1_DRAW_STARTS] = (i % 2 == 0) ? 1 : 0;
+        m.Push(f);
+    }
+    const GameFpsWindow live = m.GameFps(60, m.Count());
+    CHECK(live.timelineCut && live.measured.frames == 6 && live.drew == 3 && Near(live.Fraction(), 0.5));
+    // Scrubbed: a window ending at timeline 2's second frame holds just the two frames of its timeline;
+    // one ending on timeline 1 holds only timeline 1.
+    size_t at = 0;
+    CHECK(m.FindIdentity(2, 51, &at));
+    const GameFpsWindow s = m.GameFps(60, at + 1);
+    CHECK(s.measured.frames == 2 && s.drew == 1 && s.timelineCut);
+    CHECK(m.FindIdentity(1, 103, &at));
+    const GameFpsWindow old = m.GameFps(60, at + 1);
+    CHECK(old.measured.frames == 4 && old.drew == 4 && !old.timelineCut && Near(old.Fraction(), 1.0));
+}
+
+// ---- Emulation Speed ----
+// Records stamped with the host time they arrived; frame numbers say how much emulated time passed.
+// 'hostPerFrame' is the host seconds between consecutive frames, 'step' the frame-number increment of
+// each record (2 = every other record was dropped on the way).
+ProfilerModel SpeedModel(size_t records, double hostPerFrame, uint64_t step = 1, uint32_t timeline = 1,
+                         uint64_t firstFrame = 1000, double firstArrival = 10.0)
+{
+    ProfilerModel m(256);
+    for (size_t i = 0; i < records; ++i)
+    {
+        PerfFrame f = IdFrame(i + 1, timeline, firstFrame + i * step);
+        f.arrivalSec = firstArrival + static_cast<double>(i * step) * hostPerFrame;
+        m.Push(f);
+    }
+    return m;
+}
+
+void TestEmulationSpeed()
+{
+    // Full speed: a frame every 1/60 s of host time against a 60 Hz display.
+    {
+        const ProfilerModel m = SpeedModel(61, 1.0 / 60.0);
+        const EmulationSpeedWindow e = m.EmulationSpeed(60, m.Count(), 60.0);
+        CHECK(e.state == EmulationSpeedWindow::State::Running);
+        CHECK(e.frameSpan == 59);   // 60 records are 59 intervals
+        CHECK(std::fabs(e.speed - 1.0) < 1e-9);
+    }
+    // Half speed: each frame takes twice as long on the host.
+    {
+        const ProfilerModel m = SpeedModel(61, 2.0 / 60.0);
+        const EmulationSpeedWindow e = m.EmulationSpeed(60, m.Count(), 60.0);
+        CHECK(e.state == EmulationSpeedWindow::State::Running && std::fabs(e.speed - 0.5) < 1e-9);
+    }
+    // PAL game on a 50 Hz display running in real time.
+    {
+        const ProfilerModel m = SpeedModel(51, 1.0 / 50.0);
+        CHECK(std::fabs(m.EmulationSpeed(50, m.Count(), kDisplayHzPal).speed - 1.0) < 1e-9);
+        CHECK(m.EmulationSpeed(50, m.Count(), kDisplayHzNtsc).speed < 0.85);   // the wrong rate is visibly wrong
+    }
+    // Dropped records do not skew it: every other record is missing (frame numbers step by 2), the
+    // host time still ticks per emulated frame, so the speed is unchanged and a record COUNT would be 2x off.
+    {
+        const ProfilerModel m = SpeedModel(31, 1.0 / 60.0, 2);
+        const EmulationSpeedWindow e = m.EmulationSpeed(60, m.Count(), 60.0);
+        CHECK(e.state == EmulationSpeedWindow::State::Running && std::fabs(e.speed - 1.0) < 1e-9);
+        CHECK(e.frameSpan == 60);
+    }
+    // Faster than real time is reported as such (fast forward).
+    {
+        const ProfilerModel m = SpeedModel(121, 1.0 / 240.0);
+        CHECK(std::fabs(m.EmulationSpeed(120, m.Count(), 60.0).speed - 4.0) < 1e-9);
+    }
+}
+
+void TestEmulationSpeedPausedAndUnavailable()
+{
+    const ProfilerModel m = SpeedModel(61, 1.0 / 60.0);   // newest record arrived at 10.0 + 60/60 = 11.0
+    const double newest = 11.0;
+    // Live and the clock has moved on: paused, whatever the history says.
+    CHECK(m.EmulationSpeed(60, m.Count(), 60.0, newest + 0.1).state == EmulationSpeedWindow::State::Running);
+    CHECK(m.EmulationSpeed(60, m.Count(), 60.0, newest + 5.0).state == EmulationSpeedWindow::State::Paused);
+    // A scrubbed window (it ends before the newest record) is judged by its own records, not the clock.
+    CHECK(m.EmulationSpeed(30, 40, 60.0, newest + 5.0).state == EmulationSpeedWindow::State::Running);
+    // No clock given: nothing is inferred from silence.
+    CHECK(m.EmulationSpeed(60, m.Count(), 60.0).state == EmulationSpeedWindow::State::Running);
+
+    // Stepping: a record every 2 s. Never a tiny ratio; a window of such records reads paused.
+    ProfilerModel step(32);
+    for (int i = 0; i < 6; ++i)
+    {
+        PerfFrame f = IdFrame(1 + i, 1, 500 + i);
+        f.arrivalSec = 20.0 + 2.0 * i;
+        step.Push(f);
+    }
+    const EmulationSpeedWindow s = step.EmulationSpeed(60, step.Count(), 60.0, 30.05);
+    CHECK(s.state == EmulationSpeedWindow::State::Paused && s.speed == 0.0);
+
+    // Running, a pause, then running again: the window stops at the pause instead of dividing by it.
+    ProfilerModel resumed(256);
+    uint64_t seq = 1, frame = 1;
+    for (int i = 0; i < 30; ++i, ++frame)    // 30 frames at 10.0 .. 10.48
+    {
+        PerfFrame f = IdFrame(seq++, 1, frame);
+        f.arrivalSec = 10.0 + i / 60.0;
+        resumed.Push(f);
+    }
+    for (int i = 0; i < 30; ++i, ++frame)    // 30 s later: 30 frames
+    {
+        PerfFrame f = IdFrame(seq++, 1, frame);
+        f.arrivalSec = 40.0 + i / 60.0;
+        resumed.Push(f);
+    }
+    const EmulationSpeedWindow r = resumed.EmulationSpeed(60, resumed.Count(), 60.0, 40.5);
+    CHECK(r.state == EmulationSpeedWindow::State::Running && std::fabs(r.speed - 1.0) < 1e-9);
+    CHECK(r.frameSpan == 29);
+    // The instant after resuming there is one record past the gap: "paused", not a huge or tiny number.
+    ProfilerModel just(16);
+    for (int i = 0; i < 3; ++i)
+    {
+        PerfFrame f = IdFrame(1 + i, 1, 10 + i);
+        f.arrivalSec = 10.0 + i / 60.0;
+        just.Push(f);
+    }
+    PerfFrame after = IdFrame(4, 1, 13);
+    after.arrivalSec = 50.0;
+    just.Push(after);
+    CHECK(just.EmulationSpeed(60, just.Count(), 60.0, 50.001).state == EmulationSpeedWindow::State::Paused);
+
+    // Unavailable (no divisor, not a pause): unstamped records, records with no identity, a span inside
+    // the polling jitter (two records stamped in one batch), a single record, an empty model.
+    ProfilerModel unstamped(8);
+    for (int i = 0; i < 4; ++i) unstamped.Push(IdFrame(1 + i, 1, 1 + i));
+    CHECK(unstamped.EmulationSpeed(60, 4, 60.0, 1.0).state == EmulationSpeedWindow::State::NotAvailable);
+    ProfilerModel noId(8);
+    for (int i = 0; i < 4; ++i)
+    {
+        PerfFrame f = IdFrame(1 + i, 1, 1 + i, false);
+        f.arrivalSec = 1.0 + i / 60.0;
+        noId.Push(f);
+    }
+    CHECK(noId.EmulationSpeed(60, 4, 60.0).state == EmulationSpeedWindow::State::NotAvailable);
+    const ProfilerModel batch = SpeedModel(3, 0.001);   // three records 2 ms apart
+    CHECK(batch.EmulationSpeed(60, 3, 60.0).state == EmulationSpeedWindow::State::NotAvailable);
+    const ProfilerModel lone = SpeedModel(1, 1.0 / 60.0);
+    CHECK(lone.EmulationSpeed(60, 1, 60.0).state == EmulationSpeedWindow::State::NotAvailable);
+    ProfilerModel empty(4);
+    CHECK(empty.EmulationSpeed(60, 0, 60.0, 1.0).state == EmulationSpeedWindow::State::NotAvailable);
+    CHECK(batch.EmulationSpeed(60, 3, 0.0).state == EmulationSpeedWindow::State::NotAvailable);   // no rate
+}
+
+void TestEmulationSpeedAcrossTimelineChange()
+{
+    // 60 frames of timeline 1 at full speed (frames 1000..), a rewind, then 60 frames of timeline 2 whose
+    // numbers restart LOWER (frames 200..) at half speed. Taken across the boundary the frame-number delta
+    // would be negative; clamped, the window is the new timeline alone and reads its own 50%.
+    ProfilerModel m(256);
+    uint64_t seq = 1;
+    for (int i = 0; i < 60; ++i)
+    {
+        PerfFrame f = IdFrame(seq++, 1, 1000 + i);
+        f.arrivalSec = 10.0 + i / 60.0;
+        m.Push(f);
+    }
+    for (int i = 0; i < 60; ++i)
+    {
+        PerfFrame f = IdFrame(seq++, 2, 200 + i);
+        f.arrivalSec = 12.0 + i / 30.0;
+        m.Push(f);
+    }
+    const EmulationSpeedWindow e = m.EmulationSpeed(120, m.Count(), 60.0, 14.0);
+    CHECK(e.timelineCut && e.state == EmulationSpeedWindow::State::Running);
+    CHECK(std::fabs(e.speed - 0.5) < 1e-9 && e.frameSpan == 59);
+    // Right after the load only a record or two of the new timeline exist: no number, never a bogus one.
+    ProfilerModel fresh(256);
+    seq = 1;
+    for (int i = 0; i < 60; ++i)
+    {
+        PerfFrame f = IdFrame(seq++, 1, 1000 + i);
+        f.arrivalSec = 10.0 + i / 60.0;
+        fresh.Push(f);
+    }
+    PerfFrame first = IdFrame(seq++, 2, 200);
+    first.arrivalSec = 11.02;
+    fresh.Push(first);
+    const EmulationSpeedWindow f1 = fresh.EmulationSpeed(120, fresh.Count(), 60.0, 11.03);
+    CHECK(f1.state == EmulationSpeedWindow::State::NotAvailable && f1.speed == 0.0);
+    // Anchored on the old timeline it reads that timeline's own speed.
+    size_t at = 0;
+    CHECK(m.FindIdentity(1, 1059, &at));
+    const EmulationSpeedWindow old = m.EmulationSpeed(120, at + 1, 60.0, 14.0);
+    CHECK(old.state == EmulationSpeedWindow::State::Running && std::fabs(old.speed - 1.0) < 1e-9);
+}
+
 int main()
 {
+    TestGameFpsPatterns();
+    TestGameFpsNotAvailable();
+    TestGameFpsInvalidCounterFramesExcluded();
+    TestGameFpsTimelineClampAndAnchor();
+    TestEmulationSpeed();
+    TestEmulationSpeedPausedAndUnavailable();
+    TestEmulationSpeedAcrossTimelineChange();
     TestIdentityCoverageInMixedWindow();
     TestWindowStopsAtTimelineChange();
     TestTimelineWindowWithoutIdentity();

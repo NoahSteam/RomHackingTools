@@ -39,6 +39,9 @@ public:
         // timeline it was captured on is known too (an emulator that does not state it, or a
         // recording that predates it, can never match a record). Matching is by (timeline, frame),
         // never by position or by number alone.
+        // The caller's monotonic clock in seconds (the same clock that stamped the records), or negative
+        // when unknown. Emulation Speed needs it to tell "paused" from "no record yet".
+        double   nowSec = -1.0;
         bool     scrubbed = false;
         bool     scrubIdentityKnown = false;
         uint32_t scrubTimeline = 0;
@@ -73,6 +76,10 @@ private:
     bool mFunctions = false;
     bool mPoolsVisible = false;
     int  mFnCpu = 0;             // 0 both, 1 master, 2 slave
+    // The record does not say NTSC or PAL; Game FPS and Emulation Speed convert frames to seconds with
+    // this assumption. 0 = NTSC (59.94 Hz), 1 = PAL (50 Hz).
+    int  mDisplayStd = 0;
+    double mNowSec = -1.0;       // Host::nowSec of the frame being drawn
     // The view resolved at the top of Draw. mViewEnd is the number of frames from the oldest that the
     // windows end at (Count() when live), mAnchor the marked record's index (-1 = none), and
     // mViewMissing means a scrubbed frame has no record: nothing per-frame is shown then.
