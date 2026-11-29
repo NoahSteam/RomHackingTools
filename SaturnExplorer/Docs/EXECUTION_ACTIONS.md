@@ -93,7 +93,7 @@ short Log tab, which looked like no pane at all.
 ### Assembly gutter + right-click
 Two gutter glyphs, distinguished by **shape** (not just color) so they read at a glance:
 🔴 Break (circle) · 🔷 Tracepoint (diamond) · ▶ current PC. Right-click menu (from the
-mockup): Toggle Breakpoint · Toggle Tracepoint · Run To Here · Set PC Here · Follow
+mockup): Toggle Breakpoint · Toggle Tracepoint · Run To Here · Follow
 Branch · Go To Address · View In Hex Editor · Add Operand To Watch · Break On Read/Write
 (Operand) · **Create Tracepoint…** · Create Counter… · Copy Address/Instruction. A
 tracepoint glyph can **expand inline** to show its format + hit count without opening the

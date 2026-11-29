@@ -672,8 +672,10 @@ void AssemblyPanel::Draw(se_context* ctx, IMemoryBackend& backend, BreakpointMan
     {
         CancelEdit();
         ImGui::Separator();
-        ImGui::TextWrapped("No SH-2 state in this source. Load a savestate (or connect a "
-                           "live Yabause) that provides CPU registers.");
+        // The connect wording is the Profiler's, so every panel names the same menu path.
+        ImGui::TextWrapped("No SH-2 state in this source. Connect to a live emulator "
+                           "(Session > Source > Connect to Emulator) or load a savestate that "
+                           "provides CPU registers.");
         ImGui::End();
         return;
     }
@@ -825,9 +827,10 @@ void AssemblyPanel::Draw(se_context* ctx, IMemoryBackend& backend, BreakpointMan
             if (!lp) continue;   // unreachable: LoadPages just filled every page in the range
             const Line& ln = *lp;
             const bool isPc = ln.addr == pc;
-            const bool isBpHit = mBpStopActive && mCpu == mBpStopCpu && ln.addr == mBpStopPc;
+            const bool isBpHit = mBpStopActive && mHaltIsHit && mCpu == mBpStopCpu && ln.addr == mBpStopPc;
             ImGui::TableNextRow();
-            // A breakpoint halt tints the hit row faint red; otherwise the live PC row is green.
+            // A breakpoint hit tints its row faint red; any other PC row -- running, paused, or halted
+            // after a step -- is the ordinary green.
             if (isBpHit)   ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, kColBpHitRow());
             else if (isPc) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, kColPcRow());
             ImGui::PushID((int)ln.addr);
@@ -1030,9 +1033,19 @@ void AssemblyPanel::Draw(se_context* ctx, IMemoryBackend& backend, BreakpointMan
                 {
                     const std::string autoCmt = ln.readable ? Sh2Comment(ln.ins, regs, readMem) : std::string();
                     const char* txt = hasUser ? it->second.c_str() : autoCmt.c_str();
+                    const ImVec2 cellMin = ImGui::GetCursorScreenPos();
+                    const float cellW = ImGui::GetContentRegionAvail().x;
                     ImGui::PushStyleColor(ImGuiCol_Text, hasUser ? ui::Color(IM_COL32(190, 185, 140, 255), IM_COL32(112,89,25,255)) : kColCmt());
                     ImGui::TextUnformatted(txt[0] ? txt : " ");
                     ImGui::PopStyleColor();
+                    // The double-click target is the whole cell, laid over the text. The text item alone
+                    // is only as wide as what it says, and a row with no generated comment draws one
+                    // space: a few pixels, so double-clicking the empty cell -- where a note would go --
+                    // did nothing. One text line tall, like the gutter's button, so the row height the
+                    // clipper relies on does not change. Nothing else in the row overlaps this column,
+                    // so the button neither takes clicks from another item nor loses them to one.
+                    ImGui::SetCursorScreenPos(cellMin);
+                    ImGui::InvisibleButton("cmt", ImVec2(cellW > 1.0f ? cellW : 1.0f, ImGui::GetTextLineHeight()));
                     openRowContext();
                     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0))
                     {
@@ -1169,9 +1182,6 @@ void AssemblyPanel::Draw(se_context* ctx, IMemoryBackend& backend, BreakpointMan
                     req.findBytes = std::move(selBytes);
                     req.findLabel = lbl;
                 }
-                ImGui::BeginDisabled();
-                ImGui::MenuItem("Set PC Here");
-                ImGui::EndDisabled();
                 ImGui::EndPopup();
             }
 

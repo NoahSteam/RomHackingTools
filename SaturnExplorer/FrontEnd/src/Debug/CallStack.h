@@ -170,6 +170,13 @@ StepOutTarget ChooseStepOutTarget(const std::vector<CallStackFrame>& frames, con
 const char* StopBannerLabel(bool haltActive, bool fromStep, bool dmaWatch, bool userBreakpoint,
                             bool watchpointArmed);
 
+// Whether the same halt is a breakpoint hit: an execution breakpoint, a memory watchpoint or a DMA
+// watchpoint the user set stopped the CPU -- what StopBannerLabel names "... HIT". A finished step
+// (Run to Here included), a frame pause and a halt nothing the app set explains are not. The SH-2
+// Assembly panel tints the halted row red only for a hit, so red always means "your breakpoint".
+bool StopIsBreakpointHit(bool haltActive, bool fromStep, bool dmaWatch, bool userBreakpoint,
+                         bool watchpointArmed);
+
 // True when 'addr' points into a region SH-2 code plausibly lives in (HWRAM / LWRAM /
 // boot ROM), even-aligned. Exposed for the reconstructor + tests.
 bool IsPlausibleCodeAddress(uint32_t addr);

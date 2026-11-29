@@ -246,6 +246,42 @@ void TestEditingACommentKeepsRowHeight()
     CHECK(std::fabs(InferredRowHeight() - before) < 0.01f);
 }
 
+// The note editor opens from anywhere in the Comment cell, not just over its text. A row with no
+// generated comment (a nop) draws a single space, so the text alone was a few-pixel target and a
+// double-click in the empty cell did nothing. A single click opens nothing. Each case is a fresh
+// panel, so no note is ever committed (that would write the notes file).
+void TestDoubleClickAnywhereInEmptyCommentCell()
+{
+    const ImVec2 away(1270.0f, 710.0f);
+    for (int edge = 0; edge < 2; ++edge)   // the middle of the cell, then its far right
+    {
+        Fixture f;
+        f.panel.GoTo(0, kBase);
+        f.h.Settle();
+        ScrollToTop(f.h);
+        ImGuiTable* t = FindTable();
+        CHECK(t != nullptr);
+        if (!t) return;
+        const ImGuiTableColumn& c = t->Columns[5];
+        const float x = edge == 0 ? (c.WorkMinX + c.WorkMaxX) * 0.5f : c.WorkMaxX - 4.0f;
+        CHECK(x > c.WorkMinX + 40.0f);   // well clear of the one-space text
+        const int row = edge == 0 ? 2 : 5;
+        ImVec2 p = CommentCellOfVisibleRow(row);
+        p.x = x;
+
+        f.h.Click(p);   // a single click: no editor
+        f.h.Settle();
+        CHECK(!f.panel.EditingComment());
+
+        for (int i = 0; i < 25; ++i) f.h.Frame(away, false);   // let the single click's window lapse
+        f.h.Click(p);
+        f.h.Click(p);   // double-click: the note editor opens on that row (row n is kBase + 2n)
+        f.h.Settle();
+        CHECK(f.panel.EditingComment());
+        CHECK(f.panel.EditingCommentAddress() == kBase + 2u * (uint32_t)row);
+    }
+}
+
 // The reported consequence: with the editor open (and after it closes), jumping to an address
 // scrolls to that address's row, not somewhere else.
 void TestJumpLandsOnTargetWhileEditing()
@@ -970,6 +1006,7 @@ int main()
     TestEditLiteralWordAndInvalid();
     TestDrawsTheWholeRegion();
     TestEditingACommentKeepsRowHeight();
+    TestDoubleClickAnywhereInEmptyCommentCell();
     TestJumpLandsOnTargetWhileEditing();
     TestBreakpointRevealReturnsFromBrowsing();
     TestBreakpointRevealAtUnchangedPc();

@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saturn Explorer — SH-2 Assembly panel reference</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Shared guide colours; a persistent contents panel beside the reading column. */
+  :root {
+    --bg: #e9edf1; --surface: #ffffff; --ink: #17212a; --muted: #4c5d6a; --rule: #d5dde3;
+    --accent: #0d7f8f; --accent-soft: #d8eef1; --warn: #8a5a00; --warn-soft: #f4e6cc;
+    --badge: #ffc43d; --badge-ink: #14161c; --shot-edge: #c3ccd3;
+    --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+body {
+  margin: 0; -webkit-font-smoothing: antialiased;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 1rem; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+main { max-width: 48rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2.75rem; }
+section { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 1.45rem; font-weight: 750; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.05rem; font-weight: 700; }
+p, ul, ol { margin: 0; }
+ul { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.lede { font-size: 1.13rem; color: var(--muted); }
+.kicker { font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+code, .num { font-family: var(--font-mono); font-size: 0.9em; font-variant-numeric: tabular-nums; }
+code { background: var(--accent-soft); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+/* Text quoted from the screen: exact case, set off by an outline rather than bold, so bold is only ever a label. */
+.ui { font-weight: 400; border: 1px solid var(--rule); border-radius: 4px; padding: 0 0.3em; white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+header { display: flex; flex-direction: column; gap: 0.9rem; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.back { font-size: 0.9rem; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.92rem; }
+
+/* Quick start and measurement caveat */
+.quick { background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--accent); border-radius: 6px; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.quick h2 { border: 0; padding: 0; font-size: 1.1rem; }
+.caveat { background: var(--warn-soft); border-radius: 6px; padding: 0.7rem 1rem; font-size: 0.93rem; }
+
+/* screenshots */
+figure.shot { margin: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+figure.shot img { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--shot-edge); background: #16181d; }
+figure.shot.narrow img { max-width: 32rem; }
+figcaption { font-size: 0.86rem; color: var(--muted); }
+figure.shot a.full { display: block; }
+
+/* numbered callouts that match the yellow badges in the images */
+ol.callouts { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.65rem; counter-reset: c; }
+ol.callouts > li { position: relative; padding-left: 2.1rem; counter-increment: c; }
+ol.callouts > li::before { content: counter(c); position: absolute; left: 0; top: 0.1rem; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: var(--badge); color: var(--badge-ink); font: 700 0.8rem/1.45rem var(--font-display); text-align: center; }
+ol.callouts b { font-weight: 650; }
+
+/* tables */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+th, td { text-align: left; padding: 0.55rem 0.75rem 0.55rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-mono); font-weight: 500; font-size: 0.74rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+dl { margin: 0; display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 0.6rem 1.25rem; }
+dt { font-weight: 600; }
+dd { margin: 0; color: var(--muted); }
+.note { font-size: 0.9rem; color: var(--muted); }
+@media (max-width: 34rem) {
+  h1 { font-size: 1.7rem; }
+  dl { grid-template-columns: 1fr; gap: 0.15rem; }
+  dd { margin-bottom: 0.6rem; }
+}
+footer { font-size: 0.86rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 1rem; }
+
+/* Persistent navigation keeps the reading column at its original width. */
+.page-layout { max-width: 68rem; margin-inline: auto; display: grid; grid-template-columns: 15rem minmax(0, 48rem); gap: 3rem; align-items: start; }
+main { width: 100%; min-width: 0; margin: 0; }
+.sidebar { position: sticky; top: 1.5rem; max-height: calc(100dvh - 3rem); overflow-y: auto; border-right: 1px solid var(--rule); padding-right: 1rem; }
+.sidebar summary { font-weight: 700; padding: 0.5rem; cursor: pointer; }
+nav.toc { display: block; }
+.toc ul { list-style: none; padding: 0; gap: 0.15rem; }
+.toc a { display: block; padding: 0.35rem 0.6rem; border-radius: 4px; text-decoration: none; }
+.toc a:hover { background: var(--accent-soft); }
+.toc a[aria-current="location"] { background: var(--accent-soft); font-weight: 700; box-shadow: inset 3px 0 var(--accent); }
+.toc .subsections { padding-left: 0.8rem; font-size: 0.86rem; }
+.js .toc .subsections { display: none; }
+.js .toc li.active > .subsections { display: flex; }
+section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 1.5rem; }
+.steps { padding-left: 1.4rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.extra { border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+.extra > summary { padding: 0.8rem 1rem; font-weight: 600; cursor: pointer; }
+.extra-body { padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: 1rem; }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.skip { position: fixed; left: 1rem; top: 0; transform: translateY(-120%); z-index: 10; padding: 0.6rem 1rem; background: var(--surface); }
+.skip:focus { transform: translateY(0); }
+#states table { table-layout: fixed; }
+#states th:nth-child(1) { width: 30%; }
+#states th:nth-child(2) { width: 14%; }
+#states th:nth-child(3) { width: 28%; }
+#states td { overflow-wrap: anywhere; }
+@media (min-width: 64rem) {
+  #contents > summary { list-style: none; cursor: default; pointer-events: none; }
+  #contents > summary::-webkit-details-marker { display: none; }
+}
+@media (max-width: 63.99rem) {
+  body { padding-top: 1rem; }
+  .page-layout { display: block; max-width: 48rem; }
+  .sidebar { top: 0; z-index: 5; max-height: 70dvh; padding: 0; border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 1.5rem; background: var(--surface); }
+  #contents > summary { padding: 0.7rem 1rem; }
+  nav.toc { padding: 0 0.5rem 0.75rem; }
+  section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 4.5rem; }
+  #states table { min-width: 44rem; }
+}
+@media print {
+  .sidebar, .skip { display: none; }
+  .page-layout { display: block; }
+}
+
+/* Added for the SH-2 Assembly page: multi-line file samples. */
+pre { margin: 0; padding: 0.8rem 1rem; overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; }
+pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre; }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="page-layout">
+<aside class="sidebar">
+  <details id="contents" open>
+    <summary>On this page</summary>
+    <nav class="toc" aria-label="On this page"><ul>
+      <li data-section="quick"><a href="#quick">Quick start</a></li>
+      <li data-section="open"><a href="#open">Open the panel</a></li>
+      <li data-section="tour"><a href="#tour">Panel tour</a></li>
+      <li data-section="header"><a href="#header">Header</a><ul class="subsections"><li><a href="#free-running">PC while running</a></li><li><a href="#other-cpu">Viewing the other CPU</a></li></ul></li>
+      <li data-section="listing"><a href="#listing">Reading the listing</a><ul class="subsections"><li><a href="#operands">Operands and hover values</a></li><li><a href="#comments">Comments</a></li><li><a href="#data">Data between functions</a></li></ul></li>
+      <li data-section="navigation"><a href="#navigation">Navigation</a><ul class="subsections"><li><a href="#keys">Keyboard and mouse</a></li></ul></li>
+      <li data-section="stepping"><a href="#stepping">Running and stepping</a></li>
+      <li data-section="breakpoints"><a href="#breakpoints">Breakpoints and tracepoints</a></li>
+      <li data-section="editing"><a href="#editing">Editing code</a><ul class="subsections"><li><a href="#assemble">Assemble an instruction</a></li><li><a href="#literal">Edit a literal value</a></li><li><a href="#undo">Undoing an edit</a></li></ul></li>
+      <li data-section="recorded"><a href="#recorded">Recorded frames</a></li>
+      <li data-section="exports"><a href="#exports">Exports</a></li>
+      <li data-section="menu"><a href="#menu">Right-click menu</a></li>
+      <li data-section="tasks"><a href="#tasks">Tasks</a><ul class="subsections"><li><a href="#task-why">Read code at an address</a></li><li><a href="#task-value">Follow a value into memory</a></li><li><a href="#task-patch">Try a change</a></li><li><a href="#task-file">Find the file on disc</a></li></ul></li>
+      <li data-section="states"><a href="#states">Messages and troubleshooting</a></li>
+      <li data-section="terms"><a href="#terms">Glossary</a></li>
+    </ul></nav>
+  </details>
+</aside>
+<main id="content">
+<header>
+  <a class="back" href="index.html">← All guides</a>
+  <span class="kicker">Saturn Explorer · SH-2 Assembly · reference</span>
+  <h1>SH-2 Assembly panel reference</h1>
+  <p class="lede">Read the code the Saturn's main processors are running, stop it at any instruction, step through it, and patch it in place.</p>
+  <p class="note">Click any screenshot to open it at full size. Screenshots use V1, a small validation program, stopped in its main loop.</p>
+</header>
+
+<section class="quick" id="quick">
+  <h2>Quick start</h2>
+  <ol class="steps">
+    <li>Connect to a running emulator with <span class="ui">Session → Source → Connect to Emulator (live)</span>, then open <span class="ui">Windows → Debugger → SH-2 Assembly</span>.</li>
+    <li>To look at an address, type it in the <span class="ui">goto 0x..</span> box and press Enter.</li>
+    <li>To stop at an instruction, click the empty margin left of its address. A red dot marks the breakpoint. When the game reaches it, the row turns red and <span class="ui">Continue</span>, <span class="ui">Step Into</span>, <span class="ui">Step Over</span> and <span class="ui">Step Out</span> appear.</li>
+    <li>To see the function as C-like code, right-click any of its rows and choose <span class="ui">Goto Decompiled Function</span>.</li>
+  </ol>
+</section>
+
+<section id="open">
+  <h2>Open the panel</h2>
+  <p>Open <span class="ui">Windows → Debugger → SH-2 Assembly</span>. It docks with the panels along the bottom by default. Drag its tab out to use a separate window.</p>
+  <p>The panel needs a source that has SH-2 registers: a live emulator, a recorded frame you have scrubbed back to, or a savestate. Without one it shows only the header and a message (see <a href="#states">Messages</a>).</p>
+  <p>What the panel can do depends on the source:</p>
+  <ul>
+    <li><b>Live and running.</b> The listing follows the program counter and re-reads code every frame. You can set breakpoints and tracepoints, patch code and use <span class="ui">Run to Here</span>.</li>
+    <li><b>Live and paused</b> (<span class="ui">Run → Pause</span>, F6). Everything holds still. The stepping buttons do not appear: they need a stop at a breakpoint, a step, or <span class="ui">Run to Here</span>.</li>
+    <li><b>Live and halted</b> at a breakpoint or after a step. The stepping buttons appear. The halted row is red when a breakpoint stopped the game, green after a step.</li>
+    <li><b>A recorded frame</b> (scrubbed back). The listing and registers are that frame's. See <a href="#recorded">Recorded frames</a>.</li>
+  </ul>
+</section>
+
+<section id="tour">
+  <h2>Panel tour</h2>
+  <figure class="shot">
+    <a class="full" href="img/sh2/tour.png" title="Open full size"><img src="img/sh2/tour.png" width="1233" height="652" alt="The SH-2 Assembly panel halted at a breakpoint. Header: Master SH-2 selector, PC 06010032, Follow PC and Auto Refresh ticked, back and forward arrows, Go to PC, a goto box, and below them Continue, Step Into, Step Over and a greyed Step Out. The listing has Address, Bytes, Instr, Operands and Comment columns. Row 06010032 is red with a red dot and an arrow; 06010038 has a blue diamond; 06010040 has a dim dot; 06010036's address is selected; 0601002A's comment reads wait for the next interrupt. Fifteen yellow numbered boxes mark the parts."></a>
+    <figcaption>V1 halted at a breakpoint in its main loop, with each part numbered as in the list below.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>CPU selector.</b> <span class="ui">Master SH-2</span> or <span class="ui">Slave SH-2</span>. The Saturn has two SH-2 processors that share memory; each has its own registers and program counter.</li>
+    <li><b>PC.</b> The address of the instruction the chosen CPU is at. While halted it is the halted instruction. See <a href="#free-running">PC while running</a>.</li>
+    <li><b>Follow PC.</b> Keeps the program counter's row on screen, about a third of the way down. Navigating anywhere turns it off; ticking it again jumps back.</li>
+    <li><b>Auto Refresh.</b> On: code is re-read from the emulator every frame, so code the game rewrites or loads appears as it changes. Off: the rows already read hold still while you study them. Scrolling to rows not read yet still reads them.</li>
+    <li><b>Back and Forward.</b> Return to where you were before a jump, and go forward again. See <a href="#navigation">Navigation</a>.</li>
+    <li><b>Go to PC.</b> Turns <span class="ui">Follow PC</span> back on and scrolls to the program counter.</li>
+    <li><b>goto 0x..</b> Type an address in hexadecimal (no <code>0x</code> needed) and press Enter to show it at the top of the listing.</li>
+    <li><b>Run control.</b> Shown only while the emulator is halted at a breakpoint or a step. See <a href="#stepping">Running and stepping</a>.</li>
+    <li><b>Columns.</b> The margin, <span class="ui">Address</span>, <span class="ui">Bytes</span> (the 16-bit instruction word), <span class="ui">Instr</span> (mnemonic), <span class="ui">Operands</span> and <span class="ui">Comment</span>. Drag a column edge to resize it. A line between the header and the columns is kept for <a href="#editing">edit results</a> and the <a href="#recorded">recorded-frame note</a>.</li>
+    <li><b>Margin.</b> A red dot is a breakpoint, a dim dot a disabled breakpoint, a blue diamond a tracepoint. Click the margin to add or remove a breakpoint. See <a href="#breakpoints">Breakpoints and tracepoints</a>.</li>
+    <li><b>Program counter row.</b> A <code>&gt;</code> marks it. Red when a breakpoint or watchpoint stopped the game on it; green otherwise, including after a step or <span class="ui">Run to Here</span>.</li>
+    <li><b>Selected address.</b> Click an address to select its row; Shift-click another to select a range. The selection is what <span class="ui">Find … in data directory</span> searches for and what F2 edits. Double-click an address to show it in the <span class="ui">Memory</span> panel.</li>
+    <li><b>Branch target.</b> Blue addresses are links: click one to jump to that code.</li>
+    <li><b>Generated comment.</b> A plain-English reading of the instruction, using the current register and memory values. See <a href="#comments">Comments</a>.</li>
+    <li><b>Your note.</b> A comment you typed. It replaces the generated one and is shown in a brighter colour.</li>
+  </ol>
+</section>
+
+<section id="header">
+  <h2>Header</h2>
+  <p>While the game runs, the header has one row. The PC changes several times a second, and the listing follows it if <span class="ui">Follow PC</span> is on.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/header-running.png" title="Open full size"><img src="img/sh2/header-running.png" width="1233" height="192" alt="The header while the game runs: Master SH-2, PC 0601002A boxed in yellow, Follow PC and Auto Refresh ticked, the arrows, Go to PC and the goto box. There is no second row of buttons."></a>
+    <figcaption>Running: no stepping buttons.</figcaption>
+  </figure>
+  <h3 id="free-running">PC while running</h3>
+  <p>A running game moves on long before the panel draws, so the PC shown is a sample. In V1's main loop it alternates between <code>0601002A</code> (the <code>sleep</code> that waits for the next interrupt) and <code>0601002C</code>. Pause or halt the emulator to read a steady value.</p>
+  <h3 id="other-cpu">Viewing the other CPU</h3>
+  <p>The panel shows one CPU at a time. Stepping always moves the CPU that halted, so while you view the other one the step buttons are greyed out and a note names the halted CPU. <span class="ui">Continue</span> still works.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/other-cpu.png" title="Open full size"><img src="img/sh2/other-cpu.png" width="1233" height="272" alt="The panel switched to Slave SH-2 while the master is halted: PC 00000000, Continue enabled, Step Into, Step Over and Step Out greyed, the note (halted on the master SH-2) in box 1, and rows at 00000000 onward showing ---- and ???? in box 2."></a>
+    <figcaption>V1 never starts the slave SH-2, so its PC is 0 and the rows there cannot be read.</figcaption>
+  </figure>
+</section>
+
+<section id="listing">
+  <h2>Reading the listing</h2>
+  <p>The listing covers the whole memory region around what you are looking at (for example all of high work RAM), one row per 16-bit instruction word. Scroll freely; rows are read as they come on screen.</p>
+  <h3 id="operands">Operands and hover values</h3>
+  <p>Registers are shown in yellow, numbers in green and branch targets in blue. PC-relative loads show the address they read, for example <code>@(0x0601007C),r3</code>, not the raw displacement.</p>
+  <p>Hover over an operand to see the registers it uses and, for a memory operand, the value at the address it reads now.</p>
+  <figure class="shot narrow">
+    <a class="full" href="img/sh2/operand-hover.png" title="Open full size"><img src="img/sh2/operand-hover.png" width="700" height="120" alt="The pointer over r14 in mov.l @(0x4,r14),r0, with a tooltip reading r14 = 0600FF00 and [0600FF04] = 00001DC0."></a>
+    <figcaption>Hovering <code>@(0x4,r14)</code>: r14's value and the long word at r14 + 4.</figcaption>
+  </figure>
+  <p>An instruction right after a delayed branch (in its <a href="#terms">delay slot</a>) whose operand is PC-relative is shown as <code>@(disp,pc)</code>: its address depends on whether the branch was taken. Hovering lists both possibilities.</p>
+  <h3 id="comments">Comments</h3>
+  <p>The <span class="ui">Comment</span> column explains each instruction in words:</p>
+  <ul>
+    <li><b>Branches and calls</b>: <code>call loc_06010138</code>, <code>-&gt; loc_0601002A</code>, <code>if T set -&gt; loc_0601002A</code>, <code>if T clear -&gt; …</code>, <code>return</code>, <code>jump r3</code>.</li>
+    <li><b>Constants</b>: <code>r4 = 0x0</code>, <code>r2 += 1</code>, <code>compare r0 with 0xE</code>. A printable value also shows its character, for example <code>('f')</code>.</li>
+    <li><b>Literal loads</b>: <code>= [0601007C] = 0x78</code>, the address read and the value there now.</li>
+    <li><b>Other memory moves</b>: <code>load long</code>, <code>store word</code> and so on.</li>
+  </ul>
+  <p>Double-click anywhere in a row's <span class="ui">Comment</span> cell to type your own note there, then press Enter. Esc leaves the note as it was. An empty note removes it. Notes replace the generated comment, are shared by both CPUs, and are saved to <code>assembly_comments.txt</code> in the folder Saturn Explorer was started from. <span class="ui">Data → Dump SH-2...</span> and <span class="ui">Export SH-2 Function</span> include them.</p>
+  <h3 id="data">Data between functions</h3>
+  <p>The panel decodes every 16-bit word as an instruction and does not know where code ends. Words that are not valid instructions are shown as <code>.word</code>. Data that happens to decode is shown as an instruction.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/data-rows.png" title="Open full size"><img src="img/sh2/data-rows.png" width="1233" height="428" alt="Rows after V1's main loop: box 1 is bra 0x0601002A at 06010060; box 2 covers five .word rows from 06010064 to 0601006C; box 3 is mov.b @(r0,r4),r6 at 0601006E; box 4 is mulu.w r15,r5 at 06010074, followed by more .word rows."></a>
+    <figcaption>After the loop's last branch (1) comes its literal pool. Most words show as <code>.word</code> (2), but some data decodes as instructions (3, 4).</figcaption>
+  </figure>
+  <p>Box 4 is half of the constant <code>0x25FE00A0</code> that the load at <code>0601001A</code> reads: its comment says <code>= [06010074] = 0x25FE00A0</code>. If a row makes no sense, check whether a load reads it.</p>
+  <p>Rows the source cannot read show <code>----</code> in Bytes and <code>????</code> in Instr (see <a href="#other-cpu">the slave example</a>).</p>
+</section>
+
+<section id="navigation">
+  <h2>Navigation</h2>
+  <ul>
+    <li><b>Go to an address</b>: the <span class="ui">goto 0x..</span> box.</li>
+    <li><b>Follow a branch or call</b>: click its blue target, or right-click the row and choose <span class="ui">Follow Branch</span>. The target is shown at the top of the listing.</li>
+    <li><b>Back and Forward</b>: the arrow buttons. History is per panel and is cleared when you change CPU.</li>
+    <li><b>Return to the PC</b>: <span class="ui">Go to PC</span>, or tick <span class="ui">Follow PC</span>.</li>
+    <li><b>From other panels</b>: the Log, Call Stack, Breakpoints and SH-2 Pseudocode panels can jump here, and bring the panel forward.</li>
+  </ul>
+  <figure class="shot">
+    <a class="full" href="img/sh2/follow-branch.png" title="Open full size"><img src="img/sh2/follow-branch.png" width="1233" height="272" alt="After clicking the bsr target 0x06010138: the back arrow is enabled (box 1), Follow PC is unticked (box 2), and the first row is 06010138 sts.l pr,@-r15 (box 3)."></a>
+    <figcaption>After clicking the target of <code>bsr 0x06010138</code>: Back is available (1), Follow PC turned off (2), and the target is the first row (3).</figcaption>
+  </figure>
+  <h3 id="keys">Keyboard and mouse</h3>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Input</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td>Click the margin</td><td>Add or remove a breakpoint.</td></tr>
+      <tr><td>Click an address; Shift-click another</td><td>Select one row; select a range.</td></tr>
+      <tr><td>Double-click an address</td><td>Show it in the Memory panel.</td></tr>
+      <tr><td>Double-click Bytes or Instr; F2 on the one selected row</td><td>Edit the instruction (<a href="#assemble">Assemble</a>).</td></tr>
+      <tr><td>Double-click the Comment cell</td><td>Edit your note.</td></tr>
+      <tr><td>Enter / Esc in an edit box</td><td>Write / cancel.</td></tr>
+      <tr><td>F6</td><td>Pause or resume the emulator (the app's shortcut, not the panel's).</td></tr>
+      <tr><td>F10</td><td>Advance one frame while paused (the app's shortcut). It does not step one instruction.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="stepping">
+  <h2>Running and stepping</h2>
+  <p>When the emulator stops at a breakpoint, after a step or at <span class="ui">Run to Here</span>, the panel comes forward, switches to the CPU that stopped, scrolls to it, and shows the run-control row.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/header-halted.png" title="Open full size"><img src="img/sh2/header-halted.png" width="1233" height="152" alt="The header while halted, with Continue, Step Into, Step Over and a greyed Step Out boxed in yellow."></a>
+    <figcaption>The run-control row.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Continue</b>: resume the game.</li>
+    <li><b>Step Into</b>: run one SH-2 instruction. On a call, this stops at the first instruction of the called function.</li>
+    <li><b>Step Over</b>: on a call, run the whole called function and stop after it returns; otherwise the same as Step Into.</li>
+    <li><b>Step Out</b>: run until the current function returns. Its tooltip names the return address. It is greyed out when the return address cannot be known, and the tooltip says why.</li>
+    <li><b>Run to Here</b> (right-click menu): resume and stop when the CPU reaches that row. It leaves no breakpoint behind. Live only.</li>
+  </ul>
+  <figure class="shot">
+    <a class="full" href="img/sh2/step-out-tooltip.png" title="Open full size"><img src="img/sh2/step-out-tooltip.png" width="1233" height="112" alt="The pointer over the greyed Step Out button, with the tooltip: no recorded call covers this frame, and PR is overwritten by any call the function makes, so its return address cannot be told from the stack alone."></a>
+    <figcaption>In V1's main loop there is no caller to return to, so Step Out is unavailable.</figcaption>
+  </figure>
+  <p>The halted row's colour says why the game stopped. It is red only when one of your breakpoints or watchpoints stopped it, as in the <a href="#tour">tour</a>. After <span class="ui">Step Into</span>, <span class="ui">Step Over</span>, <span class="ui">Step Out</span> or <span class="ui">Run to Here</span> it is the ordinary green, and the breakpoint you came from keeps its red dot. The Call Stack panel's heading says the same thing in words: <span class="ui">BREAKPOINT HIT</span> or <span class="ui">STEPPED</span>.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/stepped-row.png" title="Open full size"><img src="img/sh2/stepped-row.png" width="1233" height="432" alt="The panel after Step Into from a breakpoint: the run-control row (box 1), the red breakpoint dot on 06010032 (box 2), and the halted row 06010034 mov.l r0,@(0x8,r14) tinted green with the PC arrow (box 3)."></a>
+    <figcaption>One Step Into after the breakpoint at <code>06010032</code>: still halted (1), the breakpoint keeps its dot (2), and the new row is green (3).</figcaption>
+  </figure>
+  <p>A frame pause (F6) is not a halt: the listing holds still with a green PC row, but there is no run-control row. To step from there, set a breakpoint or use <span class="ui">Run to Here</span>.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/paused-pc-row.png" title="Open full size"><img src="img/sh2/paused-pc-row.png" width="1233" height="462" alt="The panel while the emulator is paused with F6: one header row, no stepping buttons, and the PC row 0601002A sleep tinted green and boxed in yellow."></a>
+    <figcaption>Paused with F6: green PC row, no stepping buttons.</figcaption>
+  </figure>
+  <p>The Call Stack panel has the same four buttons. Both always agree on whether Step Out is offered.</p>
+</section>
+
+<section id="breakpoints">
+  <h2>Breakpoints and tracepoints</h2>
+  <ul>
+    <li><b>Breakpoint</b> (red dot): click the margin, or right-click and choose <span class="ui">Toggle Breakpoint</span>. Breakpoints are by address, so a breakpoint set on one CPU shows, and stops, on both. Disable, edit or delete it in the Breakpoints panel; a disabled one shows as a dim dot.</li>
+    <li><b>Tracepoint</b> (blue diamond): right-click and choose <span class="ui">Toggle Tracepoint</span>. It writes a line to the Log each time the instruction runs, without stopping. Tracepoints belong to the CPU you set them on. <span class="ui">Create Tracepoint...</span> opens the editor to choose what is logged. A disabled tracepoint is a dim diamond.</li>
+  </ul>
+  <p>The margin dot and the diamond can sit on the same row.</p>
+</section>
+
+<section id="editing">
+  <h2>Editing code</h2>
+  <p>You can rewrite an instruction or the constant a PC-relative load reads. Edits write through to the source: a live emulator gets them at its next frame, and a recorded frame keeps them on that frame. A source that cannot be written greys out the menu items; hover for the reason.</p>
+  <h3 id="assemble">Assemble an instruction</h3>
+  <p>Double-click the <span class="ui">Bytes</span> or <span class="ui">Instr</span> cell, press F2 with one row selected, or choose <span class="ui">Assemble...</span>. Type the instruction the way the listing shows it. A branch or call target can also be a function's name, or <code>sub_</code> and its work-RAM address: <code>bsr sub_010138</code> assembles to the same <code>B089</code> as <code>bsr 0x06010138</code>. While you type, <span class="ui">Bytes</span> previews the encoding and <span class="ui">Comment</span> shows any problem. Press Enter to write, Esc to cancel.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/assemble-edit.png" title="Open full size"><img src="img/sh2/assemble-edit.png" width="1233" height="272" alt="Row 06010024 being edited: Bytes previews 6003, the edit box holds mov r0,r0, and the comment reads Enter assembles, Esc cancels. The row is boxed in yellow."></a>
+    <figcaption>Replacing a <code>nop</code> with <code>mov r0,r0</code>; Bytes previews <code>6003</code>.</figcaption>
+  </figure>
+  <p>If the text cannot be assembled, the comment shows the error in red. Pressing Enter keeps the box open and repeats the error, with its column, on the line under the header.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/assemble-error.png" title="Open full size"><img src="img/sh2/assemble-error.png" width="1233" height="272" alt="The edit box holds mov #300,r0. The line under the header, boxed in yellow, reads: Cannot assemble: needs a literal-pool slot; SH-2 loads 32-bit constants with mov.l @(disp,pc),rN — use Edit Literal on that row or type the @(addr) form (mov #imm holds -128..255) (column 5). Bytes shows ----."></a>
+    <figcaption>An immediate too large for <code>mov #imm</code>.</figcaption>
+  </figure>
+  <p>A successful write is reported on that line and in the Log, with where the bytes went.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/assemble-wrote.png" title="Open full size"><img src="img/sh2/assemble-wrote.png" width="1233" height="272" alt="Box 1: the line Wrote 2 bytes at 06010024 (mov r0,r0): Queued for emulator. Box 2: row 06010024 now reads 6003 mov r0,r0 with the comment r0 = r0."></a>
+    <figcaption>The write (1) and the new row (2). The original <code>nop</code> was put back afterwards the same way.</figcaption>
+  </figure>
+  <p>The panel warns you, before the "Wrote" text, when:</p>
+  <ul>
+    <li>you replace a delayed branch, so the next instruction is no longer its delay slot;</li>
+    <li>the CPU is halted and has already fetched the instruction you changed, so the old one may run once more.</li>
+  </ul>
+  <h3 id="literal">Edit a literal value</h3>
+  <p>On a PC-relative load such as <code>mov.l @(0x0601007C),r3</code>, choose <span class="ui">Edit Literal Value...</span> to change the constant it reads rather than the instruction. Type a number in hexadecimal (<code>0x1F</code>, <code>H'1F</code>, <code>$1F</code>) or decimal, signed or unsigned.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/literal-edit.png" title="Open full size"><img src="img/sh2/literal-edit.png" width="1233" height="532" alt="Row 0601003A, mov.l @(0x0601007C),r3, boxed in yellow, with an edit box holding 0x00000078 and the comment Enter writes the literal, Esc cancels."></a>
+    <figcaption>Editing the long word at <code>0601007C</code> that row <code>0601003A</code> loads.</figcaption>
+  </figure>
+  <p>Literal pools are often shared: if other loads read the same constant, the comment says <code>also loaded by N other instructions (first at …)</code> before you write.</p>
+  <h3 id="undo">Undoing an edit</h3>
+  <p>There is no undo command in this panel. Assemble the old instruction again: the "Wrote" line and the Log both show what was there.</p>
+</section>
+
+<section id="recorded">
+  <h2>Recorded frames</h2>
+  <p>When you scrub back with the timeline under VDP Output, the listing, registers, hover values and generated comments are those of the frame shown, and the line under the header says which frame.</p>
+  <figure class="shot">
+    <a class="full" href="img/sh2/recorded-frame.png" title="Open full size"><img src="img/sh2/recorded-frame.png" width="1233" height="212" alt="The line under the header, boxed in yellow, reads Showing recorded frame #8093. PC is 0601002C."></a>
+    <figcaption>Scrubbed back to frame 8093.</figcaption>
+  </figure>
+  <p>If the emulator is halted at the same time, the note adds <code>(PC above is the live halt)</code>: the PC is the live one, but the rows are the recorded frame's. Edits made here stay on that frame.</p>
+</section>
+
+<section id="exports">
+  <h2>Exports</h2>
+  <p>Two right-click items save the function containing the row to a file. The decompiler decides where the function starts and which instructions belong to it, so they need a build with the decompiler.</p>
+  <ul>
+    <li><b>Export SH-2 Function</b>: a <code>.s</code> assembly listing, one line per instruction with address and bytes, and your notes after the instructions that have them.</li>
+    <li><b>Export Decompiled Code</b>: a <code>.c</code> file with the decompiler's output.</li>
+  </ul>
+  <p>The suggested name is the function's name, for example <code>func_0x06010478.s</code>. Each file starts with a header naming the CPU, the entry address and where the memory came from:</p>
+<pre><code>; func_0x06010478 -- master SH-2, entry 06010478
+; memory: live, paused, frame 27213
+; The instructions the decompiler's flow reaches; a gap is a literal pool, data or code it never reaches.
+
+func_0x06010478:
+    06010478  D102  mov.l    @(0x06010484),r1
+    0601047A  4110  dt       r1
+    0601047C  8BFD  bf       0x0601047A
+    0601047E  000B  rts
+    06010480  0009  nop</code></pre>
+  <p>The memory line says <code>live, running</code>, <code>live, paused</code>, <code>recorded frame</code> or <code>dump / savestate</code>, and the frame the bytes were read from. You can export while the game runs; the file then holds the code as it was at the frame named. The Log says <code>Saved &lt;path&gt;.</code> or <code>Save cancelled; … was not written.</code></p>
+</section>
+
+<section id="menu">
+  <h2>Right-click menu</h2>
+  <p>Right-click any cell of a row. Right-clicking an operand aims the memory items at that operand; elsewhere they use the instruction's first memory operand.</p>
+  <figure class="shot narrow">
+    <a class="full" href="img/sh2/context-menu.png" title="Open full size"><img src="img/sh2/context-menu.png" width="565" height="485" alt="The right-click menu opened on row 0601003A: Toggle Breakpoint, Toggle Tracepoint, Create Tracepoint..., Run to Here, Follow Branch (greyed), Goto Decompiled Function, Goto Decompiled Line, Export SH-2 Function, Export Decompiled Code, Add Operand to Watch, Copy Address, Copy Instruction, Assemble... F2, Edit Literal Value..., Edit Comment, Clear Comment (greyed), View Address in Memory, Find this instruction in data directory (2 bytes)."></a>
+    <figcaption>The menu on a PC-relative load, so <span class="ui">Edit Literal Value...</span> is available.</figcaption>
+  </figure>
+  <dl>
+    <dt>Toggle Breakpoint / Remove Breakpoint</dt><dd>Add or remove an execution breakpoint here.</dd>
+    <dt>Toggle Tracepoint / Remove Tracepoint</dt><dd>Add or remove a tracepoint here, for the CPU shown.</dd>
+    <dt>Create Tracepoint...</dt><dd>Open the tracepoint editor for this address.</dd>
+    <dt>Run to Here</dt><dd>Resume and stop at this row. Live only.</dd>
+    <dt>Follow Branch</dt><dd>Jump to the branch or call target. Greyed for other instructions.</dd>
+    <dt>Goto Decompiled Function</dt><dd>Show the function containing this row in the SH-2 Pseudocode panel.</dd>
+    <dt>Goto Decompiled Line</dt><dd>The same, and select the line this instruction became.</dd>
+    <dt>Export SH-2 Function</dt><dd>Save the function as a <code>.s</code> listing. See <a href="#exports">Exports</a>.</dd>
+    <dt>Export Decompiled Code</dt><dd>Save the function as a <code>.c</code> file.</dd>
+    <dt>Add Operand to Watch</dt><dd>Add the memory operand's address to the Watch panel, as a byte, word or long to match the instruction, named <code>op_&lt;address&gt;</code>. Greyed when the instruction has no memory operand whose address is known now.</dd>
+    <dt>Copy Address</dt><dd>Copy <code>0x0601003A</code>-style text.</dd>
+    <dt>Copy Instruction</dt><dd>Copy the address, mnemonic and operands as one line.</dd>
+    <dt>Assemble... (F2)</dt><dd>Edit the instruction. See <a href="#assemble">Assemble</a>.</dd>
+    <dt>Edit Literal Value...</dt><dd>Edit the constant a PC-relative load reads. Greyed for other rows; the tooltip says why.</dd>
+    <dt>Edit Comment</dt><dd>Type a note for this address.</dd>
+    <dt>Clear Comment</dt><dd>Remove your note. Greyed when there is none.</dd>
+    <dt>View Address in Memory</dt><dd>Open the Memory panel at the operand's address, or at the instruction's own address if it has none.</dd>
+    <dt>Find this instruction / selected instructions in data directory (N bytes)</dt><dd>Search the game's files in the Data Directory for these code bytes, to find which file holds this code. With a range selected (Shift-click) it searches all of it, up to 4 KB. Results open in <span class="ui">Data Search Results</span>.</dd>
+  </dl>
+  <p>The decompiler items appear only in builds that include the decompiler.</p>
+</section>
+
+<section id="tasks">
+  <h2>Tasks</h2>
+  <h3 id="task-why">Find out what the code does at an address you saw elsewhere</h3>
+  <ol class="steps">
+    <li>Type the address in <span class="ui">goto 0x..</span>.</li>
+    <li>Read down to the next <code>rts</code>, following calls by clicking their targets and coming back with the Back arrow.</li>
+    <li>Right-click a row and choose <span class="ui">Goto Decompiled Function</span> for a C-like view.</li>
+  </ol>
+  <h3 id="task-value">Follow a value into memory</h3>
+  <ol class="steps">
+    <li>Hover over the operand to see the address and its value now.</li>
+    <li>Right-click the operand and choose <span class="ui">View Address in Memory</span>, or <span class="ui">Add Operand to Watch</span> to keep an eye on it.</li>
+  </ol>
+  <h3 id="task-patch">Try a change without rebuilding the game</h3>
+  <ol class="steps">
+    <li>Pause or halt the emulator so the code does not run while you edit.</li>
+    <li>Assemble the new instruction, or edit the literal the code loads.</li>
+    <li>Continue and watch the result. To undo, assemble the old instruction shown in the Log.</li>
+  </ol>
+  <p class="caveat">An edit changes the emulator's memory only. It is not written to the disc image.</p>
+  <h3 id="task-file">Find which file on the disc holds this code</h3>
+  <ol class="steps">
+    <li>Click the first address of a few distinctive instructions and Shift-click the last.</li>
+    <li>Right-click inside the selection and choose <span class="ui">Find selected instructions in data directory</span>.</li>
+  </ol>
+</section>
+
+<section id="states">
+  <h2>Messages and troubleshooting</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Message</th><th>Where</th><th>Meaning</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>No SH-2 state in this source. Connect to a live emulator (Session &gt; Source &gt; Connect to Emulator) or load a savestate that provides CPU registers.</td><td>Panel body</td><td>Nothing is loaded, or the source has no SH-2 registers.</td><td>Connect with <span class="ui">Session → Source → Connect to Emulator (live)</span>, or load a savestate.</td></tr>
+      <tr><td>PC --------</td><td>Header</td><td>No registers to read.</td><td>As above.</td></tr>
+      <tr><td><code>----</code> and <code>????</code> in a row</td><td>Listing</td><td>That address cannot be read from this source.</td><td>Go to a readable area, such as work RAM.</td></tr>
+      <tr><td>(halted on the master SH-2) / (halted on the slave SH-2)</td><td>Run-control row</td><td>You are viewing the CPU that did not halt; stepping is greyed out.</td><td>Switch the CPU selector.</td></tr>
+      <tr><td>Showing recorded frame #N</td><td>Line under the header</td><td>Scrubbed back; the rows are that frame's.</td><td>Return to live with the timeline.</td></tr>
+      <tr><td>Cannot assemble: … (column N)</td><td>Line under the header</td><td>The text is not a valid instruction here. Nothing was written; the box stays open.</td><td>Fix the text at that column, or press Esc.</td></tr>
+      <tr><td>Cannot write the literal: … (column N)</td><td>Line under the header</td><td>The number is malformed or does not fit 2 or 4 bytes.</td><td>Fix the number.</td></tr>
+      <tr><td>Wrote N bytes at ADDRESS (…): Queued for emulator / Kept on recorded frame #N / Modified (this view only)</td><td>Line under the header, Log</td><td>The edit was written, and where it went.</td><td>None.</td></tr>
+      <tr><td>Warning: … Wrote …</td><td>Line under the header, Log</td><td>Written, but see the warning (a replaced delayed branch, a shared literal, or an instruction the halted CPU already fetched).</td><td>Read the warning before continuing.</td></tr>
+      <tr><td>No change at ADDRESS: the instruction already encodes as that.</td><td>Line under the header</td><td>The text assembles to the bytes already there.</td><td>None.</td></tr>
+      <tr><td>Edit cancelled: the memory source or CPU changed.</td><td>Line under the header</td><td>You switched CPU or source while an edit box was open.</td><td>Start the edit again.</td></tr>
+      <tr><td>Writing is not available at ADDRESS. / the source's own reason</td><td>Line under the header, menu tooltip</td><td>This source or address cannot be written (for example nothing is loaded, or the address is not in a captured region).</td><td>Use a live emulator or a recorded frame.</td></tr>
+      <tr><td>Step Out greyed, with a reason in its tooltip</td><td>Run-control row</td><td>The return address cannot be known, for example in a main loop.</td><td>Use Step Over, or Run to Here at the caller.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <figure class="shot">
+    <a class="full" href="img/sh2/no-sh2-state.png" title="Open full size"><img src="img/sh2/no-sh2-state.png" width="1233" height="122" alt="The panel with no source: PC --------, and the message No SH-2 state in this source. Connect to a live emulator (Session &gt; Source &gt; Connect to Emulator) or load a savestate that provides CPU registers, boxed in yellow."></a>
+    <figcaption>After <span class="ui">Disconnect (live)</span>: no registers to show.</figcaption>
+  </figure>
+</section>
+
+<section id="terms">
+  <h2>Glossary</h2>
+  <dl>
+    <dt>SH-2</dt><dd>The Saturn's main processor. There are two: the master runs every game; many games leave the slave off.</dd>
+    <dt>PC</dt><dd>Program counter: the address of the instruction being run.</dd>
+    <dt>PR</dt><dd>Procedure register: holds the return address after a call. A further call overwrites it, which is why the return address is not always known.</dd>
+    <dt>Delay slot</dt><dd>The instruction right after a delayed branch (<code>bra</code>, <code>bsr</code>, <code>jmp</code>, <code>rts</code> and others). It runs before the branch takes effect.</dd>
+    <dt>Literal pool</dt><dd>Constants stored next to the code, read with <code>mov.w</code> or <code>mov.l @(disp,pc)</code>. The SH-2 cannot load a 32-bit constant any other way.</dd>
+    <dt>Halt</dt><dd>The emulator stopped at a breakpoint, a step or Run to Here, so you can step instruction by instruction. Different from a frame pause. Only a halt at one of your breakpoints or watchpoints turns the row red.</dd>
+    <dt>Tracepoint</dt><dd>A marker that writes to the Log each time the instruction runs, without stopping.</dd>
+    <dt>T bit</dt><dd>The flag compare instructions set and <code>bt</code>/<code>bf</code> test.</dd>
+  </dl>
+  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>361cf03</code> (v1.6) plus the SH-2 panel fixes on <code>fix/sh2-panel-issues</code> (<code>f2ecce8</code>). The menu, the stepped row and the no-source message were retaken on that build.</p>
+</section>
+
+<footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Assembly Reference (web).</footer>
+</main>
+</div>
+
+<script>
+(() => {
+  document.documentElement.classList.add('js');
+  const contents = document.getElementById('contents');
+  const mobile = window.matchMedia('(max-width: 63.99rem)');
+  const nav = document.querySelector('.toc');
+  const links = [...nav.querySelectorAll('a')];
+  const sections = [...document.querySelectorAll('main > section[id]')];
+  const syncMenu = () => { contents.open = !mobile.matches; };
+  syncMenu();
+  mobile.addEventListener('change', syncMenu);
+  // Open collapsed examples for direct links, including links from outside this page.
+  function revealHash() {
+    let target;
+    try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); }
+    catch { return; }
+    if (!target) return;
+    for (let el = target; el; el = el.parentElement) {
+      if (el.tagName === 'DETAILS') el.open = true;
+    }
+    requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+  }
+  window.addEventListener('hashchange', revealHash);
+  if (location.hash) revealHash();
+  nav.addEventListener('click', event => {
+    if (!event.target.closest('a')) return;
+    if (mobile.matches) contents.open = false;
+  });
+  function updateCurrent() {
+    const offset = mobile.matches ? 112 : 96;
+    let current = sections[0];
+    for (const section of sections) {
+      if (section.getBoundingClientRect().top <= offset) current = section;
+    }
+    const group = nav.querySelector('[data-section="' + current.id + '"]');
+    nav.querySelectorAll('[data-section]').forEach(li => li.classList.toggle('active', li === group));
+    let activeLink = group.querySelector('a');
+    for (const link of group.querySelectorAll('.subsections a')) {
+      const target = document.getElementById(link.hash.slice(1));
+      if (target && target.getClientRects().length && target.getBoundingClientRect().top <= offset) activeLink = link;
+    }
+    links.forEach(link => {
+      if (link === activeLink) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+  let queued = false;
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; updateCurrent(); });
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+  document.addEventListener('toggle', event => {
+    if (event.target === contents && !mobile.matches && !contents.open) contents.open = true;
+    schedule();
+  }, true);
+  updateCurrent();
+})();
+</script>
+</body>
+</html>

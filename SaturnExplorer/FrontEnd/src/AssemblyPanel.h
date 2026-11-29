@@ -87,6 +87,9 @@ public:
     // In-place editing state, read-only: whether an edit box is open, its current text, and the last
     // outcome line (a refusal, an error or "Wrote ..."), which the panel also draws under the header.
     bool               Editing() const { return mEdit.kind != EditKind::None; }
+    // Whether a note's edit box is open, and on which address (the comment column's own editor).
+    bool               EditingComment() const { return mEditingComment; }
+    uint32_t           EditingCommentAddress() const { return mEditCommentAddr; }
     std::string        EditText() const { return mEdit.buf; }
     const std::string& Notice() const { return mNotice; }
     bool               NoticeIsError() const { return mNoticeLevel == 2; }
@@ -100,6 +103,10 @@ public:
     // Called by the App each frame from the live stop state.
     void SetBreakpointStop(bool active, int cpu, uint32_t pc)
     { mBpStopActive = active; mBpStopCpu = cpu; mBpStopPc = pc; }
+    // Whether that halt is a breakpoint hit (StopIsBreakpointHit): only then is the halted row red.
+    // After a step, Run to Here or an unexplained halt it keeps the ordinary current-PC green, so red
+    // never sends the user looking for a breakpoint that did not fire. Called with SetBreakpointStop.
+    void SetHaltIsBreakpointHit(bool hit) { mHaltIsHit = hit; }
     // Whether Step Out is offered in the header, and the reason when it is not. The App decides, from the
     // live halt, so this header and the Call Stack strip cannot disagree. Defaults to offered.
     // 'returnAddress' is named in the tooltip when 'ok', as the Call Stack strip's does.
@@ -159,8 +166,9 @@ private:
     bool     mOfferDecompile = false;
     bool     mFollowPc = true;
 
-    // Live breakpoint-hit state (set by SetBreakpointStop): tint the halted row red.
+    // Live halt state (set by SetBreakpointStop): the PC to follow and the CPU stepping applies to.
     bool     mBpStopActive = false;
+    bool     mHaltIsHit = false;           // the halt is a breakpoint hit: tint its row red
     bool     mStepOutOk = true;            // see SetStepOutOffer
     const char* mStepOutWhy = nullptr;
     uint32_t mStepOutReturn = 0;

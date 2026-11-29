@@ -84,7 +84,6 @@ enum : int
     // Help
     ID_HELP,
     ID_GUIDES,
-    ID_PROFILER_REFERENCE,
     ID_UPDATES,
     ID_ABOUT,
 
@@ -267,7 +266,6 @@ struct MacMenuBarImpl
             case ID_REWIND:            c = MenuCommand::ToggleRewind; break;
             case ID_HELP:              c = MenuCommand::OpenHelp; break;
             case ID_GUIDES:            c = MenuCommand::OpenGuides; break;
-            case ID_PROFILER_REFERENCE: c = MenuCommand::OpenProfilerReference; break;
             case ID_UPDATES:           c = MenuCommand::CheckForUpdates; break;
             case ID_ABOUT:             c = MenuCommand::OpenAbout; break;
             case ID_DEMO_TOGGLE:       c = MenuCommand::DemoToggle; break;
@@ -526,7 +524,9 @@ struct MacMenuBarImpl
             NSMenu* help = AddSub(bar, @"Help");
             AddItem(help, ID_HELP, @"Help");
             AddItem(help, ID_GUIDES, @"Hardware Guides (web)…");
-            AddItem(help, ID_PROFILER_REFERENCE, @"Profiler Reference (web)…");
+            // One entry per panel reference page; the tag decodes back to its PanelGuideList index.
+            for (int g = 0; g < kPanelGuideCount; ++g)
+                AddItem(help, kMenuIdGuideBase + g, [Str(PanelGuideList()[g].label) stringByAppendingString:@"…"]);
             AddItem(help, ID_UPDATES, @"Check for Updates…");
             AddItem(help, ID_ABOUT, @"About");
         }
