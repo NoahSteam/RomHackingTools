@@ -191,7 +191,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   <p>The panel reads the memory of whatever source is on screen: a live emulator (running or paused), a recorded frame you have scrubbed back to, or a savestate or dump. It works out the C-like code itself, inside Saturn Explorer; nothing is sent anywhere and nothing else needs installing.</p>
   <ul>
     <li><b>Paused, halted or a static source.</b> The output describes exactly the memory on screen. You can <a href="#inspect">inspect global values</a>, and at a halt the panel shows where an indirect call goes.</li>
-    <li><b>Running.</b> The output is for the moment it was made. As the game moves on it is marked <a href="#stale">stale</a> until you press <span class="ui">Refresh</span>, or <span class="ui">Auto-refresh</span> does it for you.</li>
+    <li><b>Running.</b> Each time you ask for a function (Enter in the entry box, <span class="ui">Refresh</span>, or <span class="ui">Decompile</span> and <span class="ui">Goto</span> from another panel), the panel first takes a fresh copy of memory, so the output is for the moment you asked. The game keeps running while the function is worked out, so the output is usually marked <a href="#stale">stale</a> a few frames after it appears, and stays marked until you ask again or <span class="ui">Auto-refresh</span> does.</li>
   </ul>
   <p>Other ways to open a function here:</p>
   <ul>
@@ -283,7 +283,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
     <figcaption>The emulator kept running after the output was made at frame 42182.</figcaption>
   </figure>
   <ul>
-    <li><code>[stale: frame N]</code>: the live emulator has moved on; the output is from frame N. Press <span class="ui">Refresh</span>, or turn on <span class="ui">Auto-refresh</span>.</li>
+    <li><code>[stale: frame N]</code>: the live emulator has moved on; the output is from frame N, the frame you asked at. On a running game this is expected: the code shown is what was in memory then. Press <span class="ui">Refresh</span> to read it again, or turn on <span class="ui">Auto-refresh</span>.</li>
     <li><code>[stale]</code>: something the output depends on changed while the emulator did not move: a rename, a function start, the volatile list, a memory write, a scrub, a BIOS image, or a source that went away. A replacement usually follows by itself; the tooltip says when you need to press Refresh or Enter.</li>
   </ul>
   <p>Output from a source you then close stays on screen, stale, until there is something to replace it.</p>

@@ -212,7 +212,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   <dl>
     <dt>Address / Go</dt><dd>Jump to an address. Up to eight hex digits, no <code>0x</code>. A mirror address is folded to its canonical form first (see <a href="#mirrors">Mirrors</a>). An address outside every captured region opens the <span class="ui">All</span> tab, where it shows as <code>--</code>.</dd>
     <dt>Encoding</dt><dd><span class="ui">ASCII</span> shows bytes 20 to 7E as characters. <span class="ui">Shift-JIS</span> also decodes the Japanese double-byte characters and half-width katakana that Japanese games store their text in, drawn in blue.</dd>
-    <dt>Auto Refresh</dt><dd>Read the rows on screen again each frame. Turn it off to freeze the view: the panel then draws the last bytes it read, and rows it has not read yet show <code>--</code> until you turn it back on.</dd>
+    <dt>Auto Refresh</dt><dd>Read the rows on screen again each frame. Turn it off to freeze the view: the panel then draws the last bytes it read. Rows it has not read yet, such as rows you scroll to, show <code>--</code> until you turn it back on, so they look like unmapped memory although they are not.</dd>
     <dt>Highlight Changes</dt><dd>Colour a byte amber when its value differs from the last read, fading after about a second. Leave it on to spot counters, timers and positions while the game runs.</dd>
   </dl>
 </section>
@@ -291,7 +291,11 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     <dt>Kept on recorded frame #N</dt><dd>A recorded frame you scrubbed back to. The edit stays on that frame and reaches the game only through Play From Here. See <a href="#recorded">Recorded frames</a>.</dd>
     <dt>Modified (this view only)</dt><dd>A savestate or dump, or memory the source cannot send back. Only what you see here changes.</dd>
   </dl>
-  <p>Some memory cannot be written. On a live emulator or a recorded frame, the VDP register tabs are read-only: the next capture would undo the edit. VDP2 colour RAM and the VDP1 frame buffer need an emulator built with the VDP writer. When a byte cannot be written, the line under the selection says why (see <a href="#states">Messages</a>), and typing over it does nothing.</p>
+  <p>Some memory cannot be written. On a live emulator or a recorded frame, the VDP register tabs are read-only: the next capture would undo the edit. VDP2 colour RAM and the VDP1 frame buffer need an emulator built with the VDP writer. When a byte cannot be written, the line under the selection says why, wrapped to fit the window (see <a href="#states">Messages</a>), and typing over it does nothing.</p>
+  <figure class="shot">
+    <a class="full" href="img/memory/read-only.png" title="Open full size"><img src="img/memory/read-only.png" width="952" height="406" alt="The Memory panel on the VDP2 Regs tab (boxed and numbered 1) of a live emulator, with byte 05F80091 selected (boxed and numbered 2). Under the selection line, boxed and numbered 3, a grey line wrapped over two rows: Read-only: VDP registers can only be edited in a loaded dump or savestate. On a live emulator or a recorded frame the edit would change this view and nothing else, and the next capture would undo it."></a>
+    <figcaption>A VDP2 register byte on a live emulator: read-only, and the reason why.</figcaption>
+  </figure>
   <p class="caveat">An edit changes the emulator's or the snapshot's memory only. It is not written to the disc image; for that, see <span class="ui">Find in game files (for patching)...</span> in the <a href="#menu">right-click menu</a>.</p>
   <h3 id="recorded">Recorded frames</h3>
   <p>On a recorded frame, a red line above the region tabs counts that frame's edits: <code>This frame has N edited bytes. Play From Here applies them.</code> Hover it for the rule: edits stay on their frame however you scrub, and are discarded when the frame leaves the recording. <span class="ui">Revert</span> at the end of the line discards them and shows the recorded bytes again.</p>
@@ -361,7 +365,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     <thead><tr><th>Message</th><th>Where</th><th>Meaning</th><th>What to do</th></tr></thead>
     <tbody>
       <tr><td>(no source loaded)</td><td>Under the toolbar</td><td>Nothing is open.</td><td>Connect to an emulator, or open a savestate or dump.</td></tr>
-      <tr><td><code>--</code> in the grid</td><td>Grid</td><td>That address is in no captured area.</td><td>Use a region tab, or an address inside one.</td></tr>
+      <tr><td><code>--</code> in the grid</td><td>Grid</td><td>That address is in no captured area; or, with <span class="ui">Auto Refresh</span> off, a row the panel has not read yet.</td><td>Use a region tab, or an address inside one; or turn Auto Refresh on.</td></tr>
       <tr><td>Click a byte to select; drag to extend; double-click a writable byte to edit.</td><td>Selection line</td><td>Nothing is selected.</td><td>Click a byte.</td></tr>
       <tr><td>Queued for emulator / Kept on recorded frame #N / Modified (this view only)</td><td>Selection line</td><td>The write was made, and where it went.</td><td>None. See <a href="#where">Where an edit goes</a>.</td></tr>
       <tr><td>Read-only: VDP registers can only be edited in a loaded dump or savestate. …</td><td>Under the selection line</td><td>A VDP register byte on a live emulator or recorded frame.</td><td>Open a savestate or dump to try register values.</td></tr>
@@ -390,7 +394,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     <dt>Canonical address</dt><dd>The address with the mirror bits removed, the form the panel shows.</dd>
     <dt>Breakpoint (memory)</dt><dd>A stop on a read or write of an address rather than on running an instruction; sometimes called a watchpoint.</dd>
   </dl>
-  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>8f8db67</code> (<code>fix/pseudocode-issues</code>).</p>
+  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>8f8db67</code> (<code>fix/pseudocode-issues</code>); the read-only shot from <code>9f45fc4</code> (<code>fix/pseudocode-enter-memory-footer</code>).</p>
 </section>
 
 <footer><a href="index.html">← All guides</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · <a href="decompiler-reference.html">SH-2 Pseudocode panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → Memory Reference (web).</footer>
