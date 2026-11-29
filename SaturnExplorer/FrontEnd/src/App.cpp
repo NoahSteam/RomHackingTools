@@ -4049,6 +4049,13 @@ void App::DrawTracepointEditor()
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::InputTextWithHint("##cond", "optional, e.g. r0 == 5", cbuf, sizeof(cbuf)))
         mTpEdit.condition = cbuf;
+    // Said here, as the Breakpoints panel says a guard's: a condition that does not parse, or names a value that does
+    // not exist, fails open when the tracepoint fires (it logs every time), and nothing else would say so.
+    {
+        const std::string condErr = ConditionValidate(mTpEdit.condition);
+        if (!condErr.empty())
+            ImGui::TextColored(ui::Color(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), ImVec4(0.647f,0.114f,0.141f,1)), "! %s", condErr.c_str());
+    }
 
     ImGui::SeparatorText("Actions");
     ImGui::Checkbox("Write to Log", &mTpEdit.effects.writeToLog);
