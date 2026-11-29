@@ -140,6 +140,30 @@ HwChipStatus Capable()
     return s;
 }
 
+// The search row sits right under the chips. A NewLine() after them added an empty text row between the two, so the
+// search box, Auto-Scroll and Clear floated a line below the filters.
+void SearchRowFollowsTheChips()
+{
+    HwRig rig;
+    rig.panel.SetHwStatus(Capable());
+    ImGuiHarness h([&] { rig.Draw(); });
+    h.Settle();
+    float a, chipTop, b, chipBottom;
+    CHECK(rig.panel.ChipRect(LogCategory::CPU, &a, &chipTop, &b, &chipBottom));
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const ImGuiID id = ImGui::FindWindowByName("Log")->GetID("##logsearch");
+    float searchTop = -1.0f;
+    for (float y = chipBottom; y < chipBottom + 80.0f && searchTop < 0.0f; y += 1.0f)
+    {
+        h.Hover(ImVec2(60.0f, y));
+        if (g.HoveredId == id) searchTop = y;
+    }
+    std::printf("search box top %.1f, chips bottom %.1f\n", searchTop, chipBottom);
+    CHECK(searchTop > chipBottom);
+    // One item spacing apart, not a further line of text.
+    CHECK(searchTop - chipBottom <= g.Style.ItemSpacing.y + 2.0f);
+}
+
 void ClickChipArmsAndPersists()
 {
     HwRig rig;
@@ -480,6 +504,7 @@ int main()
     ClickRowAndLook(600.0f, "tall window");
     ClickRowAndLook(300.0f, "short window");
     for (float h : { 240.0f, 200.0f, 170.0f }) ClickRowAndLook(h, "small window");
+    SearchRowFollowsTheChips();
     ClickChipArmsAndPersists();
     AllDoesNotArm();
     DisabledWithoutCapability();
