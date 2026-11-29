@@ -523,7 +523,9 @@ void ProfilerPanel::DrawFrameTab(const ProfilerModel& model)
             case GameFpsWindow::Status::NoCounter: ImGui::TextDisabled("not measured"); break;
             }
 
-            const EmulationSpeedWindow e = model.EmulationSpeed(WindowFrames(), mViewEnd, hz, mViewEnd == model.Count() ? mNowSec : -1.0);
+            // "Now" only when the view is live. A scrub anchored on the newest record also ends at Count(),
+            // and it must keep its recorded speed rather than turn "paused" as the clock moves on.
+            const EmulationSpeedWindow e = model.EmulationSpeed(WindowFrames(), mViewEnd, hz, mAnchor < 0 ? mNowSec : -1.0);
             ImGui::TableNextRow();
             ImGui::TableNextColumn(); ImGui::TextUnformatted("Emulation Speed");
             ImGui::SetItemTooltip(

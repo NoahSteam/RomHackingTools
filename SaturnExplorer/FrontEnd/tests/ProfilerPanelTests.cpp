@@ -1013,10 +1013,29 @@ void TestGameFpsAndSpeedScrubbed()
     CHECK(!Drawn("paused"));
 }
 
+// A scrub anchored on the NEWEST record ends at the same place as the live view, but it is still a
+// recorded window: the wall clock moving on must not turn its speed into "paused".
+void TestGameFpsAndSpeedScrubbedNewest()
+{
+    Rig rig;
+    FillSpeedModel(rig, 2);
+    rig.host.nowSec = 500.0;
+    rig.host.scrubbed = true;
+    rig.host.scrubIdentityKnown = true;
+    rig.host.scrubTimeline = 1;
+    rig.host.scrubFrame = 2015;   // the newest of the sixteen records
+    ImGuiHarness harness([&] { rig.Draw(); });
+    harness.Settle();
+    CHECK(Drawn("30.0 fps (8 of 16 frames drew)"));
+    CHECK(Drawn("100%"));
+    CHECK(!Drawn("paused"));
+}
+
 int main()
 {
     TestGameFpsAndSpeedRows();
     TestGameFpsAndSpeedScrubbed();
+    TestGameFpsAndSpeedScrubbedNewest();
     TestRewoundTimelineWindows();
     TestScrubbedAnchorsFigures();
     TestScrubbedNewestHasNoNote();
