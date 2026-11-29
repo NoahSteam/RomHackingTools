@@ -247,6 +247,28 @@ int main()
         Check(ParseBpByteCount("4294967295", v) && v == 0xFFFFFFFFu, "count: max");
     }
 
+    // The Access Log's watch never takes over a breakpoint the user set: AddMemory dedups on address+kind+size,
+    // so it used to hand back the user's breakpoint, switch it to logging, and Stop then deleted it.
+    {
+        BreakpointManager m;
+        const uint64_t mine = m.AddMemory(0x06001000u, 4, BpKind::MemWrite);
+        std::string why;
+        Check(m.StartAccessWatch(0x06001000u, 4, BpKind::MemWrite, &why) == 0, "watch: refused over a user breakpoint");
+        Check(!why.empty() && why.find("Breakpoints") != std::string::npos, "watch: says why");
+        Check(m.All().size() == 1 && !m.All()[0].logAccess && m.All()[0].id == mine, "watch: the user's breakpoint is untouched");
+        why.clear();
+        const uint64_t w = m.StartAccessWatch(0x06001000u, 2, BpKind::MemWrite, &why);   // another size: a new watchpoint
+        Check(w != 0 && w != mine && why.empty(), "watch: another size starts");
+        const Breakpoint* added = nullptr;
+        for (const Breakpoint& b : m.All()) if (b.id == w) added = &b;
+        Check(added && added->logAccess && added->size == 2, "watch: the new one logs");
+        Check(m.StartAccessWatch(0x06001000u, 2, BpKind::MemWrite, &why) == 0 &&
+              why.find("already watching") != std::string::npos, "watch: a second watch of the same is refused");
+        m.Remove(w);                                    // Stop
+        Check(m.All().size() == 1 && m.All()[0].id == mine, "watch: Stop leaves the user's breakpoint");
+        Check(m.StartAccessWatch(0, 4, BpKind::MemRead, &why) != 0, "watch: address 0 (the BIOS) can be watched");
+    }
+
     if (gFail == 0) std::printf("All BreakpointManager tests passed.\n");
     return gFail == 0 ? 0 : 1;
 }

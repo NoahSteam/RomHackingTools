@@ -487,6 +487,7 @@ private:
     int              mAccessSelected = -1;      // row whose call stack the panel shows
     uint32_t         mAccessWatchAddr = 0;      // address it watches (for the header)
     char             mAccessAddr[16] = "";      // address entry (hex)
+    std::string      mAccessError;              // why "Find what accesses this" did not start
     int              mAccessKind = 0;           // 0 read+write, 1 read, 2 write
     int              mAccessSizeIdx = 2;        // span combo index; bytes = 1u << idx (1/2/4)
 

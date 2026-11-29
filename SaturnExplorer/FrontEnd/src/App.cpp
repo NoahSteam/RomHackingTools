@@ -4786,17 +4786,25 @@ void App::DrawAccessLog()
     {
         if (ImGui::Button("Find what accesses this"))
         {
-            const uint32_t addr = static_cast<uint32_t>(std::strtoul(mAccessAddr, nullptr, 16));
-            if (addr != 0)
+            // Said, not ignored: an address that does not parse used to do nothing at all, and 0 (the BIOS) was
+            // taken for "no address".
+            uint32_t addr = 0;
+            mAccessError.clear();
+            if (!ParseBpAddress(mAccessAddr, addr))
+                mAccessError = "Enter a hex address.";
+            else
             {
                 const BpKind kind = mAccessKind == 1 ? BpKind::MemRead
                                   : mAccessKind == 2 ? BpKind::MemWrite
                                                      : BpKind::MemReadWrite;
-                mAccessLog.Clear();
-                mAccessSelected = -1;
-                mAccessWatchId = mBreakpoints.AddMemory(addr, watchSize, kind);
-                mBreakpoints.SetLogAccess(mAccessWatchId, true);
-                mAccessWatchAddr = addr;
+                const uint64_t id = mBreakpoints.StartAccessWatch(addr, watchSize, kind, &mAccessError);
+                if (id != 0)
+                {
+                    mAccessLog.Clear();
+                    mAccessSelected = -1;
+                    mAccessWatchId = id;
+                    mAccessWatchAddr = addr;
+                }
             }
         }
     }
@@ -4813,6 +4821,8 @@ void App::DrawAccessLog()
         ImGui::Text("watching %08X (%s)", mAccessWatchAddr, kinds[mAccessKind]);
     }
 
+    if (!watching && !mAccessError.empty())
+        ImGui::TextColored(ui::Color(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), ImVec4(0.647f,0.114f,0.141f,1)), "%s", mAccessError.c_str());
     if (!se_supports_frame_control(ControlContext()))
         ImGui::TextDisabled("Connect to a running emulator to capture accesses.");
     ImGui::Separator();
