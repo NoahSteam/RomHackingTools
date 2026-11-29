@@ -440,6 +440,11 @@
         <p>Live disassembly of the master and slave SH-2, following the PC. Gutter breakpoints, run-to-cursor, <span class="lit">step into / over / out</span>, your own notes in the comment column, add-operand-to-watch, and create-tracepoint. Press <span class="lit">F2</span> or double-click an instruction to <span class="lit">edit it in place</span>: type one SH-2 instruction (branch targets may be function names), see the new bytes and any warning as you type, and Enter writes it. It never creates a literal-pool entry; a pool word is changed with Edit Literal Value. <a href="sh2-reference.html">Panel reference →</a></p>
       </div>
       <div class="card" style="--c: var(--c-debug)">
+        <span class="tag">Read as C</span>
+        <h3>SH-2 Pseudocode</h3>
+        <p>The function the PC is in, or any entry you type, as C-like pseudocode from a built-in Ghidra decompiler. Hardware registers by name with a note on what each access does, click a line to see its instructions in SH-2 Assembly, hover a global for its value, and rename functions or load a symbol map. Output that no longer matches memory is <span class="lit">marked stale</span>, never silently replaced. <a href="decompiler-reference.html">Panel reference →</a></p>
+      </div>
+      <div class="card" style="--c: var(--c-debug)">
         <span class="tag">Halt on…</span>
         <h3>Breakpoints</h3>
         <p>Execution and data (read / write / read-or-write) breakpoints, each shown as a plain-English "breaks when…" sentence, with an optional <span class="lit">guard expression</span> over registers and memory.</p>

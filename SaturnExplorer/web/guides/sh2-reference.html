@@ -181,7 +181,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
     <li>Connect to a running emulator with <span class="ui">Session → Source → Connect to Emulator (live)</span>, then open <span class="ui">Windows → Debugger → SH-2 Assembly</span>.</li>
     <li>To look at an address, type it in the <span class="ui">goto 0x..</span> box and press Enter.</li>
     <li>To stop at an instruction, click the empty margin left of its address. A red dot marks the breakpoint. When the game reaches it, the row turns red and <span class="ui">Continue</span>, <span class="ui">Step Into</span>, <span class="ui">Step Over</span> and <span class="ui">Step Out</span> appear.</li>
-    <li>To see the function as C-like code, right-click any of its rows and choose <span class="ui">Goto Decompiled Function</span>.</li>
+    <li>To see the function as C-like code, right-click any of its rows and choose <span class="ui">Goto Decompiled Function</span>. The <a href="decompiler-reference.html">SH-2 Pseudocode panel reference</a> covers that panel.</li>
   </ol>
 </section>
 
@@ -388,7 +388,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
 
 <section id="exports">
   <h2>Exports</h2>
-  <p>Two right-click items save the function containing the row to a file. The decompiler decides where the function starts and which instructions belong to it, so they need a build with the decompiler.</p>
+  <p>Two right-click items save the function containing the row to a file. The decompiler decides where the function starts and which instructions belong to it, so they need a build with the decompiler. Each first opens the function in the <a href="decompiler-reference.html">SH-2 Pseudocode panel</a>; see <a href="decompiler-reference.html#exports">its Exports section</a> for the <code>.c</code> file.</p>
   <ul>
     <li><b>Export SH-2 Function</b>: a <code>.s</code> assembly listing, one line per instruction with address and bytes, and your notes after the instructions that have them.</li>
     <li><b>Export Decompiled Code</b>: a <code>.c</code> file with the decompiler's output.</li>
@@ -420,8 +420,8 @@ func_0x06010478:
     <dt>Create Tracepoint...</dt><dd>Open the tracepoint editor for this address.</dd>
     <dt>Run to Here</dt><dd>Resume and stop at this row. Live only.</dd>
     <dt>Follow Branch</dt><dd>Jump to the branch or call target. Greyed for other instructions.</dd>
-    <dt>Goto Decompiled Function</dt><dd>Show the function containing this row in the SH-2 Pseudocode panel.</dd>
-    <dt>Goto Decompiled Line</dt><dd>The same, and select the line this instruction became.</dd>
+    <dt>Goto Decompiled Function</dt><dd>Show the function containing this row in the <a href="decompiler-reference.html">SH-2 Pseudocode panel</a>.</dd>
+    <dt>Goto Decompiled Line</dt><dd>The same, and select the line this instruction became. See <a href="decompiler-reference.html#goto-line">Goto Decompiled Line</a>.</dd>
     <dt>Export SH-2 Function</dt><dd>Save the function as a <code>.s</code> listing. See <a href="#exports">Exports</a>.</dd>
     <dt>Export Decompiled Code</dt><dd>Save the function as a <code>.c</code> file.</dd>
     <dt>Add Operand to Watch</dt><dd>Add the memory operand's address to the Watch panel, as a byte, word or long to match the instruction, named <code>op_&lt;address&gt;</code>. Greyed when the instruction has no memory operand whose address is known now.</dd>
@@ -507,7 +507,7 @@ func_0x06010478:
   <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>361cf03</code> (v1.6) plus the SH-2 panel fixes on <code>fix/sh2-panel-issues</code> (<code>f2ecce8</code>). The menu, the stepped row and the no-source message were retaken on that build.</p>
 </section>
 
-<footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Assembly Reference (web).</footer>
+<footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · <a href="decompiler-reference.html">SH-2 Pseudocode panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Assembly Reference (web).</footer>
 </main>
 </div>
 

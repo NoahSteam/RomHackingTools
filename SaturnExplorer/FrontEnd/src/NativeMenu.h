@@ -73,7 +73,7 @@ struct PanelGuide
     const char* label;   // "Profiler Reference (web)": each menu adds its own ellipsis
     const char* page;    // the file under web/guides, e.g. "profiler-reference.html"
 };
-constexpr int kPanelGuideCount = 2;
+constexpr int kPanelGuideCount = 3;
 const PanelGuide* PanelGuideList();
 
 // VDP layer/overlay toggles, in the order the ImGui "Layers" menu lists them. Carried as

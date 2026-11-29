@@ -415,6 +415,7 @@ static void TestNativeMenuIdDecoding()
         CHECK(c.type == TopBarCommandType::OpenPanelReference && c.index == 1);
         CHECK(std::string(PanelGuideList()[0].page) == "profiler-reference.html");
         CHECK(std::string(PanelGuideList()[1].page) == "sh2-reference.html");
+        CHECK(std::string(PanelGuideList()[2].page) == "decompiler-reference.html");
     }
 
     // The list counts bound the variable-length groups, so an id past the end of a list
