@@ -1030,9 +1030,19 @@ void AssemblyPanel::Draw(se_context* ctx, IMemoryBackend& backend, BreakpointMan
                 {
                     const std::string autoCmt = ln.readable ? Sh2Comment(ln.ins, regs, readMem) : std::string();
                     const char* txt = hasUser ? it->second.c_str() : autoCmt.c_str();
+                    const ImVec2 cellMin = ImGui::GetCursorScreenPos();
+                    const float cellW = ImGui::GetContentRegionAvail().x;
                     ImGui::PushStyleColor(ImGuiCol_Text, hasUser ? ui::Color(IM_COL32(190, 185, 140, 255), IM_COL32(112,89,25,255)) : kColCmt());
                     ImGui::TextUnformatted(txt[0] ? txt : " ");
                     ImGui::PopStyleColor();
+                    // The double-click target is the whole cell, laid over the text. The text item alone
+                    // is only as wide as what it says, and a row with no generated comment draws one
+                    // space: a few pixels, so double-clicking the empty cell -- where a note would go --
+                    // did nothing. One text line tall, like the gutter's button, so the row height the
+                    // clipper relies on does not change. Nothing else in the row overlaps this column,
+                    // so the button neither takes clicks from another item nor loses them to one.
+                    ImGui::SetCursorScreenPos(cellMin);
+                    ImGui::InvisibleButton("cmt", ImVec2(cellW > 1.0f ? cellW : 1.0f, ImGui::GetTextLineHeight()));
                     openRowContext();
                     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0))
                     {

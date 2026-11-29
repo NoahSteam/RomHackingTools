@@ -87,6 +87,9 @@ public:
     // In-place editing state, read-only: whether an edit box is open, its current text, and the last
     // outcome line (a refusal, an error or "Wrote ..."), which the panel also draws under the header.
     bool               Editing() const { return mEdit.kind != EditKind::None; }
+    // Whether a note's edit box is open, and on which address (the comment column's own editor).
+    bool               EditingComment() const { return mEditingComment; }
+    uint32_t           EditingCommentAddress() const { return mEditCommentAddr; }
     std::string        EditText() const { return mEdit.buf; }
     const std::string& Notice() const { return mNotice; }
     bool               NoticeIsError() const { return mNoticeLevel == 2; }
