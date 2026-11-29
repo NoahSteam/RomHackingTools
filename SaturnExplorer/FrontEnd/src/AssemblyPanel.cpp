@@ -672,8 +672,10 @@ void AssemblyPanel::Draw(se_context* ctx, IMemoryBackend& backend, BreakpointMan
     {
         CancelEdit();
         ImGui::Separator();
-        ImGui::TextWrapped("No SH-2 state in this source. Load a savestate (or connect a "
-                           "live Yabause) that provides CPU registers.");
+        // The connect wording is the Profiler's, so every panel names the same menu path.
+        ImGui::TextWrapped("No SH-2 state in this source. Connect to a live emulator "
+                           "(Session > Source > Connect to Emulator) or load a savestate that "
+                           "provides CPU registers.");
         ImGui::End();
         return;
     }
