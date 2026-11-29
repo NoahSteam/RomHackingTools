@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saturn Explorer — Memory panel reference</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Shared guide colours; a persistent contents panel beside the reading column. */
+  :root {
+    --bg: #e9edf1; --surface: #ffffff; --ink: #17212a; --muted: #4c5d6a; --rule: #d5dde3;
+    --accent: #0d7f8f; --accent-soft: #d8eef1; --warn: #8a5a00; --warn-soft: #f4e6cc;
+    --badge: #ffc43d; --badge-ink: #14161c; --shot-edge: #c3ccd3;
+    --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+body {
+  margin: 0; -webkit-font-smoothing: antialiased;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 1rem; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+main { max-width: 48rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2.75rem; }
+section { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 1.45rem; font-weight: 750; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.05rem; font-weight: 700; }
+p, ul, ol { margin: 0; }
+ul { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.lede { font-size: 1.13rem; color: var(--muted); }
+.kicker { font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+code, .num { font-family: var(--font-mono); font-size: 0.9em; font-variant-numeric: tabular-nums; }
+code { background: var(--accent-soft); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+/* Text quoted from the screen: exact case, set off by an outline rather than bold, so bold is only ever a label. */
+.ui { font-weight: 400; border: 1px solid var(--rule); border-radius: 4px; padding: 0 0.3em; white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+header { display: flex; flex-direction: column; gap: 0.9rem; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.back { font-size: 0.9rem; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.92rem; }
+
+/* Quick start and measurement caveat */
+.quick { background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--accent); border-radius: 6px; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.quick h2 { border: 0; padding: 0; font-size: 1.1rem; }
+.caveat { background: var(--warn-soft); border-radius: 6px; padding: 0.7rem 1rem; font-size: 0.93rem; }
+
+/* screenshots */
+figure.shot { margin: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+figure.shot img { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--shot-edge); background: #16181d; }
+figure.shot.narrow img { max-width: 32rem; }
+figcaption { font-size: 0.86rem; color: var(--muted); }
+figure.shot a.full { display: block; }
+
+/* numbered callouts that match the yellow badges in the images */
+ol.callouts { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.65rem; counter-reset: c; }
+ol.callouts > li { position: relative; padding-left: 2.1rem; counter-increment: c; }
+ol.callouts > li::before { content: counter(c); position: absolute; left: 0; top: 0.1rem; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: var(--badge); color: var(--badge-ink); font: 700 0.8rem/1.45rem var(--font-display); text-align: center; }
+ol.callouts b { font-weight: 650; }
+
+/* tables */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+th, td { text-align: left; padding: 0.55rem 0.75rem 0.55rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-mono); font-weight: 500; font-size: 0.74rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+dl { margin: 0; display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 0.6rem 1.25rem; }
+dt { font-weight: 600; }
+dd { margin: 0; color: var(--muted); }
+.note { font-size: 0.9rem; color: var(--muted); }
+@media (max-width: 34rem) {
+  h1 { font-size: 1.7rem; }
+  dl { grid-template-columns: 1fr; gap: 0.15rem; }
+  dd { margin-bottom: 0.6rem; }
+}
+footer { font-size: 0.86rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 1rem; }
+
+/* Persistent navigation keeps the reading column at its original width. */
+.page-layout { max-width: 68rem; margin-inline: auto; display: grid; grid-template-columns: 15rem minmax(0, 48rem); gap: 3rem; align-items: start; }
+main { width: 100%; min-width: 0; margin: 0; }
+.sidebar { position: sticky; top: 1.5rem; max-height: calc(100dvh - 3rem); overflow-y: auto; border-right: 1px solid var(--rule); padding-right: 1rem; }
+.sidebar summary { font-weight: 700; padding: 0.5rem; cursor: pointer; }
+nav.toc { display: block; }
+.toc ul { list-style: none; padding: 0; gap: 0.15rem; }
+.toc a { display: block; padding: 0.35rem 0.6rem; border-radius: 4px; text-decoration: none; }
+.toc a:hover { background: var(--accent-soft); }
+.toc a[aria-current="location"] { background: var(--accent-soft); font-weight: 700; box-shadow: inset 3px 0 var(--accent); }
+.toc .subsections { padding-left: 0.8rem; font-size: 0.86rem; }
+.js .toc .subsections { display: none; }
+.js .toc li.active > .subsections { display: flex; }
+section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 1.5rem; }
+.steps { padding-left: 1.4rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.extra { border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+.extra > summary { padding: 0.8rem 1rem; font-weight: 600; cursor: pointer; }
+.extra-body { padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: 1rem; }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.skip { position: fixed; left: 1rem; top: 0; transform: translateY(-120%); z-index: 10; padding: 0.6rem 1rem; background: var(--surface); }
+.skip:focus { transform: translateY(0); }
+#states table { table-layout: fixed; }
+#states th:nth-child(1) { width: 30%; }
+#states th:nth-child(2) { width: 14%; }
+#states th:nth-child(3) { width: 28%; }
+#states td { overflow-wrap: anywhere; }
+@media (min-width: 64rem) {
+  #contents > summary { list-style: none; cursor: default; pointer-events: none; }
+  #contents > summary::-webkit-details-marker { display: none; }
+}
+@media (max-width: 63.99rem) {
+  body { padding-top: 1rem; }
+  .page-layout { display: block; max-width: 48rem; }
+  .sidebar { top: 0; z-index: 5; max-height: 70dvh; padding: 0; border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 1.5rem; background: var(--surface); }
+  #contents > summary { padding: 0.7rem 1rem; }
+  nav.toc { padding: 0 0.5rem 0.75rem; }
+  section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 4.5rem; }
+  #states table { min-width: 44rem; }
+}
+@media print {
+  .sidebar, .skip { display: none; }
+  .page-layout { display: block; }
+}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="page-layout">
+<aside class="sidebar">
+  <details id="contents" open>
+    <summary>On this page</summary>
+    <nav class="toc" aria-label="On this page"><ul>
+      <li data-section="quick"><a href="#quick">Quick start</a></li>
+      <li data-section="open"><a href="#open">Open the panel</a></li>
+      <li data-section="tour"><a href="#tour">Panel tour</a></li>
+      <li data-section="toolbar"><a href="#toolbar">Toolbar</a></li>
+      <li data-section="regions"><a href="#regions">Regions</a><ul class="subsections"><li><a href="#mirrors">Mirrors and canonical addresses</a></li></ul></li>
+      <li data-section="grid"><a href="#grid">Reading the grid</a><ul class="subsections"><li><a href="#colours">Colours</a></li><li><a href="#text">Text column</a></li></ul></li>
+      <li data-section="selection"><a href="#selection">Selecting and values</a></li>
+      <li data-section="editing"><a href="#editing">Editing</a><ul class="subsections"><li><a href="#type-edit">Typing over bytes</a></li><li><a href="#box-edit">The edit box</a></li><li><a href="#where">Where an edit goes</a></li><li><a href="#recorded">Recorded frames</a></li></ul></li>
+      <li data-section="menu"><a href="#menu">Right-click menu</a><ul class="subsections"><li><a href="#find-ram">Find in RAM</a></li></ul></li>
+      <li data-section="tasks"><a href="#tasks">Tasks</a><ul class="subsections"><li><a href="#task-writes">Find what writes an address</a></li><li><a href="#task-watch">Watch a value change</a></li><li><a href="#task-copies">Find other copies of some bytes</a></li><li><a href="#task-file">Find the file that holds data</a></li><li><a href="#task-poke">Try a value</a></li></ul></li>
+      <li data-section="states"><a href="#states">Messages and troubleshooting</a></li>
+      <li data-section="terms"><a href="#terms">Glossary</a></li>
+    </ul></nav>
+  </details>
+</aside>
+<main id="content">
+<header>
+  <a class="back" href="index.html">← All guides</a>
+  <span class="kicker">Saturn Explorer · Memory · reference</span>
+  <h1>Memory panel reference</h1>
+  <p class="lede">Look at any byte the Saturn's processors can see, watch it change as the game runs, edit it, and stop the game when something writes it.</p>
+  <p class="note">Click any screenshot to open it at full size. Screenshots use V1, a small validation program, running live: its state block sits at 0600FF00 and its code at 06010000.</p>
+</header>
+
+<section class="quick" id="quick">
+  <h2>Quick start</h2>
+  <ol class="steps">
+    <li>Connect to a running emulator with <span class="ui">Session → Source → Connect to Emulator (live)</span>, then open <span class="ui">Windows → Memory &amp; Data → Memory</span>.</li>
+    <li>To look at an address, type it in the <span class="ui">Address</span> box (hexadecimal) and press Enter or <span class="ui">Go</span>.</li>
+    <li>To change a byte, click it and type two hex digits. The new value goes to the emulator at its next frame.</li>
+    <li>To stop the game when a value is written, select its bytes, right-click, and choose <span class="ui">Add breakpoint → Break on Write</span> and the size. The game stops on the instruction that writes it, in <a href="sh2-reference.html">SH-2 Assembly</a>.</li>
+  </ol>
+</section>
+
+<section id="open">
+  <h2>Open the panel</h2>
+  <p>Open <span class="ui">Windows → Memory &amp; Data → Memory</span>. By default it docks with the panels along the bottom. Drag its tab out to use a separate window.</p>
+  <p>The panel shows the memory of whatever source is open: a live emulator, a recorded frame you have scrubbed back to, or a savestate or memory dump. Without one it shows only the toolbar and <code>(no source loaded)</code>.</p>
+  <p>Many panels open Memory at an address for you. Look for <span class="ui">View in Memory</span> or <span class="ui">View Address in Memory</span> in the right-click menus of <a href="sh2-reference.html">SH-2 Assembly</a>, <a href="decompiler-reference.html">SH-2 Pseudocode</a>, Watch, Call Stack (also <span class="ui">View Stack Memory</span>) and Registers, and a <span class="ui">Go</span> button in Breakpoints. Double-clicking an address in SH-2 Assembly does the same. The panel jumps to the address, selects its byte and switches to the right region tab.</p>
+</section>
+
+<section id="tour">
+  <h2>Panel tour</h2>
+  <figure class="shot">
+    <a class="full" href="img/memory/tour.png" title="Open full size"><img src="img/memory/tour.png" width="952" height="800" alt="The Memory panel on a live emulator. Toolbar: Address box holding 0600FEC0 with a Go button, Encoding set to ASCII, Auto Refresh and Highlight Changes both ticked. Region tabs: All, LWRAM, HWRAM, Sound RAM, VDP1 RAM, VDP1 FB, VDP1 Regs, VDP2 RAM, VDP2 CRAM, VDP2 Regs. The grid has an Addr column from 0600FEC0 down to 06010060, sixteen byte columns 00 to 0F, and a Text column. On row 0600FF00 the bytes 0600FF04 to 0600FF07 are selected; several bytes there are amber because they just changed. Zero bytes are dim. The line at the bottom reads Selection: 0x0600FF04 - 0x0600FF07 (4 bytes) | Hex: 00 00 B8 A0 | U16: 0000 | U32: 0000B8A0. Eleven yellow numbered boxes mark the parts."></a>
+    <figcaption>V1's state block at 0600FF00, with its frame counter at 0600FF04 selected while the game runs.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Address and Go.</b> Type an address in hexadecimal and press Enter or <span class="ui">Go</span>. The panel switches to the region tab that holds it, scrolls to it and selects its byte.</li>
+    <li><b>Encoding.</b> How the Text column reads bytes: <span class="ui">ASCII</span> or <span class="ui">Shift-JIS</span>.</li>
+    <li><b>Auto Refresh.</b> On: the bytes on screen are read again every frame. Off: they hold still, so you can study them while the game runs.</li>
+    <li><b>Highlight Changes.</b> Colours a byte amber for about a second after its value changes.</li>
+    <li><b>Region tabs.</b> One tab per memory area the source captures, plus <span class="ui">All</span>. See <a href="#regions">Regions</a>.</li>
+    <li><b>Addr.</b> The address of the first byte in each row of 16. This column stays put when you scroll sideways.</li>
+    <li><b>Byte columns.</b> <code>00</code> to <code>0F</code>: the offset of each byte within its row.</li>
+    <li><b>Selection.</b> Click a byte, drag across more, or Shift-click to extend. See <a href="#selection">Selecting and values</a>.</li>
+    <li><b>A changed byte.</b> Amber while Highlight Changes is on. Here V1's counters are counting frames.</li>
+    <li><b>Text.</b> The row's bytes as characters, <code>.</code> where a byte has none.</li>
+    <li><b>Selection line.</b> The selected range and its value. Messages about an edit appear after it.</li>
+  </ol>
+</section>
+
+<section id="toolbar">
+  <h2>Toolbar</h2>
+  <dl>
+    <dt>Address / Go</dt><dd>Jump to an address. Up to eight hex digits, no <code>0x</code>. A mirror address is folded to its canonical form first (see <a href="#mirrors">Mirrors</a>). An address outside every captured region opens the <span class="ui">All</span> tab, where it shows as <code>--</code>.</dd>
+    <dt>Encoding</dt><dd><span class="ui">ASCII</span> shows bytes 20 to 7E as characters. <span class="ui">Shift-JIS</span> also decodes the Japanese double-byte characters and half-width katakana that Japanese games store their text in, drawn in blue.</dd>
+    <dt>Auto Refresh</dt><dd>Read the rows on screen again each frame. Turn it off to freeze the view: the panel then draws the last bytes it read, and rows it has not read yet show <code>--</code> until you turn it back on.</dd>
+    <dt>Highlight Changes</dt><dd>Colour a byte amber when its value differs from the last read, fading after about a second. Leave it on to spot counters, timers and positions while the game runs.</dd>
+  </dl>
+</section>
+
+<section id="regions">
+  <h2>Regions</h2>
+  <p>Each tab shows one memory area at its CPU address. Only areas the source captures are there: the BIOS ROM and cartridge space are not.</p>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Tab</th><th>Address</th><th>Size</th><th>What it holds</th></tr></thead>
+    <tbody>
+      <tr><td>All</td><td>00000000–07FFFFFF</td><td>128 MB</td><td>The whole address space in one list. Rows outside the captured areas show <code>--</code>.</td></tr>
+      <tr><td>LWRAM</td><td>00200000</td><td>1 MB</td><td>Low work RAM. Often holds data and code loaded later in the game.</td></tr>
+      <tr><td>HWRAM</td><td>06000000</td><td>1 MB</td><td>High work RAM: most game code, variables and the stacks.</td></tr>
+      <tr><td>Sound RAM</td><td>05A00000</td><td>512 KB</td><td>The sound processor's memory: its program and samples. Empty unless the source captures it (live emulators built with sound capture).</td></tr>
+      <tr><td>VDP1 RAM</td><td>05C00000</td><td>512 KB</td><td>Sprite command tables, sprite graphics and their colour tables.</td></tr>
+      <tr><td>VDP1 FB</td><td>05C80000</td><td>256 KB</td><td>The VDP1 frame buffer: the sprites VDP1 drew.</td></tr>
+      <tr><td>VDP1 Regs</td><td>05D00000</td><td>24 bytes</td><td>VDP1's registers.</td></tr>
+      <tr><td>VDP2 RAM</td><td>05E00000</td><td>512 KB</td><td>Background tiles, maps and tables.</td></tr>
+      <tr><td>VDP2 CRAM</td><td>05F00000</td><td>4 KB</td><td>Colour RAM: the palettes.</td></tr>
+      <tr><td>VDP2 Regs</td><td>05F80000</td><td>288 bytes</td><td>VDP2's registers.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The tabs are sized to the area, so scrolling a tab never runs into the next one. The <a href="vdp1.html">VDP1</a> and <a href="vdp2.html">VDP2</a> guides explain what lives in the video memories.</p>
+  <h3 id="mirrors">Mirrors and canonical addresses</h3>
+  <p>The SH-2 sees the same memory at several addresses. The top bits of an address choose how it is reached, cached or cache-through, not what it reaches: <code>26000000</code> is the same byte as <code>06000000</code>. The panel folds every address to its canonical form (the low 27 bits) before it jumps, selects or writes, so code that uses <code>0x26xxxxxx</code> pointers can be followed by typing them as they are.</p>
+</section>
+
+<section id="grid">
+  <h2>Reading the grid</h2>
+  <p>Sixteen bytes per row, in address order. The grid scrolls over the whole region; only the rows on screen are read.</p>
+  <h3 id="colours">Colours</h3>
+  <ul>
+    <li><b>Bright</b>: a byte with a value.</li>
+    <li><b>Dim</b>: a zero byte, so non-zero data stands out.</li>
+    <li><b>Amber</b>: changed in the last second (Highlight Changes), or the byte you just wrote.</li>
+    <li><b><code>--</code></b>: no captured memory at that address.</li>
+    <li><b>Green tint</b>: the selection. A lighter tint follows the mouse.</li>
+  </ul>
+  <h3 id="text">Text column</h3>
+  <p>The same sixteen bytes as characters. With <span class="ui">Shift-JIS</span>, a two-byte character takes two bytes' room and is drawn in blue. Bytes that are not text show as <code>.</code>.</p>
+</section>
+
+<section id="selection">
+  <h2>Selecting and values</h2>
+  <ul>
+    <li><b>Click</b> a byte to select it. <b>Drag</b> to select a range, or <b>Shift-click</b> to extend the selection from where it started.</li>
+    <li>The selection line shows the range and its length, the first eight bytes in hex, and the first two and four bytes read as <code>U16</code> and <code>U32</code>. The Saturn stores numbers big-endian, most significant byte first, so <code>00 00 B8 A0</code> is <code>0000B8A0</code>.</li>
+    <li><b>Ctrl+C</b> copies the selected bytes as hex text, such as <code>00 00 B8 A0</code>.</li>
+  </ul>
+</section>
+
+<section id="editing">
+  <h2>Editing</h2>
+  <h3 id="type-edit">Typing over bytes</h3>
+  <p>Select one byte and type hex digits, as in any hex editor. The first digit waits in the byte, shown as <code>5_</code>. The second writes the byte and moves to the next one, so you can keep typing along a row. Enter writes a lone first digit; Esc or Backspace drops it.</p>
+  <figure class="shot">
+    <a class="full" href="img/memory/write-row.png" title="Open full size"><img src="img/memory/write-row.png" width="952" height="78" alt="Row 0600FFF0 after typing 5A and A5: byte 00 reads 5A, byte 01 reads A5 in amber (boxed and numbered 1, both written), and byte 02 is selected and ready for the next digits (boxed and numbered 2). The Text column starts with Z."></a>
+    <figcaption>5A then A5 typed into two unused bytes of V1's work RAM. The selection has moved on to the next byte.</figcaption>
+  </figure>
+  <h3 id="box-edit">The edit box</h3>
+  <p>Double-click a byte to open a small edit box with its value selected. Type the new value and press Enter: it is written and the box moves to the next byte. Clicking away writes it and stops. Leaving the value as it was writes nothing.</p>
+  <figure class="shot">
+    <a class="full" href="img/memory/edit-box.png" title="Open full size"><img src="img/memory/edit-box.png" width="952" height="78" alt="Row 0600FFF0 with an edit box open on its first byte, holding 00, boxed."></a>
+    <figcaption>Double-click opens the edit box on the byte.</figcaption>
+  </figure>
+  <h3 id="where">Where an edit goes</h3>
+  <p>After a write, the selection line says where it went, for a moment:</p>
+  <figure class="shot">
+    <a class="full" href="img/memory/write-queued.png" title="Open full size"><img src="img/memory/write-queued.png" width="720" height="42" alt="The selection line: Selection: 0x0600FFF2 - 0x0600FFF2 (1 byte) | Hex: 00, followed by Queued for emulator in red, boxed."></a>
+    <figcaption>A write to a live emulator.</figcaption>
+  </figure>
+  <dl>
+    <dt>Queued for emulator</dt><dd>A live emulator. It applies the write at its next frame. The panel does not wait for it to be confirmed.</dd>
+    <dt>Kept on recorded frame #N</dt><dd>A recorded frame you scrubbed back to. The edit stays on that frame and reaches the game only through Play From Here. See <a href="#recorded">Recorded frames</a>.</dd>
+    <dt>Modified (this view only)</dt><dd>A savestate or dump, or memory the source cannot send back. Only what you see here changes.</dd>
+  </dl>
+  <p>Some memory cannot be written. On a live emulator or a recorded frame, the VDP register tabs are read-only: the next capture would undo the edit. VDP2 colour RAM and the VDP1 frame buffer need an emulator built with the VDP writer. When a byte cannot be written, the line under the selection says why (see <a href="#states">Messages</a>), and typing over it does nothing.</p>
+  <p class="caveat">An edit changes the emulator's or the snapshot's memory only. It is not written to the disc image; for that, see <span class="ui">Find in game files (for patching)...</span> in the <a href="#menu">right-click menu</a>.</p>
+  <h3 id="recorded">Recorded frames</h3>
+  <p>On a recorded frame, a red line above the region tabs counts that frame's edits: <code>This frame has N edited bytes. Play From Here applies them.</code> Hover it for the rule: edits stay on their frame however you scrub, and are discarded when the frame leaves the recording. <span class="ui">Revert</span> at the end of the line discards them and shows the recorded bytes again.</p>
+</section>
+
+<section id="menu">
+  <h2>Right-click menu</h2>
+  <p>Right-click anywhere in the grid. The items act on the selection; with nothing selected the menu says <code>Select bytes first (click, then drag to extend).</code></p>
+  <figure class="shot">
+    <a class="full" href="img/memory/context-menu.png" title="Open full size"><img src="img/memory/context-menu.png" width="970" height="182" alt="The menu over four selected bytes at 0600FF04. Boxed and numbered 1: Add breakpoint, with its submenu open: At 0x0600FF04, Break on Read, Break on Write (boxed and numbered 4, highlighted) and Break on Read or Write; the Break on Write submenu lists Byte (8-bit), Short (16-bit) and Long (32-bit) (boxed and numbered 5). Boxed and numbered 2: Copy 4 bytes (Ctrl+C) and Find these 4 bytes in RAM.... Boxed and numbered 3: Find 4 selected bytes in data directory and Find in game files (for patching)...."></a>
+    <figcaption>The menu over four selected bytes, with the breakpoint submenus open.</figcaption>
+  </figure>
+  <dl>
+    <dt>Add breakpoint → Break on Read / Break on Write / Break on Read or Write → Byte (8-bit) / Short (16-bit) / Long (32-bit)</dt><dd>Stop the game when the SH-2 reads or writes memory at the first selected byte, covering 1, 2 or 4 bytes from there. The breakpoint appears in the Breakpoints panel. The submenu names the address at its top.</dd>
+    <dt>Copy N bytes (Ctrl+C)</dt><dd>Copy the selection as hex text.</dd>
+    <dt>Find these N bytes in RAM...</dt><dd>Search the RAM areas for other places holding the same bytes. See <a href="#find-ram">Find in RAM</a>.</dd>
+    <dt>Find N selected bytes in data directory</dt><dd>Search the game's files in the Data Directory for these bytes, to find which file they were loaded from. Results open in <span class="ui">Data Search Results</span>.</dd>
+    <dt>Find in game files (for patching)...</dt><dd>Find the selection, with the bytes around it, in the game files, and record where it is so a later <span class="ui">Patch → Apply changes to disc</span> can write your change into the disc image.</dd>
+  </dl>
+  <p>The copy and search items are offered for selections up to 4 KB.</p>
+  <h3 id="find-ram">Find in RAM</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/memory/find-in-ram.png" title="Open full size"><img src="img/memory/find-in-ram.png" width="364" height="320" alt="The Find in RAM window: 4 bytes from 0x06010000; 1 other location -- double-click to go there:; 0x06002E84 (HWRAM), boxed; and a Close button."></a>
+    <figcaption>V1's first four code bytes also sit at 06002E84, where the boot loader left a copy.</figcaption>
+  </figure>
+  <p>The window lists every other address holding the selected bytes, with its region; the selection itself is left out. Double-click a line to go there. It searches the RAM and video memory areas, not the register tabs. Very long lists end with <code>plus N more</code>, and a note says if some region could not be read.</p>
+</section>
+
+<section id="tasks">
+  <h2>Tasks</h2>
+  <h3 id="task-writes">Find what writes an address</h3>
+  <ol class="steps">
+    <li>Go to the address and select the bytes of the value (four for a 32-bit counter).</li>
+    <li>Right-click, <span class="ui">Add breakpoint → Break on Write →</span> the size.</li>
+    <li>Let the game run. When the value is written the game stops and <a href="sh2-reference.html">SH-2 Assembly</a> opens on the instruction that wrote it. Right-click it and choose <span class="ui">Goto Decompiled Function</span> to read the code as C.</li>
+    <li>Delete the breakpoint in the Breakpoints panel when you are done.</li>
+  </ol>
+  <p>In V1, a write breakpoint on 0600FF04 stops in the vertical-blank interrupt handler at 06010080, on the <code>mov.l</code> that stores the new count.</p>
+  <h3 id="task-watch">Watch a value change</h3>
+  <ol class="steps">
+    <li>Leave <span class="ui">Auto Refresh</span> and <span class="ui">Highlight Changes</span> on and play: the bytes that change flash amber.</li>
+    <li>Select the bytes to read their value as <code>U16</code> or <code>U32</code> on the selection line.</li>
+    <li>To keep an eye on it while you use other panels, add its address to the Watch panel.</li>
+  </ol>
+  <h3 id="task-copies">Find other copies of some bytes</h3>
+  <ol class="steps">
+    <li>Select a few distinctive bytes: a string, a table entry, some code.</li>
+    <li>Right-click, <span class="ui">Find these N bytes in RAM...</span>, and double-click a result to go there.</li>
+  </ol>
+  <h3 id="task-file">Find the file that holds data</h3>
+  <ol class="steps">
+    <li>Set the Data Directory to the game's extracted files.</li>
+    <li>Select bytes that are unlikely to be repeated elsewhere, right-click, and choose <span class="ui">Find N selected bytes in data directory</span>.</li>
+  </ol>
+  <h3 id="task-poke">Try a value</h3>
+  <ol class="steps">
+    <li>Pause the game (<span class="ui">Run → Pause</span>, F6) so the code does not overwrite your value straight away.</li>
+    <li>Click the byte and type the new value; the selection line says <code>Queued for emulator</code>.</li>
+    <li>Resume and watch the result. Writing the old value back undoes it.</li>
+  </ol>
+</section>
+
+<section id="states">
+  <h2>Messages and troubleshooting</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Message</th><th>Where</th><th>Meaning</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>(no source loaded)</td><td>Under the toolbar</td><td>Nothing is open.</td><td>Connect to an emulator, or open a savestate or dump.</td></tr>
+      <tr><td><code>--</code> in the grid</td><td>Grid</td><td>That address is in no captured area.</td><td>Use a region tab, or an address inside one.</td></tr>
+      <tr><td>Click a byte to select; drag to extend; double-click a writable byte to edit.</td><td>Selection line</td><td>Nothing is selected.</td><td>Click a byte.</td></tr>
+      <tr><td>Queued for emulator / Kept on recorded frame #N / Modified (this view only)</td><td>Selection line</td><td>The write was made, and where it went.</td><td>None. See <a href="#where">Where an edit goes</a>.</td></tr>
+      <tr><td>Read-only: VDP registers can only be edited in a loaded dump or savestate. …</td><td>Under the selection line</td><td>A VDP register byte on a live emulator or recorded frame.</td><td>Open a savestate or dump to try register values.</td></tr>
+      <tr><td>Read-only: CRAM and the VDP1 frame buffer can only be written to an emulator patched with the VDP writer …</td><td>Under the selection line</td><td>This emulator cannot take writes to those areas.</td><td>Use an emulator built from Integration/Mednafen.</td></tr>
+      <tr><td>Read-only: That address is not in a captured region.</td><td>Under the selection line</td><td>The <span class="ui">All</span> tab, between areas.</td><td>Pick an address inside a region.</td></tr>
+      <tr><td>Read-only: This source has no editable snapshot. / No source is loaded.</td><td>Under the selection line</td><td>The source cannot be written at all.</td><td>Use a live emulator, a recorded frame, or a savestate.</td></tr>
+      <tr><td>Not written: … </td><td>Under the selection line</td><td>A write was refused, with the reason (one of the above, or <code>The source did not take the edit (it is not connected, or its poke queue is full).</code>). The selection stays on the byte.</td><td>Read the reason; try again after the emulator catches up.</td></tr>
+      <tr><td>Select bytes first (click, then drag to extend).</td><td>Right-click menu</td><td>The menu needs a selection.</td><td>Select bytes, then right-click.</td></tr>
+      <tr><td>No matches found</td><td>Find in RAM</td><td>No other place holds those bytes.</td><td>Try fewer bytes.</td></tr>
+      <tr><td>Could not read the selected bytes at 0x…, so nothing was searched.</td><td>Find in RAM</td><td>The selection is outside captured memory.</td><td>Select bytes inside a region.</td></tr>
+      <tr><td>N region(s) could not be read and were not searched.</td><td>Find in RAM</td><td>Some areas were missing from this source, so the list may be incomplete.</td><td>None; or use a source that captures them.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="terms">
+  <h2>Glossary</h2>
+  <dl>
+    <dt>Work RAM</dt><dd>The SH-2s' main memory: 1 MB of low work RAM (LWRAM) and 1 MB of high work RAM (HWRAM).</dd>
+    <dt>VRAM</dt><dd>Video memory: VDP1's for sprites, VDP2's for backgrounds.</dd>
+    <dt>CRAM</dt><dd>VDP2's colour RAM, which holds the palettes.</dd>
+    <dt>Frame buffer</dt><dd>Where VDP1 draws sprites before VDP2 shows them.</dd>
+    <dt>Big-endian</dt><dd>Most significant byte first. The SH-2 reads <code>12 34</code> as <code>0x1234</code>.</dd>
+    <dt>Cache-through address</dt><dd>An address with <code>0x2</code> in its top digit, such as <code>26000000</code>: the same memory, reached without the SH-2's cache.</dd>
+    <dt>Canonical address</dt><dd>The address with the mirror bits removed, the form the panel shows.</dd>
+    <dt>Breakpoint (memory)</dt><dd>A stop on a read or write of an address rather than on running an instruction; sometimes called a watchpoint.</dd>
+  </dl>
+  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>8f8db67</code> (<code>fix/pseudocode-issues</code>).</p>
+</section>
+
+<footer><a href="index.html">← All guides</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · <a href="decompiler-reference.html">SH-2 Pseudocode panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → Memory Reference (web).</footer>
+</main>
+</div>
+
+<script>
+(() => {
+  document.documentElement.classList.add('js');
+  const contents = document.getElementById('contents');
+  const mobile = window.matchMedia('(max-width: 63.99rem)');
+  const nav = document.querySelector('.toc');
+  const links = [...nav.querySelectorAll('a')];
+  const sections = [...document.querySelectorAll('main > section[id]')];
+  const syncMenu = () => { contents.open = !mobile.matches; };
+  syncMenu();
+  mobile.addEventListener('change', syncMenu);
+  // Open collapsed examples for direct links, including links from outside this page.
+  function revealHash() {
+    let target;
+    try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); }
+    catch { return; }
+    if (!target) return;
+    for (let el = target; el; el = el.parentElement) {
+      if (el.tagName === 'DETAILS') el.open = true;
+    }
+    requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+  }
+  window.addEventListener('hashchange', revealHash);
+  if (location.hash) revealHash();
+  nav.addEventListener('click', event => {
+    if (!event.target.closest('a')) return;
+    if (mobile.matches) contents.open = false;
+  });
+  function updateCurrent() {
+    const offset = mobile.matches ? 112 : 96;
+    let current = sections[0];
+    for (const section of sections) {
+      if (section.getBoundingClientRect().top <= offset) current = section;
+    }
+    const group = nav.querySelector('[data-section="' + current.id + '"]');
+    nav.querySelectorAll('[data-section]').forEach(li => li.classList.toggle('active', li === group));
+    let activeLink = group.querySelector('a');
+    for (const link of group.querySelectorAll('.subsections a')) {
+      const target = document.getElementById(link.hash.slice(1));
+      if (target && target.getClientRects().length && target.getBoundingClientRect().top <= offset) activeLink = link;
+    }
+    links.forEach(link => {
+      if (link === activeLink) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+  let queued = false;
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; updateCurrent(); });
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+  document.addEventListener('toggle', event => {
+    if (event.target === contents && !mobile.matches && !contents.open) contents.open = true;
+    schedule();
+  }, true);
+  updateCurrent();
+})();
+</script>
+</body>
+</html>

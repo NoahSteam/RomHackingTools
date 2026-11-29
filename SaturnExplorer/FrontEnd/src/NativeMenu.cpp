@@ -38,6 +38,7 @@ const PanelGuide* PanelGuideList()
         { "Profiler Reference (web)",        "profiler-reference.html" },
         { "SH-2 Assembly Reference (web)",   "sh2-reference.html" },
         { "SH-2 Pseudocode Reference (web)", "decompiler-reference.html" },
+        { "Memory Reference (web)",          "memory-reference.html" },
     };
     return kGuides;
 }

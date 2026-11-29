@@ -15,6 +15,8 @@ guides (audio, VDP1, VDP2). Edit the content here.
   Help > SH-2 Assembly Reference (web) opens it.
 - `decompiler-reference.html` — the SH-2 Pseudocode (decompiler) panel, with screenshots from
   `img/decompiler/`. Help > SH-2 Pseudocode Reference (web) opens it.
+- `memory-reference.html` — the Memory panel (hex view and editor), with screenshots from `img/memory/`.
+  Help > Memory Reference (web) opens it.
 
 The panel reference pages share one shell (styles, sidebar, section order); start a new one as a copy of
 `profiler-reference.html`. Each has a Help-menu entry, listed in `PanelGuideList()` in
