@@ -440,7 +440,9 @@ void LogPanel::Draw(Request& req)
         ImGui::Separator();
         if (ImGui::BeginChild("##logdetail", ImVec2(0, 0), false))
         {
-            ImGui::Text("%s  [%s]  frame %u", sel->time.c_str(), Style(sel->category).name, sel->frame);
+            // No frame is "-" in the table and nothing here: "frame 0" read as a real frame.
+            if (sel->frame) ImGui::Text("%s  [%s]  frame %u", sel->time.c_str(), Style(sel->category).name, sel->frame);
+            else            ImGui::Text("%s  [%s]", sel->time.c_str(), Style(sel->category).name);
             if (sel->hasSource)
             {
                 ImGui::Text("Source: %s SH-2  PC=%08X%s", sel->cpu ? "Slave" : "Master", sel->pc,
