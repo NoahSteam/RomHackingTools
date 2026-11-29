@@ -173,11 +173,25 @@ struct Parser
         for (char& ch : t) ch = static_cast<char>(std::tolower((unsigned char)ch));
         return t;
     }
+    // The names a guard may use: the ones App's context answers (r0-r15, pc, pr, sr, gbr, vbr, mach, macl, frame,
+    // cycle). Checked without a context too, so the editor's validation catches "r16" or a typo as it is typed:
+    // validating only the grammar let one through, and at the halt the unknown name made the guard fail open --
+    // the breakpoint stopped every time and nothing said why.
+    static bool KnownName(const std::string& t)
+    {
+        static const char* const kNames[] = { "pc", "pr", "sr", "gbr", "vbr", "mach", "macl", "frame", "cycle" };
+        for (const char* n : kNames)
+            if (t == n) return true;
+        // r0..r15 as Sh2RegIndexFromName spells them: no leading zero ("r01" is not a register there either).
+        if (t.size() == 2 && t[0] == 'r' && std::isdigit((unsigned char)t[1])) return true;
+        if (t.size() == 3 && t[0] == 'r' && t[1] == '1' && t[2] >= '0' && t[2] <= '5') return true;
+        return false;
+    }
     uint32_t name()
     {
         const std::string t = ident();
         uint32_t v = 0;
-        if (ctx && !ctx->GetValue(t, v)) fail("unknown value '" + t + "'");
+        if (ctx ? !ctx->GetValue(t, v) : !KnownName(t)) fail("unknown value '" + t + "'");
         return v;
     }
     // '*' already consumed. Read the address primary, then an optional ':b|:w|:l' size.

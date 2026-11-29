@@ -72,6 +72,12 @@ int main()
     chkValid("r0 == 5", false);   chkValid("r0 ==", true);
     chkValid("*0x1000:z", true);  chkValid("(r0+1", true);
     chkValid("r0 & 3 == 3", false);
+    // Names are checked as they are typed: a typo or a register that does not exist used to pass, and the guard then
+    // failed open at the halt (the breakpoint stopped every time, silently).
+    chkValid("r16 == 0", true);   chkValid("foo", true);   chkValid("r01 == 1", true);   chkValid("rx", true);
+    chkValid("R15 == 0 && PC == 0x06000000", false);   chkValid("mach | macl", false);
+    chkValid("frame > 3 && cycle >= 0", false);        chkValid("*(r4+8):b == 1", false);
+    chkValid("sr & 1 && gbr && vbr && pr", false);
 
     std::printf(gFails ? "ConditionEval: %d FAILED\n" : "ConditionEval: all passed\n", gFails);
     return gFails ? 1 : 0;
