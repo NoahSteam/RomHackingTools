@@ -4223,7 +4223,7 @@ static const char* BpKindName(BpKind k)
         case BpKind::Execution:    return "Execution";
         case BpKind::MemRead:      return "Read";
         case BpKind::MemWrite:     return "Write";
-        case BpKind::MemReadWrite: return "Read/Write";
+        case BpKind::MemReadWrite: return "Read or Write";
     }
     return "?";
 }
