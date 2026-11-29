@@ -3359,7 +3359,8 @@ void App::DrawAssembly()
     if (mStepHalt.HaltActive())
     {
         const StepOutDecision& out = StepOutOffer();   // the same decision as the Call Stack strip's
-        mAssemblyPanel.SetStepOutOffer(out.Ok(), out.Ok() ? nullptr : out.Why(), out.Ok() ? out.target.returnAddress : 0u);
+        mStepOutWhyTip = out.Ok() ? std::string() : out.WhyAsSentence();
+        mAssemblyPanel.SetStepOutOffer(out.Ok(), out.Ok() ? nullptr : mStepOutWhyTip.c_str(), out.Ok() ? out.target.returnAddress : 0u);
     }
     mAssemblyPanel.SetRecordedFrame(sfe::RecordedFrameShown(ScrubViewUp() && Scrubbing(), ScrubShownFrame()));
     mAssemblyPanel.Draw(mContext, mMemBackend, mBreakpoints, mActions, mWatchPanel, mbLiveSource, req);
@@ -5475,7 +5476,7 @@ void App::DrawCallStack(IPlatform& platform)
         if (out.Ok())
             ImGui::SetItemTooltip("Run to the current frame's return address (%08X)", out.target.returnAddress);
         else
-            ImGui::SetItemTooltip("%s", viewingHalted ? out.Why() : "Stepping applies to the CPU that halted");
+            ImGui::SetItemTooltip("%s", viewingHalted ? out.WhyAsSentence().c_str() : "Stepping applies to the CPU that halted");
         ImGui::EndDisabled();
         ImGui::EndChild();
         ImGui::PopStyleColor();
