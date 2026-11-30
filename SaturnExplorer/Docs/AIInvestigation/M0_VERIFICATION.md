@@ -118,7 +118,7 @@ violation of each kind; each was caught.
 | Action | Adapter | Status | Region capabilities | Code-specific | Applied in |
 |---|---|---|---|---|---|
 | `add_address_label` | `AddressSymbols::Add` | **planned, M2** (new `Debug/AddressSymbols`; no header exists — a `__has_include` guard in `ActionRegistryTests` fails the build the day one appears) | `kCapWatch`, bus-addressable | no | M3 |
-| `rename_function` | `FunctionNames::Rename` | exists (keyed by **raw** address today — verified by test; M2 re-keys, adds UUIDs, per-scope file) | `kCapSh2Code`, even | **yes** | M3 |
+| `rename_function` | `FunctionNames::Rename` | exists (stored under the **raw** address, read, renamed and cleared by alias family since the default-name change — verified by test; M2 re-keys, adds UUIDs, per-scope file) | `kCapSh2Code`, even | **yes** | M3 |
 | `add_comment` | comment store | **planned, M2** — *there is no comment model class*: the map is private to `AssemblyPanel` (`mComments`) and edited inline | none; `kCapSh2Code` region makes it code-specific | **when on `kCapSh2Code`** | M3 |
 | `add_watch` | `WatchList::Add` | exists (no dedup, session-local ids — verified; UUIDs/persistence M2) | `kCapWatch` | no | M3 |
 | `add_execution_breakpoint` | `BreakpointManager::EnableExecution` (+ `SetCondition`) | exists (leaves an existing breakpoint and its condition alone — verified; `ToggleExecution` removes it and is never an adapter) | `kCapSh2Code`, even | **yes** | M3 |

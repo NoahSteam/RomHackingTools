@@ -250,12 +250,18 @@ void TestAdapterBehaviour()
     Check(watches.Entries().size() == 2, "WatchList::Add does not dedup");
     Check(watches.Entries()[0].id != watches.Entries()[1].id && watches.Entries()[0].id < 1000, "watch ids are small session-local counters, not persisted UUIDs");
 
-    // Function names are keyed by the RAW address: a mirror is a different key (until M2 re-keys them).
+    // Function names are stored under the address as written, but read, renamed and cleared by the function's alias
+    // family (every key with the same CanonicalAddress; FunctionNamingPlan item 3). M2's re-key by canonical entry
+    // would still rewrite the stored keys; the lookup already treats mirrors as one function.
     FunctionNames names;
     names.Rename(0x26004010, "Mirror");
-    Check(names.HasName(0x26004010) && !names.HasName(0x06004010), "FunctionNames does not fold mirrors today (PLAN.md §2), hence M2's re-key");
+    Check(names.HasName(0x26004010) && names.HasName(0x06004010) && names.NameOf(0x06004010) == "Mirror" &&
+              names.All().size() == 1 && names.All().count(0x26004010) == 1,
+          "FunctionNames keeps the raw key and folds mirrors on lookup");
     names.Rename(0x06004010, "Canonical");
-    Check(names.NameOf(0x06004010) == "Canonical" && names.NameOf(0x26004010) == "Mirror", "so two mirrors hold two names");
+    Check(names.NameOf(0x06004010) == "Canonical" && names.NameOf(0x26004010) == "Canonical" &&
+              names.All().size() == 1 && names.All().count(0x06004010) == 1,
+          "so a rename at either mirror leaves one name, stored where it was made");
 
     // The validator-side size table matches the Watch window's.
     for (WatchType t : kAllWatchTypes)
