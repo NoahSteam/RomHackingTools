@@ -65,7 +65,6 @@ Decompiler: function start finder
 -A function with two entry points (0600E868 falls into 0600E882, both called) decompiles as the outer
  one; the Profiler row is named after the entry that was called. Both are correct, but they read as a
  mismatch.
--img/profiler/functions-rawpc-tooltip.png shows the old tooltip text; retake on V1.
 
 Tests
 -SaturnExplorerV3BenchClientTests (Integration/Validation/V3/BenchClientTests.cpp, TestStreamAttributionOn)
