@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
+#include <vector>
 
 namespace sfe
 {
@@ -330,17 +331,33 @@ bool PrologueReaching(const MemorySnapshot& snap, uint32_t from, uint32_t a, uin
 const int kMaxDataCandidates = 64;
 bool CodeAfterDataReaching(const MemorySnapshot& snap, uint32_t from, uint32_t a, uint32_t floor, uint32_t& found)
 {
+    if (from > a) return false;
+    // Which words of [lo, a] a PC-relative load reads: what LiteralWord answers, but worked out in one
+    // pass. Asking LiteralWord per word decodes the kPcRelReach bytes before each one, and a long run
+    // of data after an rts (a table, cleared memory) made that a second-long stall on the UI thread.
+    const uint32_t lo = from - floor >= 2 ? from - 2 : from;
+    std::vector<uint8_t> literal((a - lo) / 2 + 1, 0);
+    for (uint32_t x = lo - floor > kPcRelReach ? lo - kPcRelReach : floor; x < a; x += 2)
+    {
+        uint16_t op = 0;
+        uint32_t lit = 0, size = 0;
+        if (!snap.ReadU16(x, op) || !PcRelLiteral(x, op, lit, size)) continue;
+        for (uint32_t w = lit & ~1u; w < lit + size; w += 2)
+            if (w > x && w - x <= kPcRelReach && w >= lo && w <= a) literal[(w - lo) / 2] = 1;
+    }
+    auto isLiteral = [&](uint32_t q) { return literal[(q - lo) / 2] != 0; };
+
     int tried = 0;
     for (uint32_t q = from; q <= a && tried < kMaxDataCandidates; q += 2)
     {
         uint16_t w = 0;
         if (!snap.ReadU16(q, w)) break;
-        if (LiteralWord(snap, q, floor) || !DecodesAsCode(snap, q)) continue;
+        if (isLiteral(q) || !DecodesAsCode(snap, q)) continue;
         if (q != from)
         {
             uint16_t prev = 0;
             if (!snap.ReadU16(q - 2, prev)) continue;
-            const bool afterData = !Sh2Decode(q - 2, prev).IsValid || LiteralWord(snap, q - 2, floor);
+            const bool afterData = !Sh2Decode(q - 2, prev).IsValid || isLiteral(q - 2);
             if (!afterData) continue;
         }
         ++tried;

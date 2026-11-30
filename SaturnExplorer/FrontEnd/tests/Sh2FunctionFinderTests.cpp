@@ -426,6 +426,22 @@ void TestDataBeforePointerOnlyFunction()
     CHECK(!g.ok || g.entry != S);
 }
 
+// A long run of data after an rts (a table, cleared memory) must not cost a backward literal search per
+// word: the finder runs on the UI thread. 64 KiB of FF took about a second when it did.
+void TestLongDataAfterRtsIsCheap()
+{
+    std::vector<uint8_t> hw(0x10000, 0xFF);
+    hw[0] = 0x00; hw[1] = 0x0B; hw[2] = 0x00; hw[3] = 0x09;   // rts ; nop
+    auto s = dts::MakeSnapshot(hw);
+    uint32_t e = 0;
+    std::string why, doubt;
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK(!RtsScanEntry(*s, 0x0600FFFEu, e, &why, &doubt));
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  64 KiB of data after an rts: %.1f ms\n", ms);
+    CHECK(ms < 250.0);   // a few ms even under a sanitizer; the per-word search took about 1000
+}
+
 // When the scan has no answer at all, a known entry whose flow stops short of the address is not
 // taken; one whose flow cannot be followed (Unknown) still is, as before.
 void TestScanFailsKnownMustReach()
@@ -564,6 +580,7 @@ int main(int argc, char** argv)
     RUN(TestAfterEndlessLoop());
     RUN(TestPrologueNotLiteral());
     RUN(TestDataBeforePointerOnlyFunction());
+    RUN(TestLongDataAfterRtsIsCheap());
     RUN(TestScanFailsKnownMustReach());
     RUN(TestTwoEntryBody());
     RUN(TestBoundsPersistence(scratch));
