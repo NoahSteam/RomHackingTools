@@ -2304,7 +2304,7 @@ void App::DrawStatusBar()
             }
             else
             {
-                ImGui::TextDisabled("No source loaded - use Source to load a dump or connect live.");
+                ImGui::TextDisabled("No source loaded - use Session > Source to load a dump or connect live.");
             }
             ImGui::Separator();
             if (mDataDir.empty()) ImGui::TextDisabled("Data Dir: (not set)");
