@@ -143,8 +143,9 @@ inline float SplitTopHeight(float stored, float avail, float minTop, float minBo
 enum class NameDialogResult { None, Ok, Cancel };
 // - 'refuse', when given, judges the text as it stands after this frame's typing: a non-empty answer
 //   is shown under the field, and OK / Enter then neither return Ok nor close the dialog.
-inline NameDialogResult NameDialogBody(char* buf, size_t size, float width = 280.0f,
-                                       const std::function<std::string(const char*)>& refuse = nullptr)
+inline NameDialogResult NameDialogBody(char* buf, size_t size,
+                                       const std::function<std::string(const char*)>& refuse = nullptr,
+                                       float width = 280.0f)
 {
     ImGui::SetNextItemWidth(width);
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();

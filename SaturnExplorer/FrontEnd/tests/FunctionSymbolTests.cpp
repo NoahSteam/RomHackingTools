@@ -8,12 +8,8 @@
 #include <fstream>
 #include <sstream>
 #include <vector>
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <dirent.h>
-#include <sys/stat.h>
-#endif
+
+#include "FileWrite.h"   // ListDirectory, ExistsAsNonRegularFile
 
 using namespace sfe;
 
@@ -100,33 +96,14 @@ void TestReservedSpellings()
 // engine's BiosFunctionName in Sh2Decompiler.cpp is the one exemption.
 void ListSources(const std::string& dir, std::vector<std::string>& out)
 {
-#ifdef _WIN32
-    WIN32_FIND_DATAA fd;
-    HANDLE h = FindFirstFileA((dir + "\\*").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return;
-    do
+    std::vector<std::string> names;
+    ListDirectory(dir, names);
+    for (const std::string& n : names)
     {
-        const std::string n = fd.cFileName;
-        if (n == "." || n == "..") continue;
         const std::string p = dir + "/" + n;
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ListSources(p, out);
-        else out.push_back(p);
-    } while (FindNextFileA(h, &fd));
-    FindClose(h);
-#else
-    DIR* d = opendir(dir.c_str());
-    if (!d) return;
-    while (dirent* e = readdir(d))
-    {
-        const std::string n = e->d_name;
-        if (n == "." || n == "..") continue;
-        const std::string p = dir + "/" + n;
-        struct stat st;
-        if (stat(p.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) ListSources(p, out);
+        if (ExistsAsNonRegularFile(p)) ListSources(p, out);
         else out.push_back(p);
     }
-    closedir(d);
-#endif
 }
 
 void TestNoOtherFormatter()

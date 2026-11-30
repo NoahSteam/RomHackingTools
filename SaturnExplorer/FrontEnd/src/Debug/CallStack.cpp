@@ -8,7 +8,7 @@
 
 #include "AddressNameLine.h"
 #include "Debug/CodeFlow.h"
-#include "Debug/DefaultFunctionName.h"
+#include "Debug/DefaultFunctionName.h"   // DefaultFunctionName, FunctionFamily
 #include "Decompiler/Sh2FunctionFinder.h"
 #include "FileRead.h"
 #include "FileWrite.h"

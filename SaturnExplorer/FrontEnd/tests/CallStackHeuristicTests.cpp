@@ -387,6 +387,7 @@ void TestFrameZeroNamedThroughAliasesAfterReload()
     }
     // Unnamed, the label is the shared default spelling.
     std::remove(file.c_str());
+    std::remove((file + ".lock").c_str());   // Save locks beside the file
     sfe::FunctionNames none;
     CHECK(none.NameOf(Regs().pc) == "func_0x06002000");
     sfe::SetWorkFolder("");

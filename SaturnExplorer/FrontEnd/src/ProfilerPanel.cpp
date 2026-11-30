@@ -973,15 +973,11 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
         for (size_t i = 0; i < rows.size(); ++i)
         {
             const Row& r = rows[i];
-            std::string name;
-            if (r.known && host.functionName) name = host.functionName(r.address);
-            if (name.empty() && r.known) name = DefaultFunctionName(r.address);
-            if (name.empty())
-            {
-                char buf[32];
-                std::snprintf(buf, sizeof(buf), "at %08X", r.address);
-                name = buf;
-            }
+            char at[32];
+            std::snprintf(at, sizeof(at), "at %08X", r.address);
+            const std::string name = !r.known          ? std::string(at)
+                                   : host.functionName ? host.functionName(r.address)
+                                                       : DefaultFunctionName(r.address);
             ImGui::PushID(static_cast<int>(i));
             ImGui::TableNextRow();
             ImGui::TableNextColumn();

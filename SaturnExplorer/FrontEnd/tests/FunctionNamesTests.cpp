@@ -14,9 +14,7 @@
 #include "Debug/FunctionSymbol.h"
 #include "FileWrite.h"
 #include "WorkFiles.h"
-#ifdef _WIN32
-#include <direct.h>
-#else
+#ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -159,11 +157,7 @@ void SaveAfterLoadPins()
 void AliasFamilyPins()
 {
     const char* kDir = "functest_alias";
-#ifdef _WIN32
-    _mkdir(kDir);
-#else
-    mkdir(kDir, 0755);
-#endif
+    MakeDirectory(kDir);
     SetWorkFolder(kDir);
     const std::string file = WorkFilePath("saturn_functions.txt");
     auto start = [&](const char* body) {
@@ -296,8 +290,8 @@ void AliasFamilyPins()
               "reserved import: the lookup refuses the collision with both addresses");
         std::remove("functest_reserved.tmp");
     }
-    std::remove(file.c_str());
     SetWorkFolder("");
+    RemoveFlatDirectory(kDir);
 }
 }  // namespace
 

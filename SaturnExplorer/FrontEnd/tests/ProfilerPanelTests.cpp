@@ -1143,6 +1143,7 @@ void TestFunctionRowsUseTheSharedNames()
         CHECK(!Drawn("func_0x06010000"));
         CHECK(Drawn("func_0x06004000"));   // the unnamed one
         std::remove(file.c_str());
+        std::remove((file + ".lock").c_str());   // Save locks beside the file
         SetWorkFolder("");
     }
 }

@@ -632,7 +632,8 @@ if(BUILD_TESTING)
     # The assembler's symbol lookup (function names, func_0x/bios_0x, the old sub_XXXXXX) and the default
     # name it shares with every panel (DefaultFunctionName.h, which folds through Sh2Address.cpp).
     add_executable(SaturnExplorerFunctionSymbolTests FrontEnd/tests/FunctionSymbolTests.cpp
-        FrontEnd/src/Sh2Address.cpp)
+        FrontEnd/src/Sh2Address.cpp
+        FrontEnd/src/FileWrite.cpp)   # ListDirectory, for the formatter check
     target_include_directories(SaturnExplorerFunctionSymbolTests PRIVATE FrontEnd/src)
     target_compile_definitions(SaturnExplorerFunctionSymbolTests PRIVATE
         SE_FRONTEND_SRC="${CMAKE_CURRENT_SOURCE_DIR}/FrontEnd/src")   # the formatter check reads the sources
@@ -940,6 +941,7 @@ if(BUILD_TESTING)
     add_executable(SaturnExplorerRawPcFolderTests
         FrontEnd/tests/RawPcFolderTests.cpp
         FrontEnd/src/Debug/RawPcFolder.cpp
+        FrontEnd/src/Sh2Address.cpp   # FunctionFamily: distances between mirrors
     )
     target_include_directories(SaturnExplorerRawPcFolderTests PRIVATE FrontEnd/src)
     add_test(NAME SaturnExplorerRawPcFolderTests COMMAND SaturnExplorerRawPcFolderTests)

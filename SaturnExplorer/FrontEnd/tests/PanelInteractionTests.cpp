@@ -28,7 +28,7 @@ static inline int se_getpid() { return getpid(); }
 #include "imgui_internal.h"   // ImGuiTable::RowPosY1/2 -- the row rect being asserted on
 #include "ImGuiHarness.h"
 #include "PanelWidgets.h"
-#include "Debug/FunctionSymbol.h"   // ReservedNameConflict, the Rename Function dialog's check
+#include "Debug/DefaultFunctionName.h"   // ReservedNameConflict, the Rename Function dialog's check
 #include "Vdp1SpriteMove.h"
 #include "Settings.h"         // the split height's persistence, round-tripped through an INI
 
@@ -618,7 +618,7 @@ void TestNameDialogRefusesAnotherFunctionsDefaultName()
         if (ImGui::BeginPopupModal("Rename", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         {
             shown = true;
-            const NameDialogResult r = NameDialogBody(buf, sizeof buf, 280.0f, refuse);
+            const NameDialogResult r = NameDialogBody(buf, sizeof buf, refuse);
             if (r != NameDialogResult::None) result = r;
             ImGui::EndPopup();
         }

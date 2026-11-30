@@ -5182,7 +5182,7 @@ void App::DrawProfiler()
                     --it;
                     const uint32_t s = *it;
                     if (canon - s <= decomp::kMaxFunctionSpan &&
-                        (!found || (s & 0x0FFFFFFFu) > (best & 0x0FFFFFFFu)))
+                        (!found || s > best))   // both canonical: FunctionContaining returns a family
                     {
                         best = s;
                         found = true;
@@ -5883,7 +5883,7 @@ void App::DrawRenameFunctionModal()
         ImGui::Text("Function at %08X", mRenameAddr);
         // A reserved spelling of another function's address would make a name the assembler refuses.
         const auto refuse = [this](const char* text) { return ReservedNameConflict(text, mRenameAddr); };
-        if (NameDialogBody(mRenameBuf, sizeof(mRenameBuf), 280.0f, refuse) == NameDialogResult::Ok)
+        if (NameDialogBody(mRenameBuf, sizeof(mRenameBuf), refuse) == NameDialogResult::Ok)
         {
             mFunctionNames.Rename(mRenameAddr, mRenameBuf);
             SaveFunctionNames();

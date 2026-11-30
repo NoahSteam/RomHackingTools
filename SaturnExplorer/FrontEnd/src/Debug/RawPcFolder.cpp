@@ -2,6 +2,7 @@
 
 #include "Debug/CodeFlow.h"
 #include "Decompiler/Sh2FunctionFinder.h"   // decomp::kMaxFunctionSpan
+#include "Sh2Address.h"                     // FunctionFamily
 
 namespace sfe
 {
@@ -60,8 +61,9 @@ bool RawPcFolder::Resolve(int cpu, uint32_t range, uint32_t* entry)
     uint32_t e = 0;
     if (mIn.nearestEntry(range, &e))
     {
-        // Distances on the low 28 bits: the entry may be stored as the cache-through spelling.
-        const uint32_t distance = (range & 0x0FFFFFFFu) - (e & 0x0FFFFFFFu);
+        // Distances between families: the entry is canonical (a named function's family, or a start the
+        // user set), and the range may be any spelling of the same code.
+        const uint32_t distance = FunctionFamily(range) - FunctionFamily(e);
         if (distance <= decomp::kMaxFunctionSpan)
         {
             std::vector<uint8_t> code;

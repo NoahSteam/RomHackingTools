@@ -39,4 +39,13 @@ const char* PartitionName(Sh2Partition partition);
 // are held. Bits 28-27 are kept as they are: 0x08000000 and up fold to themselves and are unmapped.
 bool CanonicalAddress(uint32_t address, uint32_t& canonical, std::string* why = nullptr);
 
+// One identity for every spelling of an address: the canonical address, or the address itself when it
+// is not a bus access. Two addresses with the same family are the same code (a function's alias family:
+// cached, cache-through, the high work RAM repeats); a refused address is a family of one.
+inline uint32_t FunctionFamily(uint32_t address)
+{
+    uint32_t canonical = 0;
+    return CanonicalAddress(address, canonical) ? canonical : address;
+}
+
 }  // namespace sfe
