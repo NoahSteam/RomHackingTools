@@ -230,6 +230,71 @@ void TestRegisterValueContextMenu()
     CHECK(!MenuOpensOnValueCell(false));
 }
 
+// A Breakpoints-panel-shaped row: a framed whole-row Selectable as the right-click target, a
+// checkbox drawn back over its start, text cells, and two small buttons. Right-clicking the Type
+// cell must open the row's menu (Edit / Delete / Add Breakpoint...).
+struct BreakpointRow
+{
+    bool menuOpen = false;
+    ImVec2 typeCenter;
+
+    void Draw()
+    {
+        menuOpen = false;
+        ImGui::SetNextWindowPos(ImVec2(0, 0));
+        ImGui::SetNextWindowSize(ImVec2(420, 200));
+        ImGui::Begin("Breakpoints", nullptr, ImGuiWindowFlags_NoSavedSettings);
+        const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
+                                   ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
+        if (ImGui::BeginTable("bps", 4, tf))
+        {
+            ImGui::TableSetupColumn("On", ImGuiTableColumnFlags_WidthFixed, 26.0f);
+            ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 78.0f);
+            ImGui::TableSetupColumn("Breaks when", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 50.0f);
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableHeadersRow();
+            ImGui::TableNextRow();
+            ImGui::PushID(1);
+            ImGui::TableNextColumn();
+            const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+            RowSelectable("##row", false, true);
+            if (ImGui::BeginPopupContextItem("bprowctx"))
+            {
+                menuOpen = true;
+                ImGui::MenuItem("Edit...");
+                ImGui::EndPopup();
+            }
+            ImGui::SetCursorScreenPos(rowStart);
+            static bool en = true;
+            ImGui::Checkbox("##en", &en);
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted("Write");
+            const ImVec2 tmin = ImGui::GetItemRectMin(), tmax = ImGui::GetItemRectMax();
+            typeCenter = ImVec2((tmin.x + tmax.x) * 0.5f, (tmin.y + tmax.y) * 0.5f);
+            ImGui::TableNextColumn();
+            ImGui::Text("Long at %08X-%08X is written", 0x06001000u, 0x06001003u);
+            ImGui::TableNextColumn();
+            ImGui::SmallButton("Go");
+            ImGui::SameLine();
+            ImGui::SmallButton("X");
+            ImGui::PopID();
+            ImGui::EndTable();
+        }
+        ImGui::End();
+    }
+};
+
+void TestBreakpointRowContextMenu()
+{
+    BreakpointRow row;
+    ImGuiHarness harness([&] { row.Draw(); });
+    harness.Settle();
+    harness.Hover(row.typeCenter);
+    harness.RightClick(row.typeCenter);
+    CHECK(row.menuOpen);
+}
+
 // Vertical centring of a Command-List-shaped row. The row Selectable is given an explicit
 // frame height so its highlight covers the whole row; the bug was pairing that with
 // AlignTextToFramePadding, which offsets the Selectable's box by FramePadding.y so the row
@@ -922,6 +987,7 @@ int main()
     TestInteractiveCellTakesItsOwnClick();
     TestRowStillSelectableBesideItsCells();
     TestRegisterValueContextMenu();
+    TestBreakpointRowContextMenu();
     TestCommandRowContentIsVerticallyCentred();
     TestAlignTextToFramePaddingOnRowSelectableOffsetsTheRow();
     TestSplitterDragMovesTheBoundary();

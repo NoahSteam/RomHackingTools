@@ -98,6 +98,13 @@ public:
     // touching the generation; a real change bumps it once.
     EditResult Edit(uint64_t id, BpKind kind, uint32_t address, uint32_t size);
 
+    // A new, enabled breakpoint of any type (the Breakpoints panel's "Add Breakpoint..."), under
+    // Edit's rules: Execution forces size 2 and an even address; memory needs size >= 1 and a range
+    // that does not wrap; Duplicate when one with that type, address and size (for Execution, that
+    // address) already exists, which is left as it is. On Ok, 'id' gets the new breakpoint's id.
+    // NotFound is never returned.
+    EditResult Add(BpKind kind, uint32_t address, uint32_t size, uint64_t* id = nullptr);
+
     void SetEnabled(uint64_t id, bool enabled);
     void SetCondition(uint64_t id, const std::string& cond);   // client-side guard; no re-sync
     void SetLogAccess(uint64_t id, bool on);                   // client-side log mode; no re-sync
@@ -152,6 +159,11 @@ private:
     // that gone the parameter had no remaining reader, since the memory kinds never consulted
     // it. A per-CPU watchpoint would reintroduce it here, for those kinds only.
     Breakpoint* Find(uint32_t addr, BpKind kind, uint32_t size);
+    // Edit's and Add's shared check of a type/address/size, ignoring the breakpoint 'self' (0 for
+    // none: ids start at 1). Ok, Invalid or Duplicate.
+    EditResult CheckPlacement(uint64_t self, BpKind kind, uint32_t address, uint32_t size) const;
+    // The one place a breakpoint is appended (enabled, next id, generation bumped); callers check first.
+    uint64_t Append(BpKind kind, uint32_t address, uint32_t size);
     std::vector<Breakpoint> mBps;
     uint64_t mNextId = 1;
     uint64_t mGeneration = 0;

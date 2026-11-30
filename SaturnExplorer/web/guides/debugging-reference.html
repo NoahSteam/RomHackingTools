@@ -216,13 +216,14 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     <li><b>Go and X.</b> <span class="ui">Go</span> shows an execution breakpoint in SH-2 Assembly and a memory one in Memory. <span class="ui">X</span> deletes it.</li>
   </ol>
   <p>With none set, the panel says <code>No breakpoints.</code> and where to set one.</p>
+  <p><b>Add a breakpoint here.</b> Right-click anywhere in the panel, on an empty list, the space under the rows or a row, and choose <span class="ui">Add Breakpoint...</span>. The dialog is the same as <span class="ui">Edit...</span>: pick the <span class="ui">Type</span> (Execution, Read, Write, or Read or Write; it starts at Read or Write), type the <span class="ui">Address (hex)</span>, and set the <span class="ui">Byte Count</span> (it starts at 4; 1 is a byte, 2 a short, 4 a long). <span class="ui">OK</span> or Enter adds it, enabled. One that already exists is not added twice: the dialog says so and stays open.</p>
 
   <h3 id="bp-rows">Reading a row</h3>
   <ul>
     <li><code>PC reaches 06010030</code>: an execution breakpoint. It stops whichever SH-2, Master or Slave, reaches the address.</li>
     <li><code>Byte at …</code>, <code>Short at …-…</code>, <code>Long at …-…</code>: a memory watchpoint on 1, 2 or 4 bytes, then <code>is read</code>, <code>is written</code> or <code>is read or written</code>. Other sizes read <code>N bytes at …-… are …</code>.</li>
   </ul>
-  <p>Right-click a row for <span class="ui">Edit...</span> and <span class="ui">Delete</span>.</p>
+  <p>Right-click a row for <span class="ui">Edit...</span>, <span class="ui">Delete</span> and <span class="ui">Add Breakpoint...</span>.</p>
 
   <h3 id="bp-guard">Guards</h3>
   <p>Type a condition in the box under an execution breakpoint, for example <code>r4 == 0x1234</code> or <code>*0x0600FF04 &gt; 100</code>. The game stops only when it is true. The syntax is in <a href="#conditions">Condition syntax</a>; leave the box empty to stop every time.</p>
@@ -531,10 +532,10 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
       <tr><td>Available when execution is paused.</td><td>Call Stack</td><td>The game is running.</td><td>Pause, or wait for a breakpoint.</td></tr>
       <tr><td>No stack could be recovered.</td><td>Call Stack</td><td>Nothing on the stack looked like a return address.</td><td>Try Reconstruct after a step.</td></tr>
       <tr><td>unknown value 'r16' (or another name)</td><td>Under a guard or condition</td><td>The name is not a register the condition can read.</td><td>See <a href="#conditions">Condition syntax</a>.</td></tr>
-      <tr><td>Enter a hex address.</td><td>Edit Breakpoint, Access Log</td><td>The address is empty or not hex.</td><td>Type up to eight hex digits.</td></tr>
-      <tr><td>Address must be even for an execution breakpoint.</td><td>Edit Breakpoint</td><td>SH-2 instructions start on even addresses.</td><td>Use the instruction's address.</td></tr>
-      <tr><td>Enter a byte count (decimal, or hex with 0x). / Byte count must be at least 1. / Address plus byte count runs past 0xFFFFFFFF.</td><td>Edit Breakpoint</td><td>The size is not usable.</td><td>Fix the Byte Count.</td></tr>
-      <tr><td>Another breakpoint already has this type, address and size.</td><td>Edit Breakpoint</td><td>The edit would make a copy.</td><td>Change it, or delete one.</td></tr>
+      <tr><td>Enter a hex address.</td><td>Add / Edit Breakpoint, Access Log</td><td>The address is empty or not hex.</td><td>Type up to eight hex digits.</td></tr>
+      <tr><td>Address must be even for an execution breakpoint.</td><td>Add / Edit Breakpoint</td><td>SH-2 instructions start on even addresses.</td><td>Use the instruction's address.</td></tr>
+      <tr><td>Enter a byte count (decimal, or hex with 0x). / Byte count must be at least 1. / Address plus byte count runs past 0xFFFFFFFF.</td><td>Add / Edit Breakpoint</td><td>The size is not usable.</td><td>Fix the Byte Count.</td></tr>
+      <tr><td>Another breakpoint already has this type, address and size.</td><td>Add / Edit Breakpoint</td><td>The breakpoint would be a copy of one already in the list.</td><td>Change the type, address or size, or Cancel.</td></tr>
       <tr><td>A breakpoint with this address, size and access is already in Breakpoints, and it stops the game. …</td><td>Access Log</td><td>That watchpoint already exists as a breakpoint.</td><td>Delete it in Breakpoints, or change the size or access.</td></tr>
       <tr><td>The Access Log is already watching this address.</td><td>Access Log</td><td>The same watch is already running.</td><td>None.</td></tr>
       <tr><td>Connect to a running emulator to capture accesses.</td><td>Access Log</td><td>The source is a savestate, dump or recorded frame.</td><td>Connect to a live emulator.</td></tr>
