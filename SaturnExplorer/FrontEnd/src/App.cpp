@@ -4260,11 +4260,11 @@ static const char* BpSizeName(uint32_t sz)
 
 namespace
 {
-// Edit popup state for the Breakpoints panel. One App owns one panel, and the popup is modal, so
-// a single instance is enough; it is reseeded every time "Edit..." opens it.
+// Add/Edit popup state for the Breakpoints panel. One App owns one panel, and the popup is modal, so
+// a single instance is enough; it is reseeded every time "Add Breakpoint..." or "Edit..." opens it.
 struct BpEditState
 {
-    uint64_t id = 0;
+    uint64_t id = 0;            // the breakpoint being edited; 0 while adding a new one
     int      kind = 0;          // index into kBpEditKinds
     char     addr[16] = "";
     char     size[16] = "";
@@ -4274,6 +4274,8 @@ struct BpEditState
 BpEditState gBpEdit;
 const BpKind kBpEditKinds[] = { BpKind::Execution, BpKind::MemRead, BpKind::MemWrite, BpKind::MemReadWrite };
 const char*  kBpEditKindNames[] = { "Execution", "Read", "Write", "Read or Write" };
+// One modal for both: the title says which, the ID after ### is the same.
+const char*  kBpDialogId = "###bpdialog";
 }  // namespace
 
 // Visual Studio-style Breakpoints window: every breakpoint (execution + data
@@ -4320,14 +4322,44 @@ void App::DrawBreakpoints()
         ImGui::EndPopup();
     }
 
-    // The Edit popup. Drawn from here (not inside the table) so it also copes with the list
-    // emptying while it is open. Fields are seeded when "Edit..." opens it.
+    // The Add/Edit popup. Drawn from here (not inside the table) so it also copes with the list
+    // emptying while it is open. Fields are seeded when "Add Breakpoint..." or "Edit..." opens it.
+    auto openAddDialog = [&]()
+    {
+        gBpEdit.id = 0;
+        gBpEdit.kind = 3;   // Read or Write: the common case for a data breakpoint
+        gBpEdit.addr[0] = '\0';
+        std::snprintf(gBpEdit.size, sizeof(gBpEdit.size), "%u", 4u);
+        gBpEdit.error.clear();
+        gBpEdit.focusAddr = true;
+        ImGui::OpenPopup(kBpDialogId);
+    };
+    // Right-click anywhere in the panel that is not a breakpoint's row (rows have their own menu,
+    // which carries the same item): the empty list, the space under the rows, the header line.
+    // The dialog is opened after the menu has ended ('addRequest'): opened from inside it, the modal
+    // would be the menu's child and close with it.
+    bool addRequest = false;
+    auto drawPanelContextMenu = [&]()
+    {
+        if (ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
+            ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && !ImGui::IsAnyItemHovered() &&
+            !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId))
+            ImGui::OpenPopup("bppanelctx");
+        if (ImGui::BeginPopup("bppanelctx"))
+        {
+            if (ImGui::MenuItem("Add Breakpoint...")) addRequest = true;
+            ImGui::EndPopup();
+        }
+        if (addRequest) { addRequest = false; openAddDialog(); }
+    };
     auto drawEditPopup = [&]()
     {
+        const bool adding = gBpEdit.id == 0;
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-        if (!ImGui::BeginPopupModal("Edit Breakpoint", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+        const std::string title = std::string(adding ? "Add Breakpoint" : "Edit Breakpoint") + kBpDialogId;
+        if (!ImGui::BeginPopupModal(title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
         // Removed elsewhere (Delete, Clear All, the Access panel's Stop) while open: close.
-        bool exists = false;
+        bool exists = adding;
         for (const Breakpoint& b : mBreakpoints.All()) exists |= (b.id == gBpEdit.id);
         if (!exists) { ImGui::CloseCurrentPopup(); ImGui::EndPopup(); return; }
 
@@ -4365,18 +4397,24 @@ void App::DrawBreakpoints()
         {
             const BpKind kind = kBpEditKinds[gBpEdit.kind];
             uint32_t addr = 0, size = 2;
-            std::string err;
-            if (!ParseBpAddress(gBpEdit.addr, addr)) err = "Enter a hex address.";
-            else if (kind == BpKind::Execution)
+            std::string err = ParseBpFields(kind == BpKind::Execution, gBpEdit.addr, gBpEdit.size, addr, size);
+            if (err.empty() && adding)
             {
-                if (addr & 1u) err = "Address must be even for an execution breakpoint.";
+                switch (mBreakpoints.Add(kind, addr, size))
+                {
+                    case EditResult::Ok:
+                        ImGui::CloseCurrentPopup();
+                        break;
+                    case EditResult::Duplicate:
+                        err = kind == BpKind::Execution ? "There is already an execution breakpoint at this address."
+                                                        : "A breakpoint with this type, address and size already exists.";
+                        break;
+                    case EditResult::NotFound:
+                    case EditResult::Invalid:
+                        err = "That type, address and byte count is not valid."; break;
+                }
             }
-            else if (!ParseBpByteCount(gBpEdit.size, size))
-                err = "Enter a byte count (decimal, or hex with 0x).";
-            else if (size == 0) err = "Byte count must be at least 1.";
-            else if (static_cast<uint64_t>(addr) + size > 0x100000000ull)
-                err = "Address plus byte count runs past 0xFFFFFFFF.";
-            if (err.empty())
+            else if (err.empty())
             {
                 switch (mBreakpoints.Edit(gBpEdit.id, kind, addr, size))
                 {
@@ -4403,8 +4441,9 @@ void App::DrawBreakpoints()
     {
         ImGui::Separator();
         ImGui::TextDisabled("No breakpoints.");
-        ImGui::TextDisabled("Set one from the SH-2 Assembly gutter, or right-click a byte");
-        ImGui::TextDisabled("in the Memory panel and choose \"Add breakpoint\".");
+        ImGui::TextDisabled("Right-click here and choose \"Add Breakpoint...\", set one from the");
+        ImGui::TextDisabled("SH-2 Assembly gutter, or right-click a byte in the Memory panel.");
+        drawPanelContextMenu();
         drawEditPopup();
         ImGui::End();
         return;
@@ -4447,6 +4486,8 @@ void App::DrawBreakpoints()
                 if (b.logAccess && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                     ImGui::SetTooltip("This watchpoint belongs to the Access Log panel; stop it there.");
                 if (ImGui::MenuItem("Delete")) toRemove = b.id;
+                ImGui::Separator();
+                if (ImGui::MenuItem("Add Breakpoint...")) addRequest = true;   // opened after the table
                 ImGui::EndPopup();
             }
             ImGui::SetCursorScreenPos(rowStart);   // the checkbox sits on top of the row target
@@ -4513,6 +4554,7 @@ void App::DrawBreakpoints()
         }
         ImGui::EndTable();
     }
+    drawPanelContextMenu();   // also opens the dialog a row's "Add Breakpoint..." asked for
     if (editRequest)
     {
         for (const Breakpoint& b : mBreakpoints.All())
@@ -4525,7 +4567,7 @@ void App::DrawBreakpoints()
             std::snprintf(gBpEdit.size, sizeof(gBpEdit.size), "%u", b.size);
             gBpEdit.error.clear();
             gBpEdit.focusAddr = true;
-            ImGui::OpenPopup("Edit Breakpoint");
+            ImGui::OpenPopup(kBpDialogId);
             break;
         }
     }

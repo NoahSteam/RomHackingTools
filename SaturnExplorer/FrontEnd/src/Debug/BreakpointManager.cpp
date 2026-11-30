@@ -103,13 +103,8 @@ uint64_t BreakpointManager::AddMemory(uint32_t addr, uint32_t size, BpKind rw)
     return b.id;
 }
 
-EditResult BreakpointManager::Edit(uint64_t id, BpKind kind, uint32_t address, uint32_t size)
+EditResult BreakpointManager::CheckPlacement(uint64_t self, BpKind kind, uint32_t address, uint32_t& size) const
 {
-    Breakpoint* self = nullptr;
-    for (Breakpoint& b : mBps)
-        if (b.id == id) { self = &b; break; }
-    if (!self) return EditResult::NotFound;
-
     const bool exec = kind == BpKind::Execution;
     if (exec)
     {
@@ -121,14 +116,43 @@ EditResult BreakpointManager::Edit(uint64_t id, BpKind kind, uint32_t address, u
         if (size == 0) return EditResult::Invalid;
         if (static_cast<uint64_t>(address) + size > 0x100000000ull) return EditResult::Invalid;
     }
-
     for (const Breakpoint& o : mBps)
     {
-        if (o.id == id) continue;
+        if (o.id == self) continue;
         if (exec ? (o.kind == BpKind::Execution && o.address == address)
                  : (o.kind == kind && o.address == address && o.size == size))
             return EditResult::Duplicate;
     }
+    return EditResult::Ok;
+}
+
+EditResult BreakpointManager::Add(BpKind kind, uint32_t address, uint32_t size, uint64_t* id)
+{
+    const EditResult placement = CheckPlacement(0, kind, address, size);
+    if (placement != EditResult::Ok) return placement;
+    Breakpoint b;
+    b.id = mNextId++;
+    b.kind = kind;
+    b.cpu = 0;   // execution is shared (see header); memory BPs have no per-CPU arm yet
+    b.address = address;
+    b.size = size;
+    b.enabled = true;
+    mBps.push_back(b);
+    ++mGeneration;
+    if (id) *id = b.id;
+    return EditResult::Ok;
+}
+
+EditResult BreakpointManager::Edit(uint64_t id, BpKind kind, uint32_t address, uint32_t size)
+{
+    Breakpoint* self = nullptr;
+    for (Breakpoint& b : mBps)
+        if (b.id == id) { self = &b; break; }
+    if (!self) return EditResult::NotFound;
+
+    const bool exec = kind == BpKind::Execution;
+    const EditResult placement = CheckPlacement(id, kind, address, size);
+    if (placement != EditResult::Ok) return placement;
 
     const bool changed = self->kind != kind || self->address != address || self->size != size;
     if (!changed) return EditResult::Ok;

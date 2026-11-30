@@ -247,6 +247,47 @@ int main()
         Check(ParseBpByteCount("4294967295", v) && v == 0xFFFFFFFFu, "count: max");
     }
 
+    // The Add/Edit dialog's fields, read for the chosen type.
+    {
+        uint32_t a = 0, s = 0;
+        Check(ParseBpFields(false, "0x06001000", "4", a, s).empty() && a == 0x06001000u && s == 4, "fields: memory");
+        Check(ParseBpFields(true, "06004000", "junk", a, s).empty() && a == 0x06004000u && s == 2,
+              "fields: execution ignores the byte count and is one instruction");
+        Check(ParseBpFields(true, "06004001", "", a, s).find("even") != std::string::npos, "fields: odd execution address");
+        Check(ParseBpFields(false, "", "4", a, s).find("hex address") != std::string::npos, "fields: no address");
+        Check(ParseBpFields(false, "06001000", "x", a, s).find("byte count") != std::string::npos, "fields: bad count");
+        Check(ParseBpFields(false, "06001000", "0", a, s).find("at least 1") != std::string::npos, "fields: zero count");
+        Check(ParseBpFields(false, "FFFFFFFF", "2", a, s).find("runs past") != std::string::npos, "fields: wraps");
+        Check(ParseBpFields(false, "06001001", "1", a, s).empty(), "fields: odd address is fine for memory");
+    }
+
+    // Add (the panel's "Add Breakpoint..."): Edit's rules, a new enabled breakpoint, no dedup-into-existing.
+    {
+        BreakpointManager m;
+        const uint64_t gen0 = m.Generation();
+        uint64_t id = 0;
+        Check(m.Add(BpKind::MemWrite, 0x06001000u, 4, &id) == EditResult::Ok && id != 0, "add: memory write");
+        Check(m.All().size() == 1 && m.All()[0].id == id && m.All()[0].enabled && m.All()[0].kind == BpKind::MemWrite &&
+              m.All()[0].address == 0x06001000u && m.All()[0].size == 4, "add: as asked, enabled");
+        Check(m.Generation() != gen0, "add: bumps the generation (the emulator re-syncs)");
+        const uint64_t gen1 = m.Generation();
+        Check(m.Add(BpKind::MemWrite, 0x06001000u, 4) == EditResult::Duplicate && m.All().size() == 1 &&
+              m.Generation() == gen1, "add: same type, address, size is a duplicate and changes nothing");
+        Check(m.Add(BpKind::MemRead, 0x06001000u, 4) == EditResult::Ok, "add: another type at the address is fine");
+        Check(m.Add(BpKind::MemWrite, 0x06001000u, 2) == EditResult::Ok, "add: another size is fine");
+        uint64_t ex = 0;
+        Check(m.Add(BpKind::Execution, 0x06004000u, 99, &ex) == EditResult::Ok && m.ExecutionAt(0x06004000u) &&
+              m.ExecutionAt(0x06004000u)->size == 2 && m.ExecutionAt(0x06004000u)->id == ex, "add: execution, size forced to 2");
+        Check(m.Add(BpKind::Execution, 0x06004000u, 2) == EditResult::Duplicate, "add: one execution breakpoint per address");
+        Check(m.Add(BpKind::Execution, 0x06004001u, 2) == EditResult::Invalid, "add: odd execution address");
+        Check(m.Add(BpKind::MemRead, 0x06001000u, 0) == EditResult::Invalid, "add: zero size");
+        Check(m.Add(BpKind::MemRead, 0xFFFFFFFFu, 2) == EditResult::Invalid, "add: wrapping range");
+        Check(m.All().size() == 4, "add: refused adds leave the list alone");
+        // Edit still checks against the others but not itself (CheckPlacement is shared).
+        Check(m.Edit(id, BpKind::MemWrite, 0x06001000u, 4) == EditResult::Ok, "edit: no-op on itself is Ok");
+        Check(m.Edit(id, BpKind::MemRead, 0x06001000u, 4) == EditResult::Duplicate, "edit: onto another is a duplicate");
+    }
+
     // The Access Log's watch never takes over a breakpoint the user set: AddMemory dedups on address+kind+size,
     // so it used to hand back the user's breakpoint, switch it to logging, and Stop then deleted it.
     {

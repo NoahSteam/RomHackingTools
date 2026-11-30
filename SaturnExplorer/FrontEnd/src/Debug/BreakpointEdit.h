@@ -63,4 +63,19 @@ inline bool ParseBpByteCount(const std::string& text, uint32_t& out)
     return ParseDigits(t, 10, out);
 }
 
+// The Add/Edit Breakpoint dialog's two text fields, read for a breakpoint of the chosen type. Empty
+// on success, with 'addr' and 'size' set; otherwise what to tell the user. An execution breakpoint
+// takes no byte count (it always covers one instruction: size 2) and needs an even address.
+inline std::string ParseBpFields(bool execution, const std::string& addrText, const std::string& sizeText,
+                                 uint32_t& addr, uint32_t& size)
+{
+    size = 2;
+    if (!ParseBpAddress(addrText, addr)) return "Enter a hex address.";
+    if (execution) return (addr & 1u) ? "Address must be even for an execution breakpoint." : "";
+    if (!ParseBpByteCount(sizeText, size)) return "Enter a byte count (decimal, or hex with 0x).";
+    if (size == 0) return "Byte count must be at least 1.";
+    if (static_cast<uint64_t>(addr) + size > 0x100000000ull) return "Address plus byte count runs past 0xFFFFFFFF.";
+    return "";
+}
+
 }  // namespace sfe
