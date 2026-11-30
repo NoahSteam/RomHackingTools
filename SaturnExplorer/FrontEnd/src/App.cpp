@@ -4580,7 +4580,9 @@ void App::DrawRamSearch()
     ImGui::EndDisabled();
 
     ImGui::SetNextItemWidth(160.0f);
-    if (ImGui::BeginCombo("Compare", kCmps[mRamSearchCmp].label))
+    // Tall enough for all nine choices: the default eight-row list hid "unknown / any", the one a first
+    // scan for a value you cannot see needs, below a scrollbar.
+    if (ImGui::BeginCombo("Compare", kCmps[mRamSearchCmp].label, ImGuiComboFlags_HeightLargest))
     {
         for (int i = 0; i < nCmp; ++i)
         {
