@@ -181,7 +181,10 @@ bool IconButton(const char* id, Ico ico, const char* tip, bool disabled = false)
         IconTri(dl, ImVec2(c.x + r * 0.15f, c.y), r, col, false); break;
     }
     if (disabled) ImGui::EndDisabled();
-    if (tip && !disabled) ImGui::SetItemTooltip("%s", tip);
+    // Also when disabled: a disabled button's tip is the one place that says why (Pause on a build without the
+    // frame gate passes exactly that), and skipping it here meant that text was never seen.
+    if (tip && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", tip);
     return pressed;
 }
 
