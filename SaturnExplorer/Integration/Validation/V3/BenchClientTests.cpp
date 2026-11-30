@@ -94,6 +94,24 @@ std::atomic<bool> gOnlyAttached{ false };       // publish only while a client i
 std::atomic<unsigned long long> gBurstAt{ 0 };   // publish a burst once gPublished reaches this (0 = never)
 std::atomic<int> gBurstSize{ 0 };
 int gFrameMs = 4;
+// Pace on the reader. The exporter keeps the last 16 perf records (SE_PERF_RING); at 4 ms a frame a client the host
+// starves for more than 64 ms loses one, and the bench rightly calls the run invalid. A real emulator does not wait
+// for its reader, but this stand-in exists to test the client, so before each frame it waits while the
+// furthest-behind attached connection is kPaceBacklog records behind (SeExportPerfBacklog, read-only). A run then
+// cannot lose a record however loaded the host is, and every loss check stays as strict as it was. The burst
+// (gBurstAt, TestLossIsCountedAndInvalid) publishes without pacing, so a provoked overrun still happens.
+const unsigned long long kPaceBacklog = 8;
+std::atomic<bool> gPace{ true };
+std::atomic<unsigned long long> gPaceWaits{ 0 };   // frames that waited for the reader (reported, not asserted)
+void PaceOnReader()
+{
+    if (!gPace.load() || SeExportPerfBacklog() < kPaceBacklog) return;
+    ++gPaceWaits;
+    // Bounded: a connection that never reads (a hung client) must not stop the emulate thread for good.
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (SeExportPerfBacklog() >= kPaceBacklog && !gStop.load() && std::chrono::steady_clock::now() < until)
+        SleepMs(1);
+}
 // A real emulator applies a profiler request at a frame boundary some frames after it arrives. gModeLag models
 // that: each frame is stamped with the mode that was in force gModeLag frames earlier. gMismatchAt/Count stamp
 // the wrong mode (0) on that many consecutive frames starting at that published count, once.
@@ -147,6 +165,7 @@ void Emulator()
         const bool attached = SeExportHasClient();
         if (attached && !wasAttached && gAttachStallMs.load() > 0) SleepMs(gAttachStallMs.load());
         wasAttached = attached;
+        PaceOnReader();
         PublishOne(true);
         // Rate step: from the emulated frame gStepAtFrame on, a frame takes gStepMs (0 = no step). Count-driven.
         const unsigned long long stepAt = gStepAtFrame.load();
@@ -203,6 +222,26 @@ std::map<std::string, std::string> ReadSummary(const std::string& path)
         if (eq != std::string::npos) m[line.substr(0, eq)] = line.substr(eq + 1);
     }
     return m;
+}
+
+// RunBench for a run that must come back kOk. Anything else prints the code and the summary (valid, every
+// invalid_reason, the loss and probe counts) before the caller's CHECK fails: a CI log otherwise shows only the
+// CHECK line, which cannot tell a lost record from a probe that timed out.
+int RunExplained(const v3::BenchOptions& o)
+{
+    const int rc = v3::RunBench(o, stdout);
+    if (rc != v3::kOk)
+    {
+        std::printf("RunBench(tag=%s) returned %d (%s); summary %s:\n", o.tag.c_str(), rc,
+                    rc == v3::kInvalid ? "invalid" : rc == v3::kError ? "error" : "?", o.summaryPath.c_str());
+        std::ifstream f(o.summaryPath);
+        std::string line;
+        bool any = false;
+        while (std::getline(f, line)) { std::printf("  %s\n", line.c_str()); any = true; }
+        if (!any) std::printf("  (no summary written)\n");
+    }
+    std::fflush(stdout);
+    return rc;
 }
 
 const char* const kSock = SE_LIVE_DEFAULT_SOCK_PATH;
@@ -281,7 +320,7 @@ void TestStreamAttributionOff()
 {
     v3::BenchOptions o = Base("off");
     const unsigned long long p0 = gPublished.load();
-    const int rc = v3::RunBench(o, stdout);
+    const int rc = RunExplained(o);
     const unsigned long long ran = gPublished.load() - p0;
     CHECK(rc == v3::kOk);
     const Csv c = ReadCsv(o.csvPath);
@@ -305,7 +344,7 @@ void TestStreamAttributionOn()
         while (!done.load()) { if (gHookFlags.load() == SE_LIVE_PROF_FUNCTIONS) sawOn = true; SleepMs(1); }
     });
     const unsigned long long p0 = gPublished.load();
-    const int rc = v3::RunBench(o, stdout);
+    const int rc = RunExplained(o);
     const unsigned long long ran = gPublished.load() - p0;
     CHECK(WaitFrames(5));   // the emulate side applies the disconnect at a frame boundary
     done = true;
@@ -337,7 +376,7 @@ void TestWindowWaitsForRequestedMode()
         gHookFlags = 0;
         CHECK(WaitFrames(40));   // stamps back to the old mode: the previous run's disconnect has come through
         const unsigned long long p0 = gPublished.load();
-        const int rc = v3::RunBench(o, stdout);
+        const int rc = RunExplained(o);
         const unsigned long long ran = gPublished.load() - p0;
         CHECK(rc == v3::kOk);
         const Csv c = ReadCsv(o.csvPath);
@@ -391,7 +430,7 @@ void TestBracketSkipsStaleFrame()
     unsigned long long f0 = 0;
     unsigned int tl = 0;
     SeExportFrameIdentity(&tl, &f0);   // the frame under execution now; everything published before is older
-    const int rc = v3::RunBench(o, stdout);
+    const int rc = RunExplained(o);
     gOnlyAttached = false;
     CHECK(rc == v3::kOk);
     const Csv c = ReadCsv(o.csvPath);
@@ -417,7 +456,7 @@ void TestBracket()
     o.warmupS = 0.15;
     o.durationS = 0.3;
     const unsigned long long p0 = gPublished.load();
-    const int rc = v3::RunBench(o, stdout);
+    const int rc = RunExplained(o);
     const unsigned long long ran = gPublished.load() - p0;
     CHECK(rc == v3::kOk);
     const Csv c = ReadCsv(o.csvPath);
@@ -465,7 +504,7 @@ void TestFrameWindowAgreesAcrossModes()
         o.warmupFrames = 20;
         o.durationS = 60.0;   // the default: must not matter with --frames
         if (bracket) o.mode = v3::Mode::Bracket;
-        const int rc = v3::RunBench(o, stdout);
+        const int rc = RunExplained(o);
         CHECK(rc == v3::kOk);
         const Csv c = ReadCsv(o.csvPath);
         const auto s = ReadSummary(o.summaryPath);
@@ -550,14 +589,14 @@ void TestWarmupFramesMatchAcrossModes()
     LetFramesPass(60);
     v3::BenchOptions st = Base("wu_stream", 30);
     st.warmupFrames = kW;
-    const int rcS = v3::RunBench(st, stdout);
+    const int rcS = RunExplained(st);
     LetFramesPass(60);
     v3::BenchOptions br = Base("wu_bracket", 30);
     br.mode = v3::Mode::Bracket;
     br.warmupFrames = kW;
     br.warmupS = 0.0;
     br.durationS = 0.05;
-    const int rcB = v3::RunBench(br, stdout);
+    const int rcB = RunExplained(br);
     gOnlyAttached = false;
     CHECK(rcS == v3::kOk);
     CHECK(rcB == v3::kOk);
@@ -601,7 +640,7 @@ void TestWarmupFramesOverrideSeconds()
         o.warmupFrames = 20;
         o.warmupS = 60.0;
         if (pass) { o.mode = v3::Mode::Bracket; o.durationS = 0.05; }
-        CHECK(v3::RunBench(o, stdout) == v3::kOk);
+        CHECK(RunExplained(o) == v3::kOk);
         const auto s = ReadSummary(o.summaryPath);
         CHECK(s.count("window_start_ns") && std::atoll(s.at("window_start_ns").c_str()) < 30ll * 1000000000ll);
     }
@@ -624,7 +663,7 @@ WarmRun RunWarm(const std::string& name, int64_t warm)
     o.warmupFrames = warm;
     o.durationS = 0.05;
     o.timeoutS = 120.0;
-    r.rc = v3::RunBench(o, stdout);
+    r.rc = RunExplained(o);
     const WindowOpen w = ReadWindowOpen(o.csvPath, o.summaryPath);
     const auto s = ReadSummary(o.summaryPath);
     r.ok = r.rc == v3::kOk && w.ok && s.count("bracket_warmup_probes");
@@ -935,7 +974,7 @@ void TestRewindOffEveryMode()
         v3::BenchOptions o = Base("rew_srv", 120);
         const int s0 = gSaves.load();
         const unsigned long long p0 = gPublished.load();
-        CHECK(v3::RunBench(o, stdout) == v3::kOk);
+        CHECK(RunExplained(o) == v3::kOk);
         const int taken = gSaves.load() - s0;
         const long long frames = static_cast<long long>(gPublished.load() - p0);
         std::printf("REW 0 stream run: %d savestates over %lld frames\n", taken, frames);
@@ -954,7 +993,7 @@ void TestRewindOffEveryMode()
     br.mode = v3::Mode::Bracket;
     br.warmupS = 0.1;
     br.durationS = 0.2;
-    CHECK(v3::RunBench(br, stdout) == v3::kOk);
+    CHECK(RunExplained(br) == v3::kOk);
     const auto brSum = ReadSummary(br.summaryPath);
     // the window's two probes are counted separately: the warm-up's (origin included) and one per extra look
     const size_t extraProbes = static_cast<size_t>(std::atoll(brSum.at("bracket_extra_probes").c_str())) +
@@ -963,7 +1002,7 @@ void TestRewindOffEveryMode()
     ls.endpoint = sn.Endpoint();
     ls.mode = v3::Mode::LoadSlot;
     ls.loadSlot = 2;
-    CHECK(v3::RunBench(ls, stdout) == v3::kOk);
+    CHECK(RunExplained(ls) == v3::kOk);
     CHECK(WaitFrames(5));
     sn.Stop();
     const auto used = sn.Used();
@@ -1045,6 +1084,8 @@ int main(int argc, char** argv)
     gStop = true;
     emu.join();
     SeExportDeinit();
+    std::printf("frames that waited for a slow reader: %llu
+", gPaceWaits.load());
     std::printf(gFailures ? "FAILED: %d check(s)\n" : "ok\n", gFailures);
     return gFailures ? 1 : 0;
 }
