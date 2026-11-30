@@ -8122,7 +8122,7 @@ void App::DrawDataSearchResults(IPlatform& platform)
                 if (!offs.empty()) offs += ", ";
                 offs += o;
             }
-            ImGui::TextDisabled("offset(s): %s", offs.c_str());
+            ImGui::TextDisabled("%s: %s", hit.offsets.size() == 1 ? "offset" : "offsets", offs.c_str());
             ImGui::Unindent();
         }
     }
