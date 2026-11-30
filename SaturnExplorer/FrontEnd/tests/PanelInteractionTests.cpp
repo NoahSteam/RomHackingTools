@@ -636,8 +636,16 @@ void TestNameDialogRefusesAnotherFunctionsDefaultName()
     CHECK(shown);                                  // still open
     CHECK(result == NameDialogResult::None);       // and nothing to apply
     CHECK(std::string(buf) == "FUNC_0x0600E882");  // the text is kept for the user to change
-    // The function's own default spelling is not a collision, and an ordinary name is not either.
+    // Padded with spaces it is the same name once stored (Rename trims), so it is refused the same way.
     for (int i = 0; i < 20; ++i) press(ImGuiKey_Backspace);
+    ImGui::GetIO().AddInputCharactersUTF8("  Func_0X0600e882 ");
+    h.Settle();
+    press(ImGuiKey_Enter);
+    CHECK(shown);
+    CHECK(result == NameDialogResult::None);
+    CHECK(std::string(buf) == "  Func_0X0600e882 ");
+    // The function's own default spelling is not a collision, and an ordinary name is not either.
+    for (int i = 0; i < 24; ++i) press(ImGuiKey_Backspace);
     ImGui::GetIO().AddInputCharactersUTF8("get_flag");
     h.Settle();
     press(ImGuiKey_Enter);

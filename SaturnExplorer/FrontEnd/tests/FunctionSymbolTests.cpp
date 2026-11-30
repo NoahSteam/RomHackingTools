@@ -87,6 +87,21 @@ void TestReservedSpellings()
     Check(ReservedNameConflict("func_0x0600e882", 0x2600E882u).empty(), "rename: through a mirror it is the same function");
     Check(ReservedNameConflict("UpdatePlayer", 0x06001000u).empty(), "rename: an ordinary name is allowed");
     Check(ReservedNameConflict("func_0x600e882", 0x06001000u).empty(), "rename: only the exact reserved form is reserved");
+    // Rename stores the text without the white space at its ends, so the check judges it that way.
+    Check(!ReservedNameConflict(" func_0x0600e882 ", 0x06001000u).empty(), "rename: padded with spaces, it is still another function's default");
+    Check(!ReservedNameConflict("\tFunc_0X0600E882\r\n", 0x06001000u).empty(), "rename: padded, mixed case");
+    Check(Has(ReservedNameConflict("  BIOS_0x00000600", 0x06001000u), "'BIOS_0x00000600'"), "rename: the message quotes the name as it would be stored");
+    Check(ReservedNameConflict(" func_0x0600e882 ", 0x2600E882u).empty(), "rename: padded, the function's own default is allowed");
+    {
+        // The whole path: what the dialog lets through is what Rename stores, and it must still resolve.
+        std::map<uint32_t, std::string> stored;
+        const std::string typed = " func_0x06002000 ";
+        if (ReservedNameConflict(typed, 0x06001000u).empty()) stored[0x06001000u] = CleanEntryText(typed);
+        uint32_t a = 0;
+        std::string e;
+        Check(stored.empty() && ResolveFunctionSymbol(stored, "func_0x06002000", a, e) && a == 0x06002000u,
+              "rename: a padded reserved spelling cannot be stored, so the default still resolves");
+    }
 
     err.clear();
     Check(!ResolveFunctionSymbol(names, "nope", a, err) && Has(err, "func_0x"), "the unknown-symbol error names the new spelling");

@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <string>
 
+#include "AddressNameLine.h"   // CleanEntryText: the name as the store holds it
 #include "Sh2Address.h"   // CanonicalAddress, FunctionFamily
 
 namespace sfe
@@ -79,8 +80,12 @@ inline std::string ReservedNameOwner(const std::string& name, uint32_t means)
 // spelling that means a DIFFERENT function. The Rename Function dialog shows it; ResolveFunctionSymbol
 // refuses the same collision, which is the guarantee, since an imported or older names file never
 // passes through the dialog.
-inline std::string ReservedNameConflict(const std::string& name, uint32_t address)
+//
+// The text is judged as FunctionNames::Rename will store it (CleanEntryText: white space at either end
+// goes), so " func_0x06002000 " is refused like the name it would be saved as.
+inline std::string ReservedNameConflict(const std::string& text, uint32_t address)
 {
+    const std::string name = CleanEntryText(text);
     uint32_t means = 0;
     if (!ParseReservedFunctionName(name, means) || FunctionFamily(means) == FunctionFamily(address)) return "";
     return ReservedNameOwner(name, means) + "; choose another name";
