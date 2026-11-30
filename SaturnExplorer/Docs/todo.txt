@@ -65,3 +65,17 @@ Naming
 -Function names print two ways: "sub_00E754" (FunctionNames::NameOf: six digits, the leading 06 dropped)
  beside "at 0600E700" (eight digits). They read as unrelated addresses when they are 0x54 apart. The
  format is shared by the Call Stack, the decompiler and saved names, so change it everywhere at once.
+
+Decompiler: function start finder
+-"Goto Decompiled Function" can open a function that does not contain the address. Shining Force 3,
+ slave wait loop: asked for 0600C0F0, it opened func_0x0600b754, a 12-instruction function that returns
+ at 0600B76A; about 40 returns and 20 other function entries lie between. The true start is 0600C0B8,
+ which follows a literal pool (C082-C0B6) and is only ever reached through a pointer (0601F686).
+ Cause: FindFunctionContaining (Sh2FunctionFinder.cpp, "useKnown"): when the backward rts scan fails
+ (here: the pool after the rts at C07E does not decode), the nearest known entry is taken without the
+ Reaches check. Fix: keep a known entry only if Reaches != No, otherwise report "not found" -- or better,
+ take the first address after the pool as the start. Naming 0600C0B8 makes it decompile correctly.
+-A function with two entry points (0600E868 falls into 0600E882, both called) decompiles as the outer
+ one; the Profiler row is named after the entry that was called. Both are correct, but they read as a
+ mismatch.
+-img/profiler/functions-rawpc-tooltip.png shows the old tooltip text; retake on V1.
