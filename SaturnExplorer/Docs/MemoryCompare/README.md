@@ -31,6 +31,12 @@ How to use the panel as built: the [memory tools reference](../../web/guides/mem
 5. Right-click a changed byte for Go to Memory, Add to Watch, Break on Write, View in Assembly or
    Export Diff (this region).
 
+Shortcut from the Profiler: on a recorded frame, right-click a block in the Memory tab and choose
+**Diff Prev Frame**. It sets marker A to the frame recorded just before the shown one and B to the
+shown one (replacing any markers already set), then compares them as **Compare Memory...** does, with
+the panel opened at that block and the external diff tool started when one is set
+(`App::PumpDiffPrevFrame`).
+
 ## Design decisions
 
 - **A feature of the rewind timeline, not a new toolbar.** The only permanent UI is two markers and

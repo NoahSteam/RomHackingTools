@@ -658,6 +658,12 @@ History strips' marker at the record with exactly that identity.
   cell tooltip name ("Changed from frame N"); N is more than one back when the recorder dropped
   frames. The previous frame is compared as recorded, without its edits. The oldest frame in the ring,
   or one whose predecessor is on another timeline, is `ChangeBasis::NoPreviousFrame`: nothing is marked.
+  A block's right-click menu offers **Diff Prev Frame** (`Host::diffPrevFrame` / `diffPrevFrameRefusal`):
+  `App::PumpDiffPrevFrame`, run at the next frame before the panels draw, marks the shown frame as Memory
+  Compare's B, moves the scrub context to the frame before (`mScrubTargetFrame` + `RefreshScrubContext`),
+  marks it as A, moves back, and calls `OpenCompare` (which also starts a configured diff tool), with the
+  panel at the clicked block. Both markers are replaced. Refused on the live view, the oldest frame, a
+  frame whose predecessor is on another timeline, and (MarkCompareFrame's rule) a frame with edits.
 - **Capacity.** The scrub history is `mRecordSeconds` (5..30, `kMaxRecordSeconds`) x 60 = up to 1,800
   frames (also bounded by the recorder's byte cap). The frame recorder drops frames while its
   compressor is behind (on a real machine its 1,800 entries spanned ~2,640 emulated frames), while the

@@ -297,16 +297,29 @@ bool FrameRecorder::SelectFrame(uint64_t frameNo, size_t* outIndex, se_data_sour
     return SelectImpl(&frameNo, 0, outIndex, out);
 }
 
+const FrameRecorder::Frame* FrameRecorder::FrameBefore(uint64_t frameNo, uint32_t timeline) const
+{
+    const size_t i = FindFrame(frameNo);
+    if (i >= mFrames.size() || i == 0) return nullptr;
+    const Frame& before = mFrames[i - 1];
+    // A rewind replays frame numbers on a new timeline: the frame before is only "before" on the same one.
+    if (timeline != 0 && before.timelineId != 0 && before.timelineId != timeline) return nullptr;
+    return &before;
+}
+
+uint64_t FrameRecorder::PreviousFrameOf(uint64_t frameNo, uint32_t timeline) const
+{
+    std::lock_guard<std::mutex> lk(mRingMtx);
+    const Frame* before = FrameBefore(frameNo, timeline);
+    return before ? before->frameNumber : 0;
+}
+
 bool FrameRecorder::DecompressPrevious(uint64_t frameNo, uint32_t timeline, Scratch& out, uint64_t* prevFrame) const
 {
     std::lock_guard<std::mutex> lk(mRingMtx);
-    const size_t i = FindFrame(frameNo);
-    if (i >= mFrames.size() || i == 0) return false;
-    const Frame& before = mFrames[i - 1];
-    // A rewind replays frame numbers on a new timeline: the frame before is only "before" on the same one.
-    if (timeline != 0 && before.timelineId != 0 && before.timelineId != timeline) return false;
-    if (!DecompressFrame(before, out)) return false;
-    if (prevFrame) *prevFrame = before.frameNumber;
+    const Frame* before = FrameBefore(frameNo, timeline);
+    if (!before || !DecompressFrame(*before, out)) return false;
+    if (prevFrame) *prevFrame = before->frameNumber;
     return true;
 }
 

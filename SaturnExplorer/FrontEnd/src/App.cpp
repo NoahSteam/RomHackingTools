@@ -2006,6 +2006,8 @@ void App::BuildUI(IPlatform& platform)
 #endif
     ScopedContextSwap contextSwap(&mContext, view);
 #ifdef SE_ENABLE_LIVE
+    // Before any panel draws: it moves the scrub context to the frame before and back.
+    if (mDiffPrevAddress != ~0ull) PumpDiffPrevFrame();
     {
         // A stack built for one frame is not the stack of another: rebuild on every change of
         // the scrubbed frame, and on entering or leaving the scrub.
@@ -2779,6 +2781,57 @@ void App::OpenCompare()
     // the status is cleared above, so a tool that fails to start is what the row ends up saying.
     if (!mDiffExe.empty()) mLaunchDiffRequested = true;
 }
+
+#ifdef SE_ENABLE_LIVE
+// Diff Prev Frame is Compare Memory with the two markers chosen for the user: A the frame recorded just
+// before the shown one, B the shown one. Only on a recorded frame, since the live view has no "frame
+// before" the recorder can show, and only when that frame is still in the ring on the same timeline.
+std::string App::DiffPrevFrameRefusal() const
+{
+    if (!ScrubViewUp() || mScrubShownFrame == 0) return "Scrub to a recorded frame first.";
+    if (mRecorder.PreviousFrameOf(mScrubShownFrame, mScrubShownTimeline) == 0)
+        return "No earlier recorded frame on this timeline to compare with.";
+    return std::string();
+}
+
+// Mark the frame before as A and the shown frame as B, exactly as the transport's Mark A / Mark B would,
+// then compare: the Memory Compare panel opens on the block that was clicked, and a configured diff tool
+// gets the two frames as well (OpenCompare). Runs with the scrub context on screen, before the panels
+// draw: it shows the frame before just long enough to snapshot it, then puts the shown frame back.
+void App::PumpDiffPrevFrame()
+{
+    const uint32_t address = static_cast<uint32_t>(mDiffPrevAddress);
+    mDiffPrevAddress = ~0ull;
+    // mCompareStatus is the one error channel, as for the transport's own Mark and Compare.
+    if (DiffPrevFrameReady(address)) return;
+    mLog.Error("Diff Prev Frame: " + mCompareStatus);
+}
+
+// The steps of PumpDiffPrevFrame; false with the reason in mCompareStatus.
+bool App::DiffPrevFrameReady(uint32_t address)
+{
+    mCompareStatus = DiffPrevFrameRefusal();
+    if (!mCompareStatus.empty()) return false;
+    const uint64_t shown = mScrubShownFrame;
+    const uint64_t before = mRecorder.PreviousFrameOf(shown, mScrubShownTimeline);
+    if (!MarkCompareFrame(CompareMarkers::B)) return false;
+
+    mScrubTargetFrame = before;
+    bool marked = RefreshScrubContext() && mScrubShownFrame == before;
+    if (!marked) mCompareStatus = "Frame " + std::to_string(before) + " could not be shown.";
+    marked = marked && MarkCompareFrame(CompareMarkers::A);
+    mScrubTargetFrame = shown;   // back to the frame the user was on, whatever happened
+    RefreshScrubContext();
+    if (!marked) return false;
+
+    OpenCompare();
+    if (!mCompareStatus.empty()) return false;
+    RegionRef ref;
+    if (Resolve(address, &ref)) mMemoryCompare.GoTo(ref);
+    mLog.Info("Compared frame " + std::to_string(before) + " (A) with frame " + std::to_string(shown) + " (B)");
+    return true;
+}
+#endif
 
 bool App::CompareRowVisible() const
 {
@@ -5183,6 +5236,10 @@ void App::DrawProfiler()
         mHexEditor.GoTo(address);
         mPanels.hexEditor = true;
     };
+#ifdef SE_ENABLE_LIVE
+    host.diffPrevFrameRefusal = [this] { return DiffPrevFrameRefusal(); };
+    host.diffPrevFrame = [this](uint32_t address) { mDiffPrevAddress = address; };
+#endif
     // Scrubbed back: the Profiler shows that frame's record, found by identity. The timeline comes
     // from the recorded frame (0 = unknown, which can never match).
 #ifdef SE_ENABLE_LIVE   // no recorder, so no scrubbed frame, without live support

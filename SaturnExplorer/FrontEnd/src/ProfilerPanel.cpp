@@ -883,12 +883,33 @@ void ProfilerPanel::DrawMemoryTab(const MemoryPoolTracker& pools, const Host& ho
                 const uint32_t a0 = u.base + static_cast<uint32_t>(b) * u.blockSize;
                 const uint32_t a1 = std::min(a0 + u.blockSize, u.base + u.size) - 1;
                 const uint8_t v = u.cells[b];
-                ImGui::SetTooltip("%08X - %08X\n%s%s", a0, a1,
+                const bool canDiff = host.diffPrevFrame && host.diffPrevFrameRefusal;
+                ImGui::SetTooltip("%08X - %08X\n%s%s%s", a0, a1,
                                   v == 255 ? (basis == Basis::PreviousFrame ? changedLabel : "Changed since the last sample")
                                   : v == 0 ? "Uniform" : (v > 1 ? "Changed recently" : "Non-uniform"),
-                                  host.goToMemory ? "\nClick to open in Memory" : "");
+                                  host.goToMemory ? "\nClick to open in Memory" : "",
+                                  canDiff ? "\nRight-click for more" : "");
                 if (ImGui::IsItemClicked() && host.goToMemory) host.goToMemory(a0);
+                if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && canDiff)
+                {
+                    mBlockMenuAddress = a0;
+                    ImGui::OpenPopup("##blockmenu");
+                }
             }
+        }
+        if (ImGui::BeginPopup("##blockmenu"))
+        {
+            ImGui::TextDisabled("%08X", mBlockMenuAddress);
+            const std::string refusal = host.diffPrevFrameRefusal();
+            if (ImGui::MenuItem("Diff Prev Frame", nullptr, false, refusal.empty()))
+                host.diffPrevFrame(mBlockMenuAddress);
+            ImGui::SetItemTooltip("%s", refusal.empty()
+                ? "Compare this frame with the frame recorded before it in Memory Compare, opened at this "
+                  "block, and in your diff tool when one is set (Settings > Diff...). This replaces the "
+                  "compare markers A and B."
+                : refusal.c_str());
+            if (host.goToMemory && ImGui::MenuItem("Open in Memory")) host.goToMemory(mBlockMenuAddress);
+            ImGui::EndPopup();
         }
         ImGui::PopID();
     }

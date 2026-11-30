@@ -24,17 +24,18 @@ namespace
 int gFailures;
 #define CHECK(cond) do { if (!(cond)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); ++gFailures; } } while (0)
 
-// Every text run of the Profiler window and of its child windows (the function table scrolls).
-std::vector<drawn::Run> AllRuns(bool tooltips = false)
+// Every text run of the windows whose name starts with 'prefix': the Profiler window and its child
+// windows (the function table scrolls), or the tooltips ("##Tooltip"), or open popups ("##Popup").
+const char* const kPanel = "Profiler";
+const char* const kTooltips = "##Tooltip";
+const char* const kPopups = "##Popup";
+std::vector<drawn::Run> AllRuns(const char* prefix = kPanel)
 {
     std::vector<drawn::Run> all;
     ImGuiContext& g = *ImGui::GetCurrentContext();
     for (ImGuiWindow* w : g.Windows)
     {
-        if (!w || !w->Active) continue;
-        // The Profiler window and its children; or, when asked, only the tooltip windows.
-        const bool tip = std::string(w->Name).find("##Tooltip") == 0;
-        if (tooltips ? !tip : std::string(w->Name).find("Profiler") != 0) continue;
+        if (!w || !w->Active || std::string(w->Name).find(prefix) != 0) continue;
         for (const drawn::Run& r : drawn::Runs(w->DrawList)) all.push_back(r);
     }
     return all;
@@ -53,21 +54,23 @@ bool Drawn(const std::string& text)
 bool Tip(const std::string& text)
 {
     std::string all;
-    for (const drawn::Run& r : AllRuns(true)) all += drawn::Squash(r.text);
+    for (const drawn::Run& r : AllRuns(kTooltips)) all += drawn::Squash(r.text);
     return all.find(drawn::Squash(text)) != std::string::npos;
 }
+
 std::string TipDump()
 {
     std::string s;
-    for (const drawn::Run& r : AllRuns(true)) s += "[" + r.text + "] ";
+    for (const drawn::Run& r : AllRuns(kTooltips)) s += "[" + r.text + "] ";
     return s;
 }
 
-// Centre of the first run of the first place the consecutive runs spell 'text', or (-1,-1).
-ImVec2 Where(const std::string& text)
+// Centre of the first run of the first place the consecutive runs spell 'text', or (-1,-1). A popup
+// menu is a window of its own, apart from the Profiler window: pass kPopups to find its items.
+ImVec2 Where(const std::string& text, const char* windows = kPanel)
 {
     const std::string want = drawn::Squash(text);
-    const std::vector<drawn::Run> runs = AllRuns();
+    const std::vector<drawn::Run> runs = AllRuns(windows);
     for (size_t i = 0; i < runs.size(); ++i)
     {
         std::string got;
@@ -262,6 +265,43 @@ void TestMemoryTab()
     CHECK(!Drawn("Holds data") && !Drawn("rewritten"));
     rig.panel.NotDrawn();
     CHECK(!rig.panel.WantsPools());
+    }
+
+    // Right-click a block: Diff Prev Frame asks the owner to diff at that block's address, and is
+    // offered disabled, with the owner's reason, when it cannot.
+    {
+    Rig rig;
+    std::string refusal;
+    uint32_t asked = 0;
+    int asks = 0;
+    rig.host.diffPrevFrameRefusal = [&] { return refusal; };
+    rig.host.diffPrevFrame = [&](uint32_t a) { asked = a; ++asks; };
+    rig.host.goToMemory = [](uint32_t) {};
+    ImGuiHarness harness([&] { rig.Draw(); });
+    harness.Settle();
+    ClickAt(harness, Where("Memory"));
+    harness.Settle();
+    // The Colour RAM grid lies between its heading line and the next region's.
+    const ImVec2 heading = Where("Colour RAM"), next = Where("Sound RAM");
+    const ImVec2 cell(ImGui::GetStyle().WindowPadding.x + 2.0f, (heading.y + next.y) * 0.5f);
+    harness.Hover(cell);
+    CHECK(Tip("Right-click for more"));
+    harness.RightClick(cell);
+    harness.Settle();
+    CHECK((Where("Diff Prev Frame", kPopups).x >= 0.0f) && (Where("Open in Memory", kPopups).x >= 0.0f));
+    ClickAt(harness, Where("Diff Prev Frame", kPopups));
+    harness.Settle();
+    CHECK(asks == 1 && asked >= 0x05F00000u && asked < 0x05F01000u);
+    CHECK(!(Where("Diff Prev Frame", kPopups).x >= 0.0f));         // the menu closed
+
+    refusal = "Scrub to a recorded frame first.";
+    harness.Hover(cell);
+    harness.RightClick(cell);
+    harness.Settle();
+    CHECK((Where("Diff Prev Frame", kPopups).x >= 0.0f));
+    ClickAt(harness, Where("Diff Prev Frame", kPopups));
+    harness.Settle();
+    CHECK(asks == 1);                           // disabled: nothing asked
     }
 
     // Offline (a savestate): the pools still draw; the frame tab explains why it is empty.
