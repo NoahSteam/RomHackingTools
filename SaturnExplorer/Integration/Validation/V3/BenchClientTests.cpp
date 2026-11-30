@@ -1084,8 +1084,7 @@ int main(int argc, char** argv)
     gStop = true;
     emu.join();
     SeExportDeinit();
-    std::printf("frames that waited for a slow reader: %llu
-", gPaceWaits.load());
+    std::printf("frames that waited for a slow reader: %llu\n", gPaceWaits.load());
     std::printf(gFailures ? "FAILED: %d check(s)\n" : "ok\n", gFailures);
     return gFailures ? 1 : 0;
 }
