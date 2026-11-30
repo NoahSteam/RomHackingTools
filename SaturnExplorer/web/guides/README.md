@@ -21,6 +21,9 @@ guides (audio, VDP1, VDP2). Edit the content here.
   Log panels, with screenshots from `img/debugging/`. Help > Debugging Reference (web) opens it.
 - `memory-tools-reference.html` — RAM Search, Memory Compare, Data Search and Structs, with screenshots from
   `img/memory-tools/`. Help > Memory Tools Reference (web) opens it.
+- `input-and-rewind-reference.html` — the Controller and its input tools, the rewind timeline with Play From
+  Here, and save states, with screenshots from `img/input-rewind/`. Help > Input and Rewind Reference (web)
+  opens it.
 
 The panel reference pages share one shell (styles, sidebar, section order); start a new one as a copy of
 `profiler-reference.html`. Each has a Help-menu entry, listed in `PanelGuideList()` in

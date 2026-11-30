@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saturn Explorer — Input and rewind reference</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Shared guide colours; a persistent contents panel beside the reading column. */
+  :root {
+    --bg: #e9edf1; --surface: #ffffff; --ink: #17212a; --muted: #4c5d6a; --rule: #d5dde3;
+    --accent: #0d7f8f; --accent-soft: #d8eef1; --warn: #8a5a00; --warn-soft: #f4e6cc;
+    --badge: #ffc43d; --badge-ink: #14161c; --shot-edge: #c3ccd3;
+    --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+body {
+  margin: 0; -webkit-font-smoothing: antialiased;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 1rem; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+main { max-width: 48rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2.75rem; }
+section { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 1.45rem; font-weight: 750; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.05rem; font-weight: 700; }
+p, ul, ol { margin: 0; }
+ul { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.lede { font-size: 1.13rem; color: var(--muted); }
+.kicker { font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+code, .num { font-family: var(--font-mono); font-size: 0.9em; font-variant-numeric: tabular-nums; }
+code { background: var(--accent-soft); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+/* Text quoted from the screen: exact case, set off by an outline rather than bold, so bold is only ever a label. */
+.ui { font-weight: 400; border: 1px solid var(--rule); border-radius: 4px; padding: 0 0.3em; white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+header { display: flex; flex-direction: column; gap: 0.9rem; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.back { font-size: 0.9rem; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.92rem; }
+
+/* Quick start and measurement caveat */
+.quick { background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--accent); border-radius: 6px; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.quick h2 { border: 0; padding: 0; font-size: 1.1rem; }
+.caveat { background: var(--warn-soft); border-radius: 6px; padding: 0.7rem 1rem; font-size: 0.93rem; }
+
+/* screenshots */
+figure.shot { margin: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+figure.shot img { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--shot-edge); background: #16181d; }
+figure.shot.narrow img { max-width: 32rem; }
+pre { margin: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 0.8rem 1rem; overflow-x: auto; font-size: 0.86rem; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+figcaption { font-size: 0.86rem; color: var(--muted); }
+figure.shot a.full { display: block; }
+
+/* numbered callouts that match the yellow badges in the images */
+ol.callouts { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.65rem; counter-reset: c; }
+ol.callouts > li { position: relative; padding-left: 2.1rem; counter-increment: c; }
+ol.callouts > li::before { content: counter(c); position: absolute; left: 0; top: 0.1rem; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: var(--badge); color: var(--badge-ink); font: 700 0.8rem/1.45rem var(--font-display); text-align: center; }
+ol.callouts b { font-weight: 650; }
+
+/* tables */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+th, td { text-align: left; padding: 0.55rem 0.75rem 0.55rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-mono); font-weight: 500; font-size: 0.74rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+dl { margin: 0; display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 0.6rem 1.25rem; }
+dt { font-weight: 600; }
+dd { margin: 0; color: var(--muted); }
+.note { font-size: 0.9rem; color: var(--muted); }
+@media (max-width: 34rem) {
+  h1 { font-size: 1.7rem; }
+  dl { grid-template-columns: 1fr; gap: 0.15rem; }
+  dd { margin-bottom: 0.6rem; }
+}
+footer { font-size: 0.86rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 1rem; }
+
+/* Persistent navigation keeps the reading column at its original width. */
+.page-layout { max-width: 68rem; margin-inline: auto; display: grid; grid-template-columns: 15rem minmax(0, 48rem); gap: 3rem; align-items: start; }
+main { width: 100%; min-width: 0; margin: 0; }
+.sidebar { position: sticky; top: 1.5rem; max-height: calc(100dvh - 3rem); overflow-y: auto; border-right: 1px solid var(--rule); padding-right: 1rem; }
+.sidebar summary { font-weight: 700; padding: 0.5rem; cursor: pointer; }
+nav.toc { display: block; }
+.toc ul { list-style: none; padding: 0; gap: 0.15rem; }
+.toc a { display: block; padding: 0.35rem 0.6rem; border-radius: 4px; text-decoration: none; }
+.toc a:hover { background: var(--accent-soft); }
+.toc a[aria-current="location"] { background: var(--accent-soft); font-weight: 700; box-shadow: inset 3px 0 var(--accent); }
+.toc .subsections { padding-left: 0.8rem; font-size: 0.86rem; }
+.js .toc .subsections { display: none; }
+.js .toc li.active > .subsections { display: flex; }
+section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 1.5rem; }
+.steps { padding-left: 1.4rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.extra { border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+.extra > summary { padding: 0.8rem 1rem; font-weight: 600; cursor: pointer; }
+.extra-body { padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: 1rem; }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.skip { position: fixed; left: 1rem; top: 0; transform: translateY(-120%); z-index: 10; padding: 0.6rem 1rem; background: var(--surface); }
+.skip:focus { transform: translateY(0); }
+#states table { table-layout: fixed; }
+#states th:nth-child(1) { width: 30%; }
+#states th:nth-child(2) { width: 14%; }
+#states th:nth-child(3) { width: 28%; }
+#states td { overflow-wrap: anywhere; }
+@media (min-width: 64rem) {
+  #contents > summary { list-style: none; cursor: default; pointer-events: none; }
+  #contents > summary::-webkit-details-marker { display: none; }
+}
+@media (max-width: 63.99rem) {
+  body { padding-top: 1rem; }
+  .page-layout { display: block; max-width: 48rem; }
+  .sidebar { top: 0; z-index: 5; max-height: 70dvh; padding: 0; border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 1.5rem; background: var(--surface); }
+  #contents > summary { padding: 0.7rem 1rem; }
+  nav.toc { padding: 0 0.5rem 0.75rem; }
+  section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 4.5rem; }
+  #states table { min-width: 44rem; }
+}
+@media print {
+  .sidebar, .skip { display: none; }
+  .page-layout { display: block; }
+}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="page-layout">
+<aside class="sidebar">
+  <details id="contents" open>
+    <summary>On this page</summary>
+    <nav class="toc" aria-label="On this page"><ul>
+      <li data-section="quick"><a href="#quick">Quick start</a></li>
+      <li data-section="open"><a href="#open">Open the windows</a></li>
+      <li data-section="controller"><a href="#controller">Controller</a><ul class="subsections"><li><a href="#ctl-keys">Key Bindings</a></li></ul></li>
+      <li data-section="tools"><a href="#tools">Input tools</a><ul class="subsections"><li><a href="#current">Current Input</a></li><li><a href="#queue">Input Queue</a></li><li><a href="#timeline">Input Timeline</a></li><li><a href="#recording">Input Recording</a></li><li><a href="#macros">Macros</a></li><li><a href="#stats">Statistics</a></li></ul></li>
+      <li data-section="rewind"><a href="#rewind">Rewind and scrubbing</a><ul class="subsections"><li><a href="#transport">The transport bar</a></li><li><a href="#scrubbed">While a recorded frame is shown</a></li><li><a href="#playhere">Play From Here</a></li><li><a href="#history">Recording the history</a></li></ul></li>
+      <li data-section="states"><a href="#states">Save states</a></li>
+      <li data-section="tasks"><a href="#tasks">Tasks</a><ul class="subsections"><li><a href="#task-retry">Try a change from an earlier frame</a></li><li><a href="#task-repeat">Repeat the same input</a></li><li><a href="#task-keep">Keep a moment to come back to</a></li></ul></li>
+      <li data-section="messages"><a href="#messages">Messages and troubleshooting</a></li>
+      <li data-section="terms"><a href="#terms">Glossary</a></li>
+    </ul></nav>
+  </details>
+</aside>
+<main id="content">
+<header>
+  <a class="back" href="index.html">← All guides</a>
+  <span class="kicker">Saturn Explorer · Input and rewind · reference</span>
+  <h1>Input and rewind reference</h1>
+  <p class="lede">Play the game from Saturn Explorer, record and replay input, step back through the last seconds of play, and restart the game from any of those frames with your changes in effect.</p>
+  <p class="note">This page covers the Controller window and its input tools, the rewind timeline under VDP Output, and save states. Click any screenshot to open it at full size. Screenshots use V1, a small validation program, running live in the patched Mednafen.</p>
+</header>
+
+<section class="quick" id="quick">
+  <h2>Quick start</h2>
+  <ol class="steps">
+    <li>Connect to a running emulator (<span class="ui">Session → Source → Connect to Emulator (live)</span>). Frame history starts recording on its own.</li>
+    <li>Click the <span class="ui">Controller</span> window and press the game's keys there, or click its buttons, to play.</li>
+    <li>Pause (<span class="ui">Run → Pause</span>, F6), then drag the timeline under VDP Output to look at an earlier frame. Every panel shows that frame.</li>
+    <li>To carry on from that frame, press <b>Play From Here</b> (the bar-and-triangle button). Any memory you changed on that frame goes with it.</li>
+  </ol>
+</section>
+
+<section id="open">
+  <h2>Open the windows</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Window</th><th>How to open it</th></tr></thead>
+    <tbody>
+      <tr><td>Controller</td><td><span class="ui">Windows → Files &amp; Input → Controller</span>, or <span class="ui">Settings → Input Settings...</span></td></tr>
+      <tr><td>Current Input, Input Timeline, Input Queue, Input Recording, Macros, Statistics</td><td>The Controller window's own <span class="ui">View</span> menu. They are not in the Windows menu.</td></tr>
+      <tr><td>Rewind timeline</td><td>Always under VDP Output when connected live</td></tr>
+      <tr><td>Save states</td><td><span class="ui">Run → Save State</span>, <span class="ui">Load State</span> and the emulator-slot items</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="caveat">The Controller's <span class="ui">View → Reset Controller Layout</span> resets the layout of <em>every</em> panel, not just the input windows, the same as <span class="ui">Windows → Reset Layout</span>.</p>
+</section>
+
+<section id="controller">
+  <h2>Controller</h2>
+  <p>A Saturn pad you can click or drive from the keyboard. Input goes to the emulator on the frame you press it.</p>
+  <figure class="shot">
+    <a class="full" href="img/input-rewind/controller.png" title="Open full size"><img src="img/input-rewind/controller.png" width="1085" height="464" alt="The Controller window: menus Debug, View, Options; Input Source set to Keyboard + Mouse; Input Enabled ticked, Auto Hold (Latch) unticked; Clear All and Connected in green. A drawing of a Saturn pad with L and R, a direction pad, X Y Z A B C and START; B and START are lit blue because they are held. Footer: Press a button or mapped key to send input. Right-click toggles hold. Seven yellow numbered boxes mark the parts."></a>
+    <figcaption>B and Start held with right-clicks.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Menus.</b> <span class="ui">Debug → Log input to Log window</span> shows every input sent, in the Log's INPUT category. <span class="ui">View</span> opens the <a href="#tools">input tools</a>. <span class="ui">Options</span> picks <span class="ui">Controller 1</span> or <span class="ui">Controller 2</span>.</li>
+    <li><b>Input Source.</b> <span class="ui">Keyboard + Mouse</span>, or <span class="ui">Mouse only</span> to stop the keyboard driving the pad.</li>
+    <li><b>Input Enabled, Auto Hold (Latch).</b> Untick Input Enabled to send nothing. With Auto Hold on, a click holds a button down until you click it again.</li>
+    <li><b>Clear All, connection.</b> <span class="ui">Clear All</span> lets go of every held button and stops macros and playback. The status says <code>Connected</code> or <code>Disconnected</code>.</li>
+    <li><b>A held button.</b> Right-click a button to hold it; right-click again to let go. Held buttons are lit.</li>
+    <li><b>Pressed.</b> A button lights while it is pressed, by the mouse, a key or a playback.</li>
+    <li><b>Hint.</b> What the pad is doing: ready, disconnected, disabled, or under playback's control.</li>
+  </ol>
+  <p>Keys drive the pad only while the Controller window is focused and no text box is being typed in. Switching away from the Controller, or closing it, lets go of everything you were holding; playback and macros carry on.</p>
+
+  <h3 id="ctl-keys">Key Bindings</h3>
+  <p>Open <span class="ui">Key Bindings</span> at the bottom of the window to see which key drives each button. Click a key to change it, then press the new key (Esc cancels). On a live connection the keys follow your Mednafen bindings for that port automatically; <span class="ui">Reset to defaults</span> goes back to: arrows for the direction pad, <code>A S D</code> for X Y Z, <code>Z X C</code> for A B C, Enter for Start, <code>Q</code> and <code>E</code> for L and R.</p>
+</section>
+
+<section id="tools">
+  <h2>Input tools</h2>
+  <p>Six small windows, each opened from the Controller's <span class="ui">View</span> menu. They keep working while the Controller window is closed.</p>
+
+  <h3 id="current">Current Input</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/input-rewind/current-input.png" title="Open full size"><img src="img/input-rewind/current-input.png" width="236" height="105" alt="Current Input: Frame: 1621494, buttons B and Start, and Held: B Start."></a>
+  </figure>
+  <p>The live frame number, the buttons pressed now, and which of them are held. <code>(empty)</code> means nothing is pressed.</p>
+
+  <h3 id="queue">Input Queue</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/input-rewind/input-queue.png" title="Open full size"><img src="img/input-rewind/input-queue.png" width="600" height="292" alt="Input Queue: columns Frame and Input, ten rows from 1625184 down to 1625170, each B Start."></a>
+  </figure>
+  <p>Despite its name, a history: the input of the last ten frames Saturn Explorer saw, newest first. Frames it did not see between two screen updates are not listed, so the numbers can skip.</p>
+
+  <h3 id="timeline">Input Timeline</h3>
+  <figure class="shot">
+    <a class="full" href="img/input-rewind/input-timeline.png" title="Open full size"><img src="img/input-rewind/input-timeline.png" width="1230" height="342" alt="Input Timeline: Frame: 1635284, a row per button from Up to R, blue bars for B and Start across the left part, B ending before Start, and a cyan playhead line through the middle. Four yellow numbered boxes mark the parts."></a>
+    <figcaption>Paused and scrubbed back: the playhead sits inside the presses.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Frame.</b> The frame on show: the live one, or the recorded frame you have scrubbed to.</li>
+    <li><b>Buttons.</b> One row each.</li>
+    <li><b>Presses.</b> The last 180 frames, newest on the right; blue where a button was pressed.</li>
+    <li><b>Playhead.</b> Where the frame on show falls. It follows the rewind timeline; an older frame than the last 180 pins it to the left edge.</li>
+  </ol>
+
+  <h3 id="recording">Input Recording</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/input-rewind/input-recording.png" title="Open full size"><img src="img/input-rewind/input-recording.png" width="550" height="108" alt="Input Recording: buttons Record and Play, a Loop checkbox, buttons Save... and Load..., and 1869 frames captured. Four yellow numbered boxes."></a>
+  </figure>
+  <ol class="callouts">
+    <li><b>Record, Play.</b> <span class="ui">Record</span> captures the input of every frame until <span class="ui">Stop Recording</span>; it replaces the last recording without asking. <span class="ui">Play</span> sends it from the next frame, in step with the game, until <span class="ui">Stop Playback</span>. During playback the pad takes no other input.</li>
+    <li><b>Loop.</b> Start again from the top when playback ends.</li>
+    <li><b>Save..., Load....</b> Keep a recording as a <code>.json</code> file, named <code>saturn-input.json</code> by default, and load it back. Otherwise recordings last until you quit.</li>
+    <li><b>Count.</b> How many frames are in the recording.</li>
+  </ol>
+  <p>Recording only counts frames the game runs: nothing is captured while it is paused.</p>
+
+  <h3 id="macros">Macros</h3>
+  <figure class="shot">
+    <a class="full" href="img/input-rewind/macros.png" title="Open full size"><img src="img/input-rewind/macros.png" width="910" height="124" alt="Macros: a name box holding Jump, an Add Current button, rows Play Press Start and Play Jump, and a right-click menu with Duplicate and Delete. Four yellow numbered boxes."></a>
+  </figure>
+  <ol class="callouts">
+    <li><b>Name.</b> The name for the next macro.</li>
+    <li><b>Add Current.</b> Saves the buttons pressed right now as a one-frame macro.</li>
+    <li><b>Play.</b> Presses the macro's buttons on the next frame, on top of whatever else is pressed. Off while disconnected.</li>
+    <li><b>Menu.</b> Right-click a macro to <span class="ui">Duplicate</span> or <span class="ui">Delete</span> it.</li>
+  </ol>
+  <p class="note">Macros are one frame each, cannot be renamed or edited, and are not saved when you quit. For longer sequences use <a href="#recording">Input Recording</a> with Save.</p>
+
+  <h3 id="stats">Statistics</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/input-rewind/statistics.png" title="Open full size"><img src="img/input-rewind/statistics.png" width="420" height="136" alt="Statistics: Connection: Connected; State updates submitted: 57; State changes submitted: 57; Average submission rate: 0.2 / second; Dropped/rejected states: not reported; Last send age: 71386 ms."></a>
+  </figure>
+  <p>How much input has gone to the emulator: updates sent, how many changed something, the average rate, and how long ago the last one went. Input is sent only when it changes.</p>
+</section>
+
+<section id="rewind">
+  <h2>Rewind and scrubbing</h2>
+  <p>While connected live, Saturn Explorer keeps the last few seconds of play, frame by frame: memory, video state and, with Rewind on, a full emulator save state for each frame. You can pause, step back through those frames and look at them in every panel, change memory on one, and restart the game from it.</p>
+
+  <h3 id="transport">The transport bar</h3>
+  <figure class="shot">
+    <a class="full" href="img/input-rewind/transport.png" title="Open full size"><img src="img/input-rewind/transport.png" width="714" height="58" alt="The transport bar: Previous frame, Play, Play From Here, a timeline reading #1635284 1706 / 1800 with its handle near the right, and Next frame. Five yellow numbered boxes."></a>
+  </figure>
+  <ol class="callouts">
+    <li><b>Previous frame.</b> Pauses if needed, then shows the recorded frame before the one on show.</li>
+    <li><b>Play / Pause.</b> F6. Play carries on from the present, not from the frame on show; use Play From Here for that. Pause is greyed out on an emulator that cannot pause, and its tooltip says why.</li>
+    <li><b>Play From Here.</b> Restarts the game from the frame on show. See <a href="#playhere">Play From Here</a>.</li>
+    <li><b>Timeline.</b> While paused, drag it to any recorded frame. It reads <code>#frame  position / count</code>, and <code>edited</code> when that frame has memory edits; small orange ticks mark edited frames. While running it reads <code>pause to scrub</code>; with nothing recorded, <code>buffering rewind...</code> while recording or <code>nothing recorded</code> otherwise. Right-click it to mark frames for <a href="memory-tools-reference.html#compare">Memory Compare</a> or to <span class="ui">Revert This Frame's Edits</span>.</li>
+    <li><b>Next frame.</b> F10. Shows the next recorded frame; at the newest one, runs the game one frame and stays paused.</li>
+  </ol>
+
+  <h3 id="scrubbed">While a recorded frame is shown</h3>
+  <ul>
+    <li><b>Every data panel</b> (Memory, VDP viewers, Registers, SH-2 Assembly, Call Stack, Input Timeline and the rest) shows the recorded frame. The status bar keeps showing the live frame number.</li>
+    <li><b>Headings say so:</b> the Call Stack banner adds <code>viewing recorded frame #N</code>, SH-2 Assembly says <code>Showing recorded frame #N</code>, and the Profiler says which frame it shows.</li>
+    <li><b>Memory edits stay with their frame.</b> Typing over a byte keeps the change on that recorded frame, however you scrub; Memory says <code>Kept on recorded frame #N</code> and counts the frame's edits. Only Play From Here sends them to the game. Writing the old value back removes the edit, and <span class="ui">Revert</span> removes all of a frame's edits.</li>
+    <li><b>Some frames cannot be edited:</b> with Rewind off, on a frame with no save state, or while a state load is being applied. Memory says why.</li>
+  </ul>
+
+  <h3 id="playhere">Play From Here</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/input-rewind/play-from-here.png" title="Open full size"><img src="img/input-rewind/play-from-here.png" width="550" height="112" alt="The Play From Here button, boxed, with its tooltip: Play From Here. Restore the game to frame #1635284 and resume from it. The 94 recorded frames after it are discarded."></a>
+  </figure>
+  <p>Restores the game to the frame on show and runs on from there, with that frame's memory edits applied. Its tooltip says which frame, and what will be lost:</p>
+  <ul>
+    <li>The recorded frames after it are discarded, and new ones are recorded from there.</li>
+    <li>Edits on those later frames are discarded too; edits on this and earlier frames stay.</li>
+    <li>There is no confirmation: read the tooltip first.</li>
+  </ul>
+  <p>The button appears only with Rewind on and an emulator new enough to support it. When it is greyed out, its tooltip says why: not paused, nothing recorded yet, an emulator too old (rebuild it with <code>update.bat</code> on Windows or <code>./update.sh</code> elsewhere), or a frame with no save state. If the restore fails the game stays paused on the frame, and the Log says why.</p>
+
+  <h3 id="history">Recording the history</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/input-rewind/recording-menu.png" title="Open full size"><img src="img/input-rewind/recording-menu.png" width="620" height="170" alt="The Session menu open at Source, then Recording (live), showing Start Recording (greyed), Stop Recording and Recording Settings...."></a>
+  </figure>
+  <ul>
+    <li>Recording starts by itself when you connect. <span class="ui">Session → Source → Recording (live)</span> has <span class="ui">Stop Recording</span>, which keeps the frames already recorded, and <span class="ui">Start Recording</span>, which clears them and their edits and starts again.</li>
+    <li><span class="ui">Recording Settings...</span> sets how many seconds are kept, 5 to 30, and shows roughly how much memory that takes.</li>
+    <li><span class="ui">Settings → Rewind (save a state every frame)</span> turns the per-frame save states on and off. With it off the game runs faster and you can still scrub and look, but not Play From Here or edit recorded frames.</li>
+  </ul>
+  <figure class="shot narrow">
+    <a class="full" href="img/input-rewind/recording-settings.png" title="Open full size"><img src="img/input-rewind/recording-settings.png" width="372" height="146" alt="The Recording Settings dialog: Frame-history recording; a Maximum Length slider at 30 seconds; Estimated maximum: 792 MB; Close."></a>
+  </figure>
+</section>
+
+<section id="states">
+  <h2>Save states</h2>
+  <figure class="shot narrow">
+    <a class="full" href="img/input-rewind/run-menu.png" title="Open full size"><img src="img/input-rewind/run-menu.png" width="380" height="305" alt="The Run menu: Resume F6, Step One Frame F10, Save State (open, showing Slot 0 to Slot 9), Load State, Save Emulator State, Load Emulator State."></a>
+  </figure>
+  <p>Two kinds of slot, ten of each, all under <span class="ui">Run</span>:</p>
+  <dl>
+    <dt>Save State, Load State</dt><dd>Saturn Explorer's own slots, one set per game. They are kept as <code>%APPDATA%\SaturnExplorer\states\&lt;game&gt;.slotN.sestate</code>. Save writes the newest state the emulator has sent, not the recorded frame on show. <span class="ui">Load State</span> lists only slots that have a state.</dd>
+    <dt>Save Emulator State, Load Emulator State</dt><dd>Mednafen's own save slots, the ones its F5 and F7 keys use. Saving waits for the end of the frame, so it is refused while halted at a breakpoint.</dd>
+  </dl>
+  <ul>
+    <li>Saving is available a few seconds after connecting, once the emulator has sent its first state; it needs Rewind's support in the emulator.</li>
+    <li>Loading any state restores the game at once and unpauses it. It clears the recorded history and every edit on it, without asking.</li>
+    <li>After a load, editing memory waits until the emulator confirms the load.</li>
+    <li>Saving over a slot does not ask either.</li>
+  </ul>
+</section>
+
+<section id="tasks">
+  <h2>Tasks</h2>
+  <h3 id="task-retry">Try a change from an earlier frame</h3>
+  <ol class="steps">
+    <li>Play up to just after the moment you care about, then pause (F6).</li>
+    <li>Drag the timeline back to the frame before it.</li>
+    <li>Change the value in <a href="memory-reference.html">Memory</a>; it is kept on that frame.</li>
+    <li>Press Play From Here. The game re-runs from that frame with your change. To try again, pause and scrub back again.</li>
+  </ol>
+  <h3 id="task-repeat">Repeat the same input</h3>
+  <ol class="steps">
+    <li>Open Input Recording from the Controller's View menu and press <span class="ui">Record</span>.</li>
+    <li>Play the sequence in the Controller window, then <span class="ui">Stop Recording</span>.</li>
+    <li>Load a save state from before it, and press <span class="ui">Play</span>. Tick Loop to repeat it. <span class="ui">Save...</span> keeps it for later.</li>
+  </ol>
+  <h3 id="task-keep">Keep a moment to come back to</h3>
+  <ol class="steps">
+    <li>At the moment, choose <span class="ui">Run → Save State → Slot N</span>.</li>
+    <li>Later, <span class="ui">Run → Load State → Slot N</span> brings it back. The recorded history starts again from there.</li>
+  </ol>
+</section>
+
+<section id="messages">
+  <h2>Messages and troubleshooting</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Message</th><th>Where</th><th>Meaning</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>Disconnected. All controller input has been released.</td><td>Controller</td><td>No live emulator.</td><td>Connect.</td></tr>
+      <tr><td>Playback has exclusive control. Stop playback to use live input.</td><td>Controller</td><td>An input recording is playing.</td><td>Stop Playback.</td></tr>
+      <tr><td>pause to scrub</td><td>Timeline</td><td>The game is running.</td><td>Pause (F6).</td></tr>
+      <tr><td>buffering rewind... / nothing recorded</td><td>Timeline</td><td>No frames yet; or recording is stopped.</td><td>Let the game run; or Start Recording.</td></tr>
+      <tr><td>Playing from frame N.</td><td>Log</td><td>Play From Here worked.</td><td>None.</td></tr>
+      <tr><td>Could not rebuild the savestate for that frame. / The emulator refused the save state.</td><td>Log</td><td>Play From Here failed; the game stays paused.</td><td>Pick another frame.</td></tr>
+      <tr><td>This recorded frame has no savestate to restore …</td><td>Memory</td><td>That frame cannot be edited or played from.</td><td>Pick another frame.</td></tr>
+      <tr><td>A state load is still being applied …</td><td>Memory</td><td>Editing waits for the emulator.</td><td>Wait a moment.</td></tr>
+      <tr><td>No savestate available yet. …</td><td>Log</td><td>Save State before the emulator sent its first state.</td><td>Wait a few seconds; check Rewind is on.</td></tr>
+      <tr><td>Slot is empty.</td><td>Log</td><td>Load State on an empty slot.</td><td>Pick a used slot.</td></tr>
+      <tr><td>Cannot save to an emulator slot while halted at a breakpoint …</td><td>Log</td><td>The emulator saves only between frames.</td><td>Continue or step first.</td></tr>
+      <tr><td>Edits on recorded frames are at their size limit; this edit was not kept.</td><td>Memory</td><td>Too many edits across recorded frames.</td><td>Revert some, or Play From Here.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">On Windows, save-state and Play From Here results go to the <a href="debugging-reference.html#log">Log</a>; open it to see them.</p>
+</section>
+
+<section id="terms">
+  <h2>Glossary</h2>
+  <dl>
+    <dt>Recorded frame</dt><dd>A frame kept in the rewind history, which panels can show while the game is paused.</dd>
+    <dt>Scrubbing</dt><dd>Dragging the timeline to show a recorded frame.</dd>
+    <dt>Save state</dt><dd>A complete copy of the emulator at one moment, which the game can be restored to.</dd>
+    <dt>Latch / hold</dt><dd>A button kept pressed until you release it.</dd>
+    <dt>Playback</dt><dd>Sending a recorded input sequence to the game, frame by frame.</dd>
+  </dl>
+  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>47e4d43</code> (<code>fix/input-rewind-panels</code>).</p>
+</section>
+
+<footer><a href="index.html">← All guides</a> · <a href="memory-reference.html">Memory panel reference</a> · <a href="memory-tools-reference.html">Memory tools reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → Guides → Input and Rewind Reference (web).</footer>
+</main>
+</div>
+
+<script>
+(() => {
+  document.documentElement.classList.add('js');
+  const contents = document.getElementById('contents');
+  const mobile = window.matchMedia('(max-width: 63.99rem)');
+  const nav = document.querySelector('.toc');
+  const links = [...nav.querySelectorAll('a')];
+  const sections = [...document.querySelectorAll('main > section[id]')];
+  const syncMenu = () => { contents.open = !mobile.matches; };
+  syncMenu();
+  mobile.addEventListener('change', syncMenu);
+  // Open collapsed examples for direct links, including links from outside this page.
+  function revealHash() {
+    let target;
+    try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); }
+    catch { return; }
+    if (!target) return;
+    for (let el = target; el; el = el.parentElement) {
+      if (el.tagName === 'DETAILS') el.open = true;
+    }
+    requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+  }
+  window.addEventListener('hashchange', revealHash);
+  if (location.hash) revealHash();
+  nav.addEventListener('click', event => {
+    if (!event.target.closest('a')) return;
+    if (mobile.matches) contents.open = false;
+  });
+  function updateCurrent() {
+    const offset = mobile.matches ? 112 : 96;
+    let current = sections[0];
+    for (const section of sections) {
+      if (section.getBoundingClientRect().top <= offset) current = section;
+    }
+    const group = nav.querySelector('[data-section="' + current.id + '"]');
+    nav.querySelectorAll('[data-section]').forEach(li => li.classList.toggle('active', li === group));
+    let activeLink = group.querySelector('a');
+    for (const link of group.querySelectorAll('.subsections a')) {
+      const target = document.getElementById(link.hash.slice(1));
+      if (target && target.getClientRects().length && target.getBoundingClientRect().top <= offset) activeLink = link;
+    }
+    links.forEach(link => {
+      if (link === activeLink) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+  let queued = false;
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; updateCurrent(); });
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+  document.addEventListener('toggle', event => {
+    if (event.target === contents && !mobile.matches && !contents.open) contents.open = true;
+    schedule();
+  }, true);
+  updateCurrent();
+})();
+</script>
+</body>
+</html>

@@ -41,6 +41,7 @@ const PanelGuide* PanelGuideList()
         { "Memory Reference (web)",          "memory-reference.html" },
         { "Debugging Reference (web)",       "debugging-reference.html" },
         { "Memory Tools Reference (web)",    "memory-tools-reference.html" },
+        { "Input and Rewind Reference (web)", "input-and-rewind-reference.html" },
     };
     return kGuides;
 }
