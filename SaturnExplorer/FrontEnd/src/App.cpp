@@ -4616,6 +4616,19 @@ void App::DrawRamSearch()
         const int base = (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) ? 16 : 10;
         return std::strtoll(mRamSearchValue, nullptr, base);
     };
+    // A compare that takes a value needs one: an empty or non-numeric box used to search for 0 without a word.
+    const bool valueOk = [&]() {
+        if (!usesOperand) return true;
+        const char* p = mRamSearchValue;
+        while (*p == ' ' || *p == '\t') ++p;
+        const char* digits = (*p == '+' || *p == '-') ? p + 1 : p;
+        const bool hex = digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X');
+        char* end = nullptr;
+        std::strtoll(p, &end, hex ? 16 : 10);
+        if (end == p || (hex && end == digits + 2)) return false;   // no digits at all, or a bare "0x"
+        while (*end == ' ' || *end == '\t') ++end;
+        return *end == '\0';
+    }();
     auto buildRegions = [&]() {
         std::vector<SearchRegion> regions;
         if (mRamSearchLow)  regions.push_back({0x00200000u, kWramSize});
@@ -4651,20 +4664,24 @@ void App::DrawRamSearch()
     ImGui::BeginDisabled(scanning);
     if (!active)
     {
-        const bool canScan = mRamSearchLow || mRamSearchHigh;
+        const bool canScan = (mRamSearchLow || mRamSearchHigh) && valueOk;
         ImGui::BeginDisabled(!canScan);
         if (ImGui::Button("First Scan"))
             mRamSearchRunner.StartFirst(mRamSearch, mMemBackend, buildRegions(),
                                         kTypes[mRamSearchType].wt, kCmps[mRamSearchCmp].cmp,
                                         operand());
         ImGui::EndDisabled();
-        if (!canScan) { ImGui::SameLine(); ImGui::TextDisabled("(pick a region)"); }
+        if (!(mRamSearchLow || mRamSearchHigh)) { ImGui::SameLine(); ImGui::TextDisabled("(pick a region)"); }
+        else if (!valueOk) { ImGui::SameLine(); ImGui::TextDisabled("(enter a value)"); }
     }
     else
     {
+        ImGui::BeginDisabled(!valueOk);
         if (ImGui::Button("Next Scan"))
             mRamSearchRunner.StartNext(mRamSearch, mMemBackend, kCmps[mRamSearchCmp].cmp,
                                        operand());
+        ImGui::EndDisabled();
+        if (!valueOk) { ImGui::SameLine(); ImGui::TextDisabled("(enter a value)"); }
         ImGui::SameLine();
         if (ImGui::Button("New Search")) { mRamSearch.Reset(); mRamSearchStatus.clear(); }
     }
