@@ -25,7 +25,7 @@
 #include "imgui_internal.h"  // DockBuilder + BeginViewportSideBar for the default layout
 
 #include "Platform/IPlatform.h"
-#include "Debug/BreakpointEdit.h"   // Breakpoints panel Edit popup text parsing
+#include "Debug/BreakpointEdit.h"   // Breakpoints panel Add/Edit dialog text parsing
 #include "Debug/FunctionExport.h"   // SH-2 Assembly's Export SH-2 Function / Export Decompiled Code text
 #include "PanelWidgets.h"     // shared row/cell widget helpers (row Selectable flags)
 #include "SaturnRegions.h"
@@ -4324,21 +4324,35 @@ void App::DrawBreakpoints()
 
     // The Add/Edit popup. Drawn from here (not inside the table) so it also copes with the list
     // emptying while it is open. Fields are seeded when "Add Breakpoint..." or "Edit..." opens it.
-    auto openAddDialog = [&]()
+    auto openDialog = [&](uint64_t id, BpKind kind, uint32_t address, uint32_t size)
     {
-        gBpEdit.id = 0;
-        gBpEdit.kind = 3;   // Read or Write: the common case for a data breakpoint
-        gBpEdit.addr[0] = '\0';
-        std::snprintf(gBpEdit.size, sizeof(gBpEdit.size), "%u", 4u);
+        gBpEdit.id = id;
+        gBpEdit.kind = 0;
+        for (int i = 0; i < 4; ++i) if (kBpEditKinds[i] == kind) gBpEdit.kind = i;
+        if (id) std::snprintf(gBpEdit.addr, sizeof(gBpEdit.addr), "%08X", address);
+        else    gBpEdit.addr[0] = '\0';   // a new one: the user types the address
+        std::snprintf(gBpEdit.size, sizeof(gBpEdit.size), "%u", size);
         gBpEdit.error.clear();
         gBpEdit.focusAddr = true;
         ImGui::OpenPopup(kBpDialogId);
     };
+    // What the menus asked for. Acted on after the table and the menus have ended: opened from inside
+    // a menu the modal would be the menu's child and close with it, and inside a row it would live in
+    // the row's ID scope.
+    bool addRequest = false;
+    uint64_t editRequest = 0;
+    auto openRequestedDialog = [&]()
+    {
+        if (addRequest)
+            openDialog(0, BpKind::MemReadWrite, 0, 4);   // Read or Write, a long: the common data breakpoint
+        else if (editRequest)
+            for (const Breakpoint& b : mBreakpoints.All())
+                if (b.id == editRequest) { openDialog(b.id, b.kind, b.address, b.size); break; }
+    };
     // Right-click anywhere in the panel that is not a breakpoint's row (rows have their own menu,
     // which carries the same item): the empty list, the space under the rows, the header line.
-    // The dialog is opened after the menu has ended ('addRequest'): opened from inside it, the modal
-    // would be the menu's child and close with it.
-    bool addRequest = false;
+    // Not BeginPopupContextWindow(NoOpenOverItems): it only looks at the current window, and the
+    // space under the rows belongs to the table's scrolling child window.
     auto drawPanelContextMenu = [&]()
     {
         if (ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
@@ -4350,18 +4364,22 @@ void App::DrawBreakpoints()
             if (ImGui::MenuItem("Add Breakpoint...")) addRequest = true;
             ImGui::EndPopup();
         }
-        if (addRequest) { addRequest = false; openAddDialog(); }
     };
     auto drawEditPopup = [&]()
     {
         const bool adding = gBpEdit.id == 0;
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-        const std::string title = std::string(adding ? "Add Breakpoint" : "Edit Breakpoint") + kBpDialogId;
-        if (!ImGui::BeginPopupModal(title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
-        // Removed elsewhere (Delete, Clear All, the Access panel's Stop) while open: close.
-        bool exists = adding;
-        for (const Breakpoint& b : mBreakpoints.All()) exists |= (b.id == gBpEdit.id);
-        if (!exists) { ImGui::CloseCurrentPopup(); ImGui::EndPopup(); return; }
+        // Both titles end in kBpDialogId, so they are one popup to ImGui.
+        if (!ImGui::BeginPopupModal(adding ? "Add Breakpoint###bpdialog" : "Edit Breakpoint###bpdialog", nullptr,
+                                    ImGuiWindowFlags_AlwaysAutoResize))
+            return;
+        // The edited breakpoint was removed elsewhere (Delete, Clear All, the Access panel's Stop) while open: close.
+        if (!adding)
+        {
+            bool exists = false;
+            for (const Breakpoint& b : mBreakpoints.All()) exists |= (b.id == gBpEdit.id);
+            if (!exists) { ImGui::CloseCurrentPopup(); ImGui::EndPopup(); return; }
+        }
 
         bool submit = false;
         ImGui::SetNextItemWidth(160.0f);
@@ -4398,34 +4416,20 @@ void App::DrawBreakpoints()
             const BpKind kind = kBpEditKinds[gBpEdit.kind];
             uint32_t addr = 0, size = 2;
             std::string err = ParseBpFields(kind == BpKind::Execution, gBpEdit.addr, gBpEdit.size, addr, size);
-            if (err.empty() && adding)
+            if (err.empty())
             {
-                switch (mBreakpoints.Add(kind, addr, size))
+                const EditResult r = adding ? mBreakpoints.Add(kind, addr, size)
+                                            : mBreakpoints.Edit(gBpEdit.id, kind, addr, size);
+                switch (r)
                 {
                     case EditResult::Ok:
-                        ImGui::CloseCurrentPopup();
-                        break;
-                    case EditResult::Duplicate:
-                        err = kind == BpKind::Execution ? "There is already an execution breakpoint at this address."
-                                                        : "A breakpoint with this type, address and size already exists.";
-                        break;
-                    case EditResult::NotFound:
-                    case EditResult::Invalid:
-                        err = "That type, address and byte count is not valid."; break;
-                }
-            }
-            else if (err.empty())
-            {
-                switch (mBreakpoints.Edit(gBpEdit.id, kind, addr, size))
-                {
-                    case EditResult::Ok:
-                        // A memory breakpoint carries no guard, so its cached validation message is stale.
-                        if (kind != BpKind::Execution) mBpCondErrors.erase(gBpEdit.id);
+                        // An edited memory breakpoint carries no guard, so its cached validation message is stale.
+                        if (!adding && kind != BpKind::Execution) mBpCondErrors.erase(gBpEdit.id);
                         ImGui::CloseCurrentPopup();
                         break;
                     case EditResult::Duplicate:
                         err = "Another breakpoint already has this type, address and size."; break;
-                    case EditResult::NotFound:
+                    case EditResult::NotFound:   // the edited one went away meanwhile (Add never says this)
                         ImGui::CloseCurrentPopup(); break;
                     case EditResult::Invalid:
                         err = "That type, address and byte count is not valid."; break;
@@ -4444,13 +4448,13 @@ void App::DrawBreakpoints()
         ImGui::TextDisabled("Right-click here and choose \"Add Breakpoint...\", set one from the");
         ImGui::TextDisabled("SH-2 Assembly gutter, or right-click a byte in the Memory panel.");
         drawPanelContextMenu();
+        openRequestedDialog();
         drawEditPopup();
         ImGui::End();
         return;
     }
 
     uint64_t toRemove = 0;   // deferred so we never erase mid-iteration
-    uint64_t editRequest = 0;   // opened after the table: the popup must not live in a row's ID scope
     const ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
                                ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
     if (ImGui::BeginTable("bps", 4, tf))
@@ -4554,23 +4558,8 @@ void App::DrawBreakpoints()
         }
         ImGui::EndTable();
     }
-    drawPanelContextMenu();   // also opens the dialog a row's "Add Breakpoint..." asked for
-    if (editRequest)
-    {
-        for (const Breakpoint& b : mBreakpoints.All())
-        {
-            if (b.id != editRequest) continue;
-            gBpEdit.id = b.id;
-            gBpEdit.kind = 0;
-            for (int i = 0; i < 4; ++i) if (kBpEditKinds[i] == b.kind) gBpEdit.kind = i;
-            std::snprintf(gBpEdit.addr, sizeof(gBpEdit.addr), "%08X", b.address);
-            std::snprintf(gBpEdit.size, sizeof(gBpEdit.size), "%u", b.size);
-            gBpEdit.error.clear();
-            gBpEdit.focusAddr = true;
-            ImGui::OpenPopup(kBpDialogId);
-            break;
-        }
-    }
+    drawPanelContextMenu();
+    openRequestedDialog();
     if (toRemove) { mBreakpoints.Remove(toRemove); mBpCondErrors.erase(toRemove); }
     drawEditPopup();
 

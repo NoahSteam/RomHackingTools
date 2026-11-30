@@ -535,8 +535,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
       <tr><td>Enter a hex address.</td><td>Add / Edit Breakpoint, Access Log</td><td>The address is empty or not hex.</td><td>Type up to eight hex digits.</td></tr>
       <tr><td>Address must be even for an execution breakpoint.</td><td>Add / Edit Breakpoint</td><td>SH-2 instructions start on even addresses.</td><td>Use the instruction's address.</td></tr>
       <tr><td>Enter a byte count (decimal, or hex with 0x). / Byte count must be at least 1. / Address plus byte count runs past 0xFFFFFFFF.</td><td>Add / Edit Breakpoint</td><td>The size is not usable.</td><td>Fix the Byte Count.</td></tr>
-      <tr><td>Another breakpoint already has this type, address and size.</td><td>Edit Breakpoint</td><td>The edit would make a copy.</td><td>Change it, or delete one.</td></tr>
-      <tr><td>A breakpoint with this type, address and size already exists. / There is already an execution breakpoint at this address.</td><td>Add Breakpoint</td><td>That breakpoint is already in the list.</td><td>Change the type, address or size, or Cancel.</td></tr>
+      <tr><td>Another breakpoint already has this type, address and size.</td><td>Add / Edit Breakpoint</td><td>The breakpoint would be a copy of one already in the list.</td><td>Change the type, address or size, or Cancel.</td></tr>
       <tr><td>A breakpoint with this address, size and access is already in Breakpoints, and it stops the game. …</td><td>Access Log</td><td>That watchpoint already exists as a breakpoint.</td><td>Delete it in Breakpoints, or change the size or access.</td></tr>
       <tr><td>The Access Log is already watching this address.</td><td>Access Log</td><td>The same watch is already running.</td><td>None.</td></tr>
       <tr><td>Connect to a running emulator to capture accesses.</td><td>Access Log</td><td>The source is a savestate, dump or recorded frame.</td><td>Connect to a live emulator.</td></tr>

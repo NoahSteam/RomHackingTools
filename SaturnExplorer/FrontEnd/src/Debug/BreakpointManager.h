@@ -160,8 +160,10 @@ private:
     // it. A per-CPU watchpoint would reintroduce it here, for those kinds only.
     Breakpoint* Find(uint32_t addr, BpKind kind, uint32_t size);
     // Edit's and Add's shared check of a type/address/size, ignoring the breakpoint 'self' (0 for
-    // none). Execution forces 'size' to 2. Ok, Invalid or Duplicate.
-    EditResult CheckPlacement(uint64_t self, BpKind kind, uint32_t address, uint32_t& size) const;
+    // none: ids start at 1). Ok, Invalid or Duplicate.
+    EditResult CheckPlacement(uint64_t self, BpKind kind, uint32_t address, uint32_t size) const;
+    // The one place a breakpoint is appended (enabled, next id, generation bumped); callers check first.
+    uint64_t Append(BpKind kind, uint32_t address, uint32_t size);
     std::vector<Breakpoint> mBps;
     uint64_t mNextId = 1;
     uint64_t mGeneration = 0;
