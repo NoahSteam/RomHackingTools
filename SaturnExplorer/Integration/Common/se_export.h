@@ -67,6 +67,11 @@ void SeExportSetPerfCapable(int capable);
  * workload and drains the client until it has seen exactly this sequence. */
 unsigned long long SeExportPerfNewestSeq(void);
 
+/* Read-only, for a test's stand-in emulator: the most records any attached connection has not been
+ * sent yet (0 = none attached, or none has had a reply). The ring is 16 deep; a producer that waits
+ * while this approaches it cannot overrun a slow reader. Not part of the protocol. */
+unsigned long long SeExportPerfBacklog(void);
+
 /* One connection's position in the profiler ring, and the builder of its reply section (the
  * server's own code path, exposed so a test can drive it without a socket). Zero-initialize a
  * cursor per connection: 'started' stays 0 until the first reply is built, which is what decides
