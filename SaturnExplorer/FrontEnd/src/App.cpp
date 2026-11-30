@@ -262,6 +262,14 @@ const char* DrawModeName(se_draw_mode mode)
 // frame so the free-function panel helpers don't have to thread a bool through every call.
 bool g_tooltipsEnabled = true;
 
+// The script that rebuilds the patched emulator, as Integration/Mednafen/README.md names it per platform: messages
+// that tell the user to rebuild name the one they can run.
+#ifdef _WIN32
+#define SE_UPDATE_SCRIPT "update.bat"
+#else
+#define SE_UPDATE_SCRIPT "./update.sh"
+#endif
+
 // What the Rewind menu item does and what it costs. Unconditional, not gated on the "hover help"
 // preference: this is the only place the feature is explained, and it is the one setting with a
 // cost worth stating.
@@ -2557,7 +2565,7 @@ std::string App::PlayFromHereTooltip(se_context* ctl, int target, bool canPlayHe
     if (!EmulatorStampsStates())
         return "Play From Here (unavailable)\nThis emulator build is too old to tell the frames of a "
                "rewound game from the ones it replaced, so a restore could resume into the wrong "
-               "history.\nRebuild the emulator (./update.sh).";
+               "history.\nRebuild the emulator (" SE_UPDATE_SCRIPT ").";
     if (!mbPaused)
         return "Play From Here (unavailable)\nPause the game first, then pick a recorded frame "
                "with the scrub bar.\nThis restores the game to that frame and resumes from it, "
