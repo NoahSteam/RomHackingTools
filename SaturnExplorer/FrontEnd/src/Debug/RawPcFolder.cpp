@@ -45,7 +45,14 @@ bool RawPcFolder::Resolve(int cpu, uint32_t range, uint32_t* entry)
             return it->second.found;
         }
     }
-    if (mBudget <= 0) return false;   // proven on a later frame
+    if (mBudget <= 0)
+    {
+        // Out of proofs for this frame. An answer that only AGED out is still served until a later
+        // frame re-judges it: dropping it here would unfold the row for a frame and fold it back.
+        if (it == mCache.end()) return false;   // never proven: on a later frame
+        if (it->second.found && entry) *entry = it->second.entry;
+        return it->second.found;
+    }
     --mBudget;
     ++mWalks;
 

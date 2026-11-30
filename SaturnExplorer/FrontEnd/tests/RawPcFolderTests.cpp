@@ -237,6 +237,36 @@ void TestPerFrameWalkBound()
     CHECK(r.folder.Walks() == 12);
 }
 
+void TestExpiredAnswerServedWhenOutOfBudget()
+{
+    // Twelve folded ranges all age out on the same frame. Only eight can be re-judged in it; the
+    // other four keep their old answer for that frame instead of flickering back to "at ...".
+    Rig r;
+    for (uint32_t a = 0x06010000u; a < 0x06010200u; a += 2) r.mem.Put(a, { NOP });
+    r.entries = { 0x06010000u };
+    r.in.live = true;
+    r.in.nowSec = 10.0;
+    uint32_t e = 0;
+    r.Frame();
+    for (uint32_t i = 0; i < 12; ++i) r.folder.Resolve(0, 0x06010000u + i * 16, &e);
+    r.Frame();
+    for (uint32_t i = 0; i < 12; ++i) r.folder.Resolve(0, 0x06010000u + i * 16, &e);
+    CHECK(r.folder.Walks() == 12);
+    r.in.nowSec = 12.0;
+    r.Frame();
+    int folded = 0;
+    for (uint32_t i = 0; i < 12; ++i)
+    {
+        e = 0;
+        if (r.folder.Resolve(0, 0x06010000u + i * 16, &e) && e == 0x06010000u) ++folded;
+    }
+    CHECK(folded == 12);
+    CHECK(r.folder.Walks() == 12 + static_cast<size_t>(RawPcFolder::kWalksPerFrame));
+    r.Frame();
+    for (uint32_t i = 0; i < 12; ++i) r.folder.Resolve(0, 0x06010000u + i * 16, &e);
+    CHECK(r.folder.Walks() == 24);   // the remaining four re-judged on the next frame
+}
+
 void TestBranchIntoDelaySlot()
 {
     // 0: bt 8 / 2: rts / 4: nop (delay slot) / 6: nop / 8: bra 4 / 10: nop (delay slot).
@@ -264,6 +294,7 @@ int main()
     TestCacheAndInvalidation();
     TestLiveExpiry();
     TestPerFrameWalkBound();
+    TestExpiredAnswerServedWhenOutOfBudget();
     TestBranchIntoDelaySlot();
     if (gFailures) { std::printf("%d check(s) failed\n", gFailures); return 1; }
     std::printf("RawPcFolderTests passed\n");
