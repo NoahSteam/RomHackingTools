@@ -719,6 +719,17 @@ void ImportRejectsBadTextWithoutChange()
     CHECK(!msg.empty());
 }
 
+// Counts read as words: "1 struct and 1 view", not "1 structs and 1 views".
+void ImportMessageCountsInWords()
+{
+    Fixture f(ItemView(1));
+    std::string msg;
+    CHECK(f.panel.ImportText("struct A { u8 x; };\nview va = A[1] @ 0x06000100;\n", &msg));
+    CHECK(msg.find("Imported 1 struct and 1 view ") == 0);
+    CHECK(f.panel.ImportText("struct A { u8 x; };\nstruct B { u8 y; };\nview va = A[1] @ 0x06000100;\nview vb = B[1] @ 0x06000200;\n", &msg));
+    CHECK(msg.find("Imported 2 structs and 2 views ") == 0);
+}
+
 void RequestViewAtAddsAView()
 {
     Fixture f(kItemDefs);
@@ -853,6 +864,7 @@ int main()
     NeverLoadedDoesNotClobberExistingFile();
     BrokenViewsSurviveARestart();
     ImportRejectsBadTextWithoutChange();
+    ImportMessageCountsInWords();
     RequestViewAtAddsAView();
     if (gFailures == 0) std::printf("StructPanelTests: all passed\n");
     return gFailures == 0 ? 0 : 1;

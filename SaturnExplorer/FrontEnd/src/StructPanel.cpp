@@ -29,6 +29,12 @@ constexpr size_t   kMaxFallbackRanges = 4096;
 constexpr float    kHighlightSecs = 1.0f;
 constexpr size_t   kMaxRecordedRows = 6000;
 
+// "1 view" / "2 views": the counts in notices and the toolbar read as words, not as "1 views".
+std::string Counted(size_t n, const char* one, const char* many)
+{
+    return std::to_string(n) + " " + (n == 1 ? one : many);
+}
+
 constexpr ImU32 kUpCol      = IM_COL32(40, 150, 70, 255);
 constexpr ImU32 kDownCol    = IM_COL32(175, 55, 55, 255);
 constexpr ImU32 kNeutralCol = IM_COL32(170, 150, 45, 255);
@@ -317,8 +323,8 @@ bool StructPanel::ImportText(const std::string& text, std::string* message)
     const size_t structs = tmp.Structs().size(), views = tmp.Views().size();
     ReplaceLibrary(std::move(tmp), std::move(broken), {});
     if (message)
-        *message = "Imported " + std::to_string(structs) + " structs and " + std::to_string(views) +
-                   " views (replaced the previous library)";
+        *message = "Imported " + Counted(structs, "struct", "structs") + " and " + Counted(views, "view", "views") +
+                   " (replaced the previous library)";
     return true;
 }
 
@@ -479,8 +485,8 @@ void StructPanel::DoExport(IPlatform& platform)
 {
     const std::string text = FullText();
     const SaveOutcome r = platform.SaveFile(kStructsFile, text.data(), text.size());
-    if (r == SaveOutcome::Saved) SetNotice("Exported " + std::to_string(mLib.Structs().size()) + " structs and " +
-                                           std::to_string(mLib.Views().size()) + " views", false, 4.0f);
+    if (r == SaveOutcome::Saved) SetNotice("Exported " + Counted(mLib.Structs().size(), "struct", "structs") + " and " +
+                                           Counted(mLib.Views().size(), "view", "views"), false, 4.0f);
     else if (r == SaveOutcome::Failed) SetNotice(std::string("Could not write ") + kStructsFile, true);
 }
 
@@ -1036,7 +1042,7 @@ void StructPanel::DrawStructBody(const StructDef& def, const StructLayout& lay, 
                         ImGui::TreePop();
                     }
                 }
-                if (f.count > n) DrawMessageRow("... " + std::to_string(f.count - n) + " more elements not shown", "");
+                if (f.count > n) DrawMessageRow("... " + Counted(f.count - n, "more element", "more elements") + " not shown", "");
                 ImGui::TreePop();
             }
             continue;
@@ -1057,7 +1063,7 @@ void StructPanel::DrawStructBody(const StructDef& def, const StructLayout& lay, 
                 const std::string label = "[" + std::to_string(k) + "]";
                 DrawLeafRow(label.c_str(), elem, inst, off + k * fl.elemSize, fkey + label, hops, chain, viewId);
             }
-            if (f.count > n) DrawMessageRow("... " + std::to_string(f.count - n) + " more elements not shown", "");
+            if (f.count > n) DrawMessageRow("... " + Counted(f.count - n, "more element", "more elements") + " not shown", "");
         }
         else
         {
@@ -1356,7 +1362,7 @@ void StructPanel::DrawViewRoot(const StructView& v)
                     ImGui::TreePop();
                 }
             }
-            if (v.count > n) DrawMessageRow("... " + std::to_string(v.count - n) + " more elements; use the Table view", "");
+            if (v.count > n) DrawMessageRow("... " + Counted(v.count - n, "more element", "more elements") + "; use the Table view", "");
         }
     }
     if (open && !tableMode) ImGui::TreePop();
@@ -1427,7 +1433,7 @@ void StructPanel::DrawDefinitions()
     if (ImGui::Button("Apply"))
     {
         if (ApplyDefinitions(mDefText))
-            SetNotice("Applied " + std::to_string(mLib.Structs().size()) + " struct definitions.", false, 4.0f);
+            SetNotice("Applied " + Counted(mLib.Structs().size(), "struct definition", "struct definitions") + ".", false, 4.0f);
         else
             SetNotice("Definitions not applied: " + std::to_string(mDefErrors.size()) + " error(s). The library is unchanged.", true);
     }
@@ -1480,7 +1486,7 @@ void StructPanel::DrawToolbar(IPlatform& platform)
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Save the structs and views as a text file.");
     ImGui::SameLine();
     if (!mBe->Connected()) ImGui::TextDisabled("(disconnected)");
-    else ImGui::TextDisabled("%d views", (int)mLib.Views().size());
+    else ImGui::TextDisabled("%s", Counted(mLib.Views().size(), "view", "views").c_str());
 
     // One status line, always reserved (see FixedStatusLine): the load-failure banner, the editing hint and
     // the last notice share it, so none of them appearing, wrapping or expiring moves the rows below. The
