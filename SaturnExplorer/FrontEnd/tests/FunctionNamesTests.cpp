@@ -3,6 +3,7 @@
 // comments, junk) and asserts the merged names + count.
 #include "Debug/CallStack.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -156,6 +157,54 @@ void SaveAfterLoadPins()
 // A name belongs to the function, not to one spelling of its address (FunctionNamingPlan item 3). Every
 // case goes through saturn_functions.txt: what is saved must load back as the same family, on every
 // platform (the pins above are POSIX-only).
+// Rename keeps its indexes up to date itself. Two things follow from that and are pinned here: what it
+// leaves behind is exactly what a fresh rebuild (a save and a load) would give, through renames, clears
+// and alias edits in any order; and a long run of renames is linear. Rebuilding the indexes on every
+// rename made the 2,000-entry writers of LoaderFuzzTests slow enough to trip the sanitizer job.
+void RenameIndexPins()
+{
+    const char* kDir = "functest_index";
+    MakeDirectory(kDir);
+    SetWorkFolder(kDir);
+    const std::string file = WorkFilePath("saturn_functions.txt");
+    std::remove(file.c_str());
+
+    FunctionNames fn;
+    uint32_t x = 12345;
+    auto next = [&] { x = x * 1664525u + 1013904223u; return x >> 8; };
+    const uint32_t spellings[] = { 0x06000000u, 0x26000000u, 0x06100000u, 0x00200000u, 0x20200000u };
+    for (int i = 0; i < 4000; ++i)
+    {
+        const uint32_t address = spellings[next() % 5] + 2 * (next() % 64);
+        fn.Rename(address, next() % 4 == 0 ? std::string() : "n" + std::to_string(next() % 1000));
+    }
+    Check(fn.Save(), "index pins: save");
+    FunctionNames fresh;
+    fresh.Load();
+    bool same = fn.All() == fresh.All() && fn.Visible() == fresh.Visible();
+    for (uint32_t base : spellings)
+        for (uint32_t o = 0; o < 128; o += 2)
+        {
+            uint32_t a = 0, b = 0;
+            const bool fa = fn.FunctionContaining(base + o, a), fb = fresh.FunctionContaining(base + o, b);
+            same = same && fn.NameOf(base + o) == fresh.NameOf(base + o) && fn.HasName(base + o) == fresh.HasName(base + o) &&
+                   fa == fb && (!fa || a == b);
+        }
+    Check(same, "index pins: after 4,000 mixed renames and clears the lookups equal a fresh load's");
+    Check(fn.All().size() == fn.Visible().size(), "index pins: edits leave one key per function");
+
+    FunctionNames big;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (uint32_t i = 0; i < 20000; ++i) big.Rename(0x06000000u + 2 * i, "f" + std::to_string(i));
+    for (uint32_t i = 0; i < 20000; ++i) big.Rename(0x26000000u + 2 * i, "g" + std::to_string(i));   // through the mirror
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  40,000 renames: %.0f ms\n", ms);
+    Check(big.All().size() == 20000u && big.NameOf(0x06000000u) == "g0", "index pins: the mirror renames replaced, not added");
+    Check(ms < 5000.0, "index pins: 40,000 renames are linear (a rebuild per rename took minutes)");
+
+    std::remove(file.c_str());
+}
+
 void AliasFamilyPins()
 {
     const char* kDir = "functest_alias";
@@ -338,6 +387,7 @@ int main()
     std::remove(kTmp);
     SaveAfterLoadPins();
     AliasFamilyPins();
+    RenameIndexPins();
     if (gFail == 0) std::printf("All FunctionNames tests passed.\n");
     return gFail == 0 ? 0 : 1;
 }

@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -119,9 +120,10 @@ public:
     uint64_t Generation() const { return mGeneration; }
 
 private:
-    void Reindex();   // rebuilds mFamilyKey and mVisible after mNames changes
+    void Reindex();   // rebuilds the three indexes below from mNames (Load, Import); Rename keeps them up to date itself
 
     std::map<uint32_t, std::string> mNames;
+    std::map<uint32_t, std::set<uint32_t>> mFamilyKeys;   // family -> every stored key of it
     std::map<uint32_t, uint32_t> mFamilyKey;          // family -> the key whose name shows
     std::map<uint32_t, std::string> mVisible;         // that key -> its name
     mutable std::map<uint32_t, std::string> mBase;   // what the file held at Load (or at the last Save): changes are measured from it

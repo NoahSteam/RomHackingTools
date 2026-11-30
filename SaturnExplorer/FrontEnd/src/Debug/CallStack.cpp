@@ -105,13 +105,25 @@ void FunctionNames::Rename(uint32_t address, const std::string& name)
 {
     // A name belongs to the function, not to one spelling of its address: every alias key goes, so an
     // older one can never override the edit, and a clear brings the default back at every spelling.
+    // Only this family's keys are touched (mFamilyKeys), so a run of renames stays linear: rebuilding
+    // the indexes on every rename made 10,000 of them quadratic.
     const uint32_t family = FunctionFamily(address);
-    for (auto it = mNames.begin(); it != mNames.end();)
-        it = FunctionFamily(it->first) == family ? mNames.erase(it) : std::next(it);
+    auto keys = mFamilyKeys.find(family);
+    if (keys != mFamilyKeys.end())
+    {
+        for (uint32_t k : keys->second) { mNames.erase(k); mVisible.erase(k); }
+        mFamilyKeys.erase(keys);
+    }
+    mFamilyKey.erase(family);
     // The text as the file holds it: no line end, no white space at either end; all white space is no name (A9-31, A9-36).
     const std::string clean = CleanEntryText(name);
-    if (!clean.empty()) mNames[address] = clean;
-    Reindex();
+    if (!clean.empty())
+    {
+        mNames[address] = clean;
+        mFamilyKeys[family].insert(address);
+        mFamilyKey[family] = address;
+        mVisible[address] = clean;
+    }
     ++mGeneration;
 }
 
@@ -120,10 +132,15 @@ void FunctionNames::Reindex()
     // In key order, so the highest key of a family wins: the engine registers the names the same way
     // (Sh2Decompiler.cpp, "Names first"), and the panels and decompiled C then agree on a file that holds
     // two names for one function.
+    mFamilyKeys.clear();
     mFamilyKey.clear();
     mVisible.clear();
     for (const auto& kv : mNames)
-        if (!kv.second.empty()) mFamilyKey[FunctionFamily(kv.first)] = kv.first;
+    {
+        const uint32_t family = FunctionFamily(kv.first);
+        mFamilyKeys[family].insert(kv.first);   // every stored key, named or not: Rename erases them all
+        if (!kv.second.empty()) mFamilyKey[family] = kv.first;
+    }
     for (const auto& kv : mFamilyKey) mVisible[kv.second] = mNames.at(kv.second);
 }
 
