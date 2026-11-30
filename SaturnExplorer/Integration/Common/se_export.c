@@ -1098,6 +1098,9 @@ static unsigned char sPerfBlk[SE_PERF_RING][SE_LIVE_PERF_MAX_LEN];   /* guarded 
 static unsigned int  sPerfLen[SE_PERF_RING];
 static unsigned long long sPerfSeqOf[SE_PERF_RING];   /* 0 = empty slot */
 static unsigned long long sPerfSeq;                   /* publications so far; 64-bit, never wraps in practice */
+/* Each served connection's perf cursor, by its profiler slot, while SeServeClientLoop runs (guarded by
+ * SE_LOCK). Read only by SeExportPerfBacklog; a connection with no slot (all taken) is not listed. */
+static SeExportPerfCursor* sPerfCursorOf[SE_PROF_SLOTS];
 
 void SeExportSetProfilerHook(void (*set)(unsigned int flags))
 {
@@ -2303,6 +2306,24 @@ unsigned long long SeExportPerfNewestSeq(void)
     return n;
 }
 
+/* Read-only, for a test's stand-in emulator: how many published records the furthest-behind attached
+ * connection has not been sent yet (0 when none is attached, or none has had its first reply). The
+ * ring keeps SE_PERF_RING; a producer that waits while this is near that depth cannot overrun a slow
+ * reader. Not on the wire, and Mednafen does not call it. */
+unsigned long long SeExportPerfBacklog(void)
+{
+    unsigned long long worst = 0;
+    int i;
+    SE_LOCK();
+    for (i = 0; i < SE_PROF_SLOTS; ++i)
+    {
+        const SeExportPerfCursor* c = sPerfCursorOf[i];
+        if (c && c->started && sPerfSeq > c->sent && sPerfSeq - c->sent > worst) worst = sPerfSeq - c->sent;
+    }
+    SE_UNLOCK();
+    return worst;
+}
+
 /* One epoch PER CPU: it moves when that CPU's stack is reset, and a flow instruction the glue is holding
  * for that CPU is dropped when its epoch no longer matches. A single shared epoch let a reset of one SH-2
  * silently discard the other's pending call or return while its recorded frames survived (wrong owner).
@@ -2678,7 +2699,9 @@ static void SeServeClientLoop(SeConn cl, SeFrame* snap, int profSlot)
     if (!hw.out) { free(perfOut); return; }
     perfSent.sent = 0;
     perfSent.started = 0;   /* "first reply" is its own state: 0 sent can also mean an empty ring */
+    if (profSlot >= 0 && profSlot < SE_PROF_SLOTS) { SE_LOCK(); sPerfCursorOf[profSlot] = &perfSent; SE_UNLOCK(); }
     SeServeClientRequests(cl, snap, &perfSent, perfOut, profSlot, &hw);
+    if (profSlot >= 0 && profSlot < SE_PROF_SLOTS) { SE_LOCK(); sPerfCursorOf[profSlot] = NULL; SE_UNLOCK(); }
     free(hw.out);
     free(perfOut);
 }
