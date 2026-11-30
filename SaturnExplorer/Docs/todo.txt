@@ -37,3 +37,15 @@ Other
 -"Saved to slot" logs one frame number and the load reports another two frames later.
 -The status bar message buffer truncates long saved paths (the Log line is complete).
 -Memory panel: with Auto Refresh off, rows not read yet show "--", the same as unmapped memory.
+
+Memory tools (RAM Search, Memory Compare, Data Search, Structs)
+-Structs: Apply, Import and save rebuild the definitions text and drop the user's comments.
+-Placeholders: "Search ROM / Files" and "Archive Explorer" in the Windows menu, and the disabled
+ "Compare" / "Bookmarks" toolbar buttons. Implement or remove.
+-Memory Compare is listed for every source but needs live rewind. Disable it with a reason elsewhere.
+-RAM Search: a value with the wrong sign for the chosen type silently never matches. Say so.
+-Data Search: the 256-matches-per-file cap, the fallback past 4096 bytes from SH-2 Assembly and a file
+ that cannot be read are all silent. Report each.
+-"data directory" is worded several ways across menus and messages. Pick one.
+-App.cpp passes a bool as an int destination argument somewhere in the memory-tools code (reported by
+ the Windows bot in REPLY-32.5). Find and fix.
