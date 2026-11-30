@@ -266,8 +266,9 @@ bool g_tooltipsEnabled = true;
 // preference: this is the only place the feature is explained, and it is the one setting with a
 // cost worth stating.
 const char* const kRewindHelp =
-    "Lets you scrub back to an earlier frame, change memory, and press Play to re-run the "
-    "game from there with your change in effect.\n\n"
+    "Lets you scrub back to an earlier frame, change memory, and press Play From Here (the "
+    "bar-and-triangle button beside Play) to re-run the game from there with your change in "
+    "effect. Play on its own carries on from the present.\n\n"
     "To do that the emulator has to save its entire state every frame, which costs frame "
     "rate. Turn this off if the game runs slowly; everything else keeps working, and you "
     "can still step back through recorded frames to look at them.";
