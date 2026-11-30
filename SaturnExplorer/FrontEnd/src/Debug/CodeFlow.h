@@ -6,6 +6,7 @@
 //
 // Inline, so a caller and its tests need only this header.
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 

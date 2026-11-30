@@ -14,6 +14,7 @@
 // (CPU, range), and at most kWalksPerFrame uncached ranges are proven per frame: the rest stay
 // unfolded until a later frame gets to them, so a cold cache cannot hitch the UI.
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <unordered_map>
