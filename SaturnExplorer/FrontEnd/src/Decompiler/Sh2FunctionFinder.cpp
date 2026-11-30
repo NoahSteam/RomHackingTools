@@ -316,6 +316,43 @@ bool PrologueReaching(const MemorySnapshot& snap, uint32_t from, uint32_t a, uin
     return false;
 }
 
+// The first address in [from, a] where code starts right after data and provably runs to 'a': the
+// start of a function that follows a literal pool or table the scan could not skip, and that has no
+// prologue (a leaf, or one entered only through a pointer). 'from' is the first word the scan could
+// not read as code. A candidate is 'from' itself or a word right after data -- one that does not
+// decode, or one a PC-relative load reads -- since code that something before it falls into is not a
+// start (otherwise the address itself, which always "reaches" itself, would be its own entry). It
+// must decode for kValidateInstructions, not be a literal itself, and its flow must reach 'a'
+// (Reach::Yes: Unknown is not enough). A data word that decodes usually runs into one that does not,
+// which leaves its flow Unknown; data that decodes all the way into the function would be taken for
+// its first instructions, so the caller reports the answer with a doubt. At most
+// kMaxDataCandidates walks are tried.
+const int kMaxDataCandidates = 64;
+bool CodeAfterDataReaching(const MemorySnapshot& snap, uint32_t from, uint32_t a, uint32_t floor, uint32_t& found)
+{
+    int tried = 0;
+    for (uint32_t q = from; q <= a && tried < kMaxDataCandidates; q += 2)
+    {
+        uint16_t w = 0;
+        if (!snap.ReadU16(q, w)) break;
+        if (LiteralWord(snap, q, floor) || !DecodesAsCode(snap, q)) continue;
+        if (q != from)
+        {
+            uint16_t prev = 0;
+            if (!snap.ReadU16(q - 2, prev)) continue;
+            const bool afterData = !Sh2Decode(q - 2, prev).IsValid || LiteralWord(snap, q - 2, floor);
+            if (!afterData) continue;
+        }
+        ++tried;
+        if (Reaches(snap, q, a) == Reach::Yes)
+        {
+            found = q;
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 bool RtsScanEntry(const MemorySnapshot& snap, uint32_t address, uint32_t& entry, std::string* why, std::string* doubt)
@@ -374,6 +411,16 @@ bool RtsScanEntry(const MemorySnapshot& snap, uint32_t address, uint32_t& entry,
             entry = pe;
             if (doubt)
                 *doubt = "what follows the rts at " + Hex8(p) + " is data; the entry is the first function prologue from there whose code reaches " +
+                         Hex8(a);
+            return true;
+        }
+        // No prologue: a leaf, or a function entered only through a pointer. The start is then the
+        // first address past the data whose code provably runs to the address.
+        if (CodeAfterDataReaching(snap, c, a, floor, pe))
+        {
+            entry = pe;
+            if (doubt)
+                *doubt = "what follows the rts at " + Hex8(p) + " is data; the entry is the first address after it whose code reaches " +
                          Hex8(a);
             return true;
         }
@@ -517,8 +564,21 @@ EntryGuess FindFunctionContaining(const MemorySnapshot& snap, uint32_t address, 
     // tail call into a later function as much as an early return, and that is said. When flow
     // cannot tell (a switch it cannot follow), the known entry -- a real function start -- is kept
     // only if that rts is the one return in between; past several, the scan answers.
-    bool useKnown = haveKnown && (knownSource == EntrySource::User || !haveScan || known >= scanned);
-    if (haveKnown && !useKnown)
+    //
+    // Only a user-set start is taken on trust. Any other known entry is kept only when its flow
+    // does not provably stop short of the address, also when the scan has no answer. (Shining
+    // Force III: a function 0x99C bytes back, which returns after 12 instructions, was taken for the
+    // one holding the address because the data after the nearest rts did not decode.)
+    bool useKnown = false;
+    std::string knownRefused;
+    if (haveKnown && knownSource == EntrySource::User)
+        useKnown = true;
+    else if (haveKnown && (!haveScan || known >= scanned))
+    {
+        useKnown = Reaches(snap, known, a) != Reach::No;
+        if (!useKnown) knownRefused = "the nearest known entry, " + Hex8(known) + ", never reaches " + Hex8(a);
+    }
+    else if (haveKnown)
     {
         const Reach r = Reaches(snap, known, a);
         if (r == Reach::Yes)
@@ -550,7 +610,7 @@ EntryGuess FindFunctionContaining(const MemorySnapshot& snap, uint32_t address, 
     }
     else
     {
-        g.why = scanWhy;
+        g.why = knownRefused.empty() ? scanWhy : scanWhy + "; " + knownRefused;
         return g;
     }
     g.confidence = Confidence(g.source);
