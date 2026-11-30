@@ -10,6 +10,8 @@
 
 #include "imgui.h"
 
+#include "Debug/DefaultFunctionName.h"
+
 #include "PanelWidgets.h"
 #include "Theme.h"
 
@@ -955,7 +957,7 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
         ImGui::TableSetupColumn("Share", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("##bar", ImGuiTableColumnFlags_WidthStretch);
         // The header row by hand, so the Function header can say how to read the rows: a user read an
-        // "at" row and the "sub_" rows under it as a parent and its children.
+        // "at" row and the function rows under it as a parent and its children.
         ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
         for (int c = 0; c < 5; ++c)
         {
@@ -964,21 +966,18 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
             if (c == 0)
                 ImGui::SetItemTooltip("Each row is a separate function or code range, sorted by its own time;\n"
                                       "rows are not nested, and a row's time does not include the rows below it.\n"
-                                      "sub_XXXXXX: an unnamed function entered at that address.\n"
+                                      "func_0x0600xxxx (bios_0x... in the BIOS): an unnamed function entered at that address.\n"
                                       "at XXXXXXXX: a 16-byte range of code whose function the profiler does not know.");
         }
         const double top = rows.empty() ? 1.0 : static_cast<double>(std::max<uint64_t>(rows[0].cycles, 1));
         for (size_t i = 0; i < rows.size(); ++i)
         {
             const Row& r = rows[i];
-            std::string name;
-            if (r.known && host.functionName) name = host.functionName(r.address);
-            if (name.empty())
-            {
-                char buf[32];
-                std::snprintf(buf, sizeof(buf), r.known ? "sub_%08X" : "at %08X", r.address);
-                name = buf;
-            }
+            char at[32];
+            std::snprintf(at, sizeof(at), "at %08X", r.address);
+            const std::string name = !r.known          ? std::string(at)
+                                   : host.functionName ? host.functionName(r.address)
+                                                       : DefaultFunctionName(r.address);
             ImGui::PushID(static_cast<int>(i));
             ImGui::TableNextRow();
             ImGui::TableNextColumn();

@@ -381,6 +381,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
   <h3 id="cs-symbols">Function names</h3>
   <p>Names come from <span class="ui">Rename Function...</span> here or in SH-2 Pseudocode, and from symbol files. <span class="ui">Load Symbols…</span> reads a text file with one function per line: an address, then a name, such as <code>06010174 phase_frame</code>. Write the address as eight hex digits, or with <code>0x</code>. The Log says how many names were read and which lines were skipped. Names are saved and shared with the other panels. Frame 0 picks up a new name or rename straight away, without another stop.</p>
+  <p>A function with no name is shown by its address, <code>func_0x06010174</code> (<code>bios_0x…</code> for the BIOS), the same in the Call Stack, the Profiler, SH-2 Pseudocode and an export. A name belongs to the function, not to one way of writing its address: a name given at <code>26010174</code> (the cache-through mirror) shows at <code>06010174</code> too, and renaming or clearing it at either one changes both. <span class="ui">Rename Function...</span> starts blank for a function with no name. It will not take another function's address name, such as <code>func_0x06002000</code> for the function at <code>06010174</code>: the dialog says whose name it is and stays open.</p>
 </section>
 
 <section id="registers">

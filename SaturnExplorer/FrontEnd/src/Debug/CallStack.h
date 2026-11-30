@@ -37,7 +37,7 @@ struct CallStackFrame
     // decoded it: the shadow stack records it, and a `bsr disp` at the call site encodes it. A
     // `jsr @Rn` or `bsrf Rn` does not: the target was in a register at call time and the stack
     // image no longer holds it. Where it is unknown, show returnAddress for what it is -- an
-    // address inside the function -- rather than a sub_XXXXXX that never existed.
+    // address inside the function -- rather than a func_0x... that never existed.
     uint32_t        functionAddress = 0;
     bool            functionKnown = false;
     // An address that really is inside this frame's function: the halted PC for frame #0; for a
@@ -58,23 +58,33 @@ struct CallStackFrame
     FrameConfidence confidence = FrameConfidence::Heuristic;
 };
 
-// Persisted address -> function-name store (the "Rename Function" action). Names that
-// aren't set fall back to "sub_XXXXXX". A tiny "addr name" text file, like the assembly
-// comment store.
+// Persisted address -> function-name store (the "Rename Function" action). A function with no
+// name shows DefaultFunctionName ("func_0x0600e882", "bios_0x00000600"). A tiny "addr name" text
+// file, like the assembly comment store.
+//
+// A name belongs to the function, not to one spelling of its address. Keys are kept exactly as the
+// user or a file wrote them, but every key with the same CanonicalAddress (cached, cache-through,
+// the high work RAM repeats) is one alias family, and lookup, rename and clear act on the family.
 class FunctionNames
 {
 public:
-    // Resolved display name for a function entry: the user's rename if any, else
-    // "sub_06XXXXXX".
+    // The function's name: the family's user name if it has one, else the default spelling. A file
+    // can give one family several names; the one under the highest key wins, which is the one the
+    // decompiler registers, so the panels and decompiled C agree.
     std::string NameOf(uint32_t address) const;
     bool        HasName(uint32_t address) const;
-    void        Rename(uint32_t address, const std::string& name);  // empty clears
+    // The user's name, or "" when the function has none. What the Rename Function field starts with, so
+    // confirming the dialog unchanged can never store a default spelling as a user name.
+    std::string UserName(uint32_t address) const { return HasName(address) ? NameOf(address) : std::string(); }
+    // Erases every key of the address's family, then stores the name at 'address'. Empty clears.
+    void        Rename(uint32_t address, const std::string& name);
 
     // The named function an address is in: the nearest NAMED entry at or below it, within
     // decomp::kMaxFunctionSpan (the same "nearest known entry at or below" rule the decompiler's
-    // function finder applies to symbols; names carry no sizes). The cache-through mirror
-    // (0x2xxxxxxx) of an address matches the cached one. 'entry' is the key as stored, so NameOf and
-    // Rename take it as is. False when no name is that close: an unnamed function is not guessed at.
+    // function finder applies to symbols; names carry no sizes), compared by family, so a name stored
+    // at any mirror counts. 'entry' is the function's canonical address (FunctionFamily); NameOf and
+    // Rename take it like any spelling. False when no name is that close: an unnamed function is not
+    // guessed at.
     bool        FunctionContaining(uint32_t address, uint32_t& entry) const;
 
     // Load replaces the names from saturn_functions.txt (a missing file leaves them as they are and is not an error).
@@ -97,15 +107,23 @@ public:
     size_t SkippedLines() const { return mSkipped; }
     size_t FirstSkippedLine() const { return mFirstSkipped; }
 
-    // Every stored name (address -> name). The decompiler hands them to the engine as input.
+    // Every stored name (address -> name), aliases included. The decompiler hands them to the engine as input.
     const std::map<uint32_t, std::string>& All() const { return mNames; }
+    // The names that show: one per family, under the key it is stored at. Readers that go from a name
+    // to an address (the assembler's symbol lookup) use this, so a name another alias overrides does
+    // not resolve.
+    const std::map<uint32_t, std::string>& Visible() const { return mVisible; }
     // Moves whenever the stored names may have changed (rename, load, import). Names are engine
     // input, not a display overlay, so the decompiler panel re-runs its request when this moves
     // (PLAN.md A1) -- without diffing the map every frame.
     uint64_t Generation() const { return mGeneration; }
 
 private:
+    void Reindex();   // rebuilds mFamilyKey and mVisible after mNames changes
+
     std::map<uint32_t, std::string> mNames;
+    std::map<uint32_t, uint32_t> mFamilyKey;          // family -> the key whose name shows
+    std::map<uint32_t, std::string> mVisible;         // that key -> its name
     mutable std::map<uint32_t, std::string> mBase;   // what the file held at Load (or at the last Save): changes are measured from it
     std::string mRefusedWhy;                          // why Load refused the file; empty when it did not
     uint64_t mGeneration = 0;

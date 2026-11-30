@@ -8,6 +8,7 @@
 
 #include "Debug/CodeFlow.h"
 #include "Debug/RawPcFolder.h"
+#include "Sh2Address.h"
 
 using namespace sfe;
 
@@ -34,7 +35,7 @@ struct Mem
         out->assign(size, 0);
         for (uint32_t i = 0; i + 1 < size; i += 2)
         {
-            auto it = words.find(address + i);
+            auto it = words.find(FunctionFamily(address + i));   // every mirror reads the same bytes, as the bus does
             const uint16_t w = it == words.end() ? 0 : it->second;
             (*out)[i] = static_cast<uint8_t>(w >> 8);
             (*out)[i + 1] = static_cast<uint8_t>(w);
@@ -88,6 +89,24 @@ void TestCoversWholeRange()
     // E700-E70F and E710-E71F: every word is reached from E6E4.
     CHECK(r.folder.Resolve(1, 0x0600E700u, &e) && e == 0x0600E6E4u);
     CHECK(r.folder.Resolve(1, 0x0600E710u, &e) && e == 0x0600E6E4u);
+}
+
+// The range may be any spelling of the code (a high work RAM repeat here) and the entry is canonical, as
+// FunctionNames::FunctionContaining and FunctionBounds give it: the distance is measured between families.
+void TestRangeThroughARepeatFolds()
+{
+    Rig r;
+    PutSlaveLoop(r.mem);
+    // App's nearestEntry folds the address before looking (FunctionContaining, FunctionBounds).
+    r.in.nearestEntry = [](uint32_t a, uint32_t* e) {
+        if (FunctionFamily(a) < 0x0600E6E4u) return false;
+        *e = 0x0600E6E4u;
+        return true;
+    };
+    r.Frame();
+    uint32_t e = 0;
+    CHECK(r.folder.Resolve(1, 0x07F0E700u, &e) && e == 0x0600E6E4u);
+    CHECK(r.folder.Resolve(1, 0x2600E710u, &e) && e == 0x0600E6E4u);
 }
 
 void TestEntryInsideRangeStaysUnfolded()
@@ -287,6 +306,7 @@ void TestBranchIntoDelaySlot()
 int main()
 {
     TestCoversWholeRange();
+    TestRangeThroughARepeatFolds();
     TestEntryInsideRangeStaysUnfolded();
     TestLastWordUnreached();
     TestLiteralPoolUnreached();

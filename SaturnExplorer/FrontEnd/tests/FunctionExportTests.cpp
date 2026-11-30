@@ -62,7 +62,7 @@ int main()
         mem.Word(0x06010478, 0x0009);   // a second run after a 6-byte gap
         mem.Word(0x06010476, 0x0009);
         FunctionExportInfo info;
-        info.name = "sub_010468";
+        info.name = "func_0x06010468";   // what FunctionNames::NameOf hands an unnamed function
         info.entry = 0x06010468;
         info.cpu = 0;
         info.source = "live, paused";
@@ -72,9 +72,9 @@ int main()
         const bool ok = FormatSh2FunctionListing(info, { { 0x06010468, 0x06010470 }, { 0x06010478, 0x06010478 } },
                                                  mem.Reader(), &notes, text, err);
         Check(ok, "a readable function is listed");
-        Check(Has(text, "; sub_010468 -- master SH-2, entry 06010468\n"), "header names the function, CPU and entry");
+        Check(Has(text, "; func_0x06010468 -- master SH-2, entry 06010468\n"), "header names the function, CPU and entry");
         Check(Has(text, "; memory: live, paused, frame 34794\n"), "header names the memory's source and frame");
-        Check(Has(text, "\nsub_010468:\n"), "a label line before the code");
+        Check(Has(text, "\nfunc_0x06010468:\n"), "a label line before the code");
         Check(Has(text, "    06010468  D102  mov.l"), "first instruction with address and opcode");
         Check(Has(text, "0601046A  4110  dt       r1  ; count down\n"), "the user's note follows its instruction");
         Check(Has(text, "0601046E  000B  rts\n"), "a mnemonic with no operands has no trailing blanks");
@@ -100,8 +100,14 @@ int main()
               "a function with no instructions fails with a reason");
         mem.Word(0x06000002, 0x0009);
         Check(FormatSh2FunctionListing(info, { { 0x06000000, 0x06000002 } }, mem.Reader(), nullptr, text, err) &&
-                  Has(text, "; sub_000000 -- master") && Has(text, "\nsub_000000:\n"),
+                  Has(text, "; func_0x06000000 -- master") && Has(text, "\nfunc_0x06000000:\n"),
               "an unnamed function has one name in the header and the label");
+        info.entry = 0x26000000;   // the cache-through mirror of the same function
+        mem.Word(0x26000000, 0x0009);
+        mem.Word(0x26000002, 0x0009);
+        Check(FormatSh2FunctionListing(info, { { 0x26000000, 0x26000002 } }, mem.Reader(), nullptr, text, err) &&
+                  Has(text, "; func_0x06000000 -- master") && Has(text, "\nfunc_0x06000000:\n"),
+              "through its mirror the function has the same default name");
     }
 
     // The pseudocode file.
@@ -125,12 +131,15 @@ int main()
     {
         FunctionExportInfo info;
         info.entry = 0x06010468;
-        Check(FunctionExportFileName(info, FunctionExportKind::Listing) == "sub_010468.s", "no name: FunctionNames' sub_ spelling, .s");
-        Check(FunctionExportFileName(info, FunctionExportKind::Pseudocode) == "sub_010468.c", "pseudocode is .c");
+        Check(FunctionExportFileName(info, FunctionExportKind::Listing) == "func_0x06010468.s", "no name: the default spelling, .s");
+        Check(FunctionExportFileName(info, FunctionExportKind::Pseudocode) == "func_0x06010468.c", "pseudocode is .c");
+        info.entry = 0x00000600;
+        Check(FunctionExportFileName(info, FunctionExportKind::Pseudocode) == "bios_0x00000600.c", "a BIOS function is bios_0x");
+        info.entry = 0x06010468;
         info.name = "Player::Update <inline>";
         Check(FunctionExportFileName(info, FunctionExportKind::Listing) == "Player__Update__inline_.s", "unsafe characters become '_'");
-        info.name = "sub_010468";
-        Check(FunctionExportFileName(info, FunctionExportKind::Pseudocode) == "sub_010468.c", "a plain name is kept");
+        info.name = "func_0x06010468";
+        Check(FunctionExportFileName(info, FunctionExportKind::Pseudocode) == "func_0x06010468.c", "a plain name is kept");
     }
 
     if (gFail == 0) std::printf("FunctionExportTests: all passed\n");

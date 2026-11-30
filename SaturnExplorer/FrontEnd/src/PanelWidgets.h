@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
+#include <functional>
 #include <string>
 
 #include "imgui.h"
@@ -140,14 +141,27 @@ inline float SplitTopHeight(float stored, float avail, float minTop, float minBo
 // - Escape cancels. An active InputText takes Escape to revert its text and stop editing, so
 //   without the check below Escape did nothing visible and the dialog stayed open.
 enum class NameDialogResult { None, Ok, Cancel };
-inline NameDialogResult NameDialogBody(char* buf, size_t size, float width = 280.0f)
+// - 'refuse', when given, judges the text as it stands after this frame's typing: a non-empty answer
+//   is shown under the field, and OK / Enter then neither return Ok nor close the dialog.
+inline NameDialogResult NameDialogBody(char* buf, size_t size,
+                                       const std::function<std::string(const char*)>& refuse = nullptr,
+                                       float width = 280.0f)
 {
     ImGui::SetNextItemWidth(width);
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     const bool enter = ImGui::InputText("##name", buf, size,
                                         ImGuiInputTextFlags_EnterReturnsTrue);
+    const std::string why = refuse ? refuse(buf) : std::string();
+    const bool refused = !why.empty();
+    if (refused && enter) ImGui::SetKeyboardFocusHere(-1);   // Enter ended the edit: hand the field back to fix it
+    if (refused)
+    {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", why.c_str());
+        ImGui::PopTextWrapPos();
+    }
     NameDialogResult r = NameDialogResult::None;
-    if (ImGui::Button("OK", ImVec2(90, 0)) || enter) r = NameDialogResult::Ok;
+    if ((ImGui::Button("OK", ImVec2(90, 0)) || enter) && !refused) r = NameDialogResult::Ok;
     ImGui::SameLine();
     if (ImGui::Button("Cancel", ImVec2(90, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
         r = NameDialogResult::Cancel;

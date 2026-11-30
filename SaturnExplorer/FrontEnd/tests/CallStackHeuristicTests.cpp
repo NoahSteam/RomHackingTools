@@ -8,6 +8,7 @@
 // stack image no longer holds.
 #include <string>
 #include "Debug/CallStack.h"
+#include "WorkFiles.h"
 
 #include <cstdio>
 #include <map>
@@ -357,6 +358,41 @@ void TestFrameZeroAcceptsTheCacheThroughSpelling()
     CHECK(LabelOf(cs.Frames(0).front(), names) == "Mirror");
 }
 
+// A name stored at any spelling of the function (the cache-through mirror, a high work RAM repeat)
+// labels frame #0 at the cached PC, through a save and reload of saturn_functions.txt, and the frame's
+// entry is the canonical address. Inside the function too, not only at its entry.
+void TestFrameZeroNamedThroughAliasesAfterReload()
+{
+    sfe::SetWorkFolder(".");
+    const std::string file = sfe::WorkFilePath("saturn_functions.txt");
+    for (uint32_t key : { 0x26002000u, 0x07F02000u, 0x27F01F00u })
+    {
+        std::remove(file.c_str());
+        {
+            sfe::FunctionNames fn;
+            fn.Load();
+            fn.Rename(key, "Aliased");
+            CHECK(fn.Save());
+        }
+        sfe::FunctionNames names;
+        CHECK(names.Load());
+        FakeMemory mem;   // no return between the entry and the PC
+        sfe::CallStack cs;
+        cs.Reconstruct(0, Regs(), mem);
+        cs.ResolveCurrentFrame(0, names, mem);
+        const sfe::CallStackFrame& f0 = cs.Frames(0).front();
+        CHECK(f0.functionKnown);
+        CHECK(f0.functionAddress == (key == 0x27F01F00u ? 0x06001F00u : Regs().pc));
+        CHECK(LabelOf(f0, names) == "Aliased");
+    }
+    // Unnamed, the label is the shared default spelling.
+    std::remove(file.c_str());
+    std::remove((file + ".lock").c_str());   // Save locks beside the file
+    sfe::FunctionNames none;
+    CHECK(none.NameOf(Regs().pc) == "func_0x06002000");
+    sfe::SetWorkFolder("");
+}
+
 void TestFrameZeroUnchangedWithNoKnownFunction()
 {
     sfe::FunctionNames names;
@@ -700,6 +736,7 @@ int main()
     TestFrameZeroDoesNotInheritAnEarlierFunctionsName();
     TestFrameZeroNamingFollowsControlFlow();
     TestFrameZeroAcceptsTheCacheThroughSpelling();
+    TestFrameZeroNamedThroughAliasesAfterReload();
     TestFrameZeroUnchangedWithNoKnownFunction();
     TestUserRenameOutranksAnImportedSymbol();
     TestFrameZeroNamingLeavesCallersAndRecordedFramesAlone();

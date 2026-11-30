@@ -629,9 +629,14 @@ if(BUILD_TESTING)
         PRIVATE FrontEnd/src ${CMAKE_CURRENT_SOURCE_DIR}/include)
     add_test(NAME SaturnExplorerSh2AsmTests COMMAND SaturnExplorerSh2AsmTests)
 
-    # The assembler's symbol lookup (function names + sub_XXXXXX): header only, pure.
-    add_executable(SaturnExplorerFunctionSymbolTests FrontEnd/tests/FunctionSymbolTests.cpp)
+    # The assembler's symbol lookup (function names, func_0x/bios_0x, the old sub_XXXXXX) and the default
+    # name it shares with every panel (DefaultFunctionName.h, which folds through Sh2Address.cpp).
+    add_executable(SaturnExplorerFunctionSymbolTests FrontEnd/tests/FunctionSymbolTests.cpp
+        FrontEnd/src/Sh2Address.cpp
+        FrontEnd/src/FileWrite.cpp)   # ListDirectory, for the formatter check
     target_include_directories(SaturnExplorerFunctionSymbolTests PRIVATE FrontEnd/src)
+    target_compile_definitions(SaturnExplorerFunctionSymbolTests PRIVATE
+        SE_FRONTEND_SRC="${CMAKE_CURRENT_SOURCE_DIR}/FrontEnd/src")   # the formatter check reads the sources
     add_test(NAME SaturnExplorerFunctionSymbolTests COMMAND SaturnExplorerFunctionSymbolTests)
 
     # Frame Memory Compare's snapshot + diff engine: pure logic over byte vectors, no ImGui.
@@ -738,6 +743,7 @@ if(BUILD_TESTING)
     add_executable(SaturnExplorerFunctionExportTests
         FrontEnd/tests/FunctionExportTests.cpp
         FrontEnd/src/Debug/FunctionExport.cpp
+        FrontEnd/src/Sh2Address.cpp
         FrontEnd/src/Debug/Sh2Disasm.cpp
     )
     target_include_directories(SaturnExplorerFunctionExportTests
@@ -747,6 +753,7 @@ if(BUILD_TESTING)
     add_executable(SaturnExplorerFunctionNamesTests
         FrontEnd/tests/FunctionNamesTests.cpp
         FrontEnd/src/Debug/CallStack.cpp
+        FrontEnd/src/Sh2Address.cpp
         FrontEnd/src/FileWrite.cpp   # FunctionNames::Save stages through WriteFileAtomically
     )
     target_include_directories(SaturnExplorerFunctionNamesTests
@@ -758,6 +765,7 @@ if(BUILD_TESTING)
     add_executable(SaturnExplorerFileLockTests
         FrontEnd/tests/FileLockTests.cpp
         FrontEnd/src/Debug/CallStack.cpp
+        FrontEnd/src/Sh2Address.cpp
         FrontEnd/src/Settings.cpp
         FrontEnd/src/FileWrite.cpp
     )
@@ -772,6 +780,7 @@ if(BUILD_TESTING)
         add_executable(SaturnExplorerArea9Round3Tests
             FrontEnd/tests/Area9Round3Tests.cpp
             FrontEnd/src/Debug/CallStack.cpp
+            FrontEnd/src/Sh2Address.cpp
             FrontEnd/src/Settings.cpp
             FrontEnd/src/FileWrite.cpp
         )
@@ -786,6 +795,7 @@ if(BUILD_TESTING)
     add_executable(SaturnExplorerCallStackHeuristicTests
         FrontEnd/tests/CallStackHeuristicTests.cpp
         FrontEnd/src/Debug/CallStack.cpp
+        FrontEnd/src/Sh2Address.cpp
         FrontEnd/src/FileWrite.cpp   # FunctionNames::Save stages through WriteFileAtomically
     )
     target_include_directories(SaturnExplorerCallStackHeuristicTests
@@ -872,6 +882,7 @@ if(BUILD_TESTING)
     # Guards the row/cell click behaviour the panels depend on; see PanelWidgets.h.
     add_executable(SaturnExplorerPanelInteractionTests
         FrontEnd/tests/PanelInteractionTests.cpp
+        FrontEnd/src/Sh2Address.cpp   # the Rename dialog's reserved-name check folds mirrors
         FrontEnd/src/Settings.cpp
         FrontEnd/src/FileWrite.cpp   # Settings::Save stages through WriteFileAtomically      # the Call Stack split height's persistence
         ${SE_IMGUI_CORE}
@@ -930,6 +941,7 @@ if(BUILD_TESTING)
     add_executable(SaturnExplorerRawPcFolderTests
         FrontEnd/tests/RawPcFolderTests.cpp
         FrontEnd/src/Debug/RawPcFolder.cpp
+        FrontEnd/src/Sh2Address.cpp   # FunctionFamily: distances between mirrors
     )
     target_include_directories(SaturnExplorerRawPcFolderTests PRIVATE FrontEnd/src)
     add_test(NAME SaturnExplorerRawPcFolderTests COMMAND SaturnExplorerRawPcFolderTests)
@@ -937,6 +949,9 @@ if(BUILD_TESTING)
     add_executable(SaturnExplorerProfilerPanelTests
         FrontEnd/tests/ProfilerPanelTests.cpp
         FrontEnd/src/ProfilerPanel.cpp
+        FrontEnd/src/Sh2Address.cpp
+        FrontEnd/src/Debug/CallStack.cpp   # the rows are named by FunctionNames, as App names them
+        FrontEnd/src/FileWrite.cpp
         FrontEnd/src/Debug/ProfilerModel.cpp
         ${SE_IMGUI_CORE}
     )
@@ -1010,6 +1025,8 @@ if(BUILD_TESTING)
             FrontEnd/tests/DecompilerPanelTests.cpp
             FrontEnd/src/DecompilerPanel.cpp
             FrontEnd/src/Debug/FunctionExport.cpp
+            FrontEnd/src/Sh2Address.cpp
+            FrontEnd/src/Debug/CallStack.cpp   # FunctionNames, for the one-name-everywhere check
             FrontEnd/src/Debug/CapturedValueInspection.cpp
             FrontEnd/src/HexEditorPanel.cpp
             FrontEnd/src/Theme.cpp
@@ -1038,6 +1055,7 @@ if(BUILD_TESTING)
             FrontEnd/tests/DecompilerModelTests.cpp
             FrontEnd/src/DecompilerPanel.cpp
             FrontEnd/src/Debug/FunctionExport.cpp
+            FrontEnd/src/Sh2Address.cpp
             FrontEnd/src/Debug/CapturedValueInspection.cpp
             FrontEnd/src/Theme.cpp
             ${SE_DECOMPILER_TEST_SOURCES}
@@ -1064,6 +1082,7 @@ if(BUILD_TESTING)
             FrontEnd/tests/DecompilerTrustTests.cpp
             FrontEnd/src/DecompilerPanel.cpp
             FrontEnd/src/Debug/FunctionExport.cpp
+            FrontEnd/src/Sh2Address.cpp
             FrontEnd/src/Debug/CapturedValueInspection.cpp
             FrontEnd/src/Theme.cpp
             ${SE_DECOMPILER_TEST_SOURCES}
@@ -1258,6 +1277,7 @@ if(BUILD_TESTING)
         FrontEnd/tests/AssemblyPanelTests.cpp
         FrontEnd/src/AssemblyPanel.cpp
         FrontEnd/src/Debug/FunctionExport.cpp
+        FrontEnd/src/Sh2Address.cpp
         FrontEnd/src/FileWrite.cpp   # AssemblyPanel::SaveComments stages through WriteFileAtomically
         FrontEnd/src/Sh2Operands.cpp
         FrontEnd/src/WatchPanel.cpp
@@ -1579,6 +1599,7 @@ if(BUILD_TESTING)
         ${SE_AI_CORE_SOURCES}
         FrontEnd/src/Debug/BreakpointManager.cpp
         FrontEnd/src/Debug/CallStack.cpp
+        FrontEnd/src/Sh2Address.cpp
         FrontEnd/src/FileWrite.cpp   # FunctionNames::Save stages through WriteFileAtomically
         FrontEnd/src/Debug/ExecutionActions.cpp
         FrontEnd/src/Debug/WatchList.cpp
@@ -1603,6 +1624,7 @@ if(BUILD_TESTING)
         ${SE_AI_CORE_SOURCES}
         FrontEnd/src/Debug/BreakpointManager.cpp
         FrontEnd/src/Debug/CallStack.cpp
+        FrontEnd/src/Sh2Address.cpp
         FrontEnd/src/FileWrite.cpp   # FunctionNames::Save stages through WriteFileAtomically
         FrontEnd/src/Debug/ExecutionActions.cpp
         FrontEnd/src/Debug/WatchList.cpp
@@ -2108,6 +2130,7 @@ if(NOT EMSCRIPTEN OR SE_WEB_LIVE)
                 FrontEnd/tests/LiveDecompilerCaptureTests.cpp
                 FrontEnd/src/DecompilerPanel.cpp
                 FrontEnd/src/Debug/FunctionExport.cpp
+                FrontEnd/src/Sh2Address.cpp
                 FrontEnd/src/Debug/CapturedValueInspection.cpp
                 FrontEnd/src/Theme.cpp
                 FrontEnd/src/Debug/MemoryBackend.cpp
@@ -2451,6 +2474,7 @@ elseif(EMSCRIPTEN)
         FrontEnd/src/Disc/DiscBuilder.cpp
         FrontEnd/src/Debug/ExecutionActions.cpp
         FrontEnd/src/Debug/CallStack.cpp
+        FrontEnd/src/Sh2Address.cpp
         FrontEnd/src/Demo/DemoScript.cpp
         FrontEnd/src/Demo/DemoPlayer.cpp
         FrontEnd/src/UpdateChecker.cpp

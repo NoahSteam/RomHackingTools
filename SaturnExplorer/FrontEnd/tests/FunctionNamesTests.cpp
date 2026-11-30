@@ -10,7 +10,10 @@
 #include <string>
 
 #include "AddressNameLine.h"
+#include "Debug/DefaultFunctionName.h"
+#include "Debug/FunctionSymbol.h"
 #include "FileWrite.h"
+#include "WorkFiles.h"
 #ifndef _WIN32
 #include <sys/stat.h>
 #include <unistd.h>
@@ -119,14 +122,16 @@ void SaveAfterLoadPins()
         std::string own, map;
         char b[64];
         for (unsigned i = 0; i < 24000; ++i) { std::snprintf(b, sizeof b, "%08x ", 0x06000000u + 2 * i); own += b; own += "renamed_" + std::to_string(i) + std::string(200, 'x') + "\n"; }
-        for (unsigned i = 0; i < 24000; ++i) { std::snprintf(b, sizeof b, "%08x ", 0x06100000u + 2 * i); map += b; map += "symbol_" + std::to_string(i) + std::string(200, 'x') + "\n"; }
+        for (unsigned i = 0; i < 24000; ++i) { std::snprintf(b, sizeof b, "%08x ", 0x00200000u + 2 * i); map += b; map += "symbol_" + std::to_string(i) + std::string(200, 'x') + "\n"; }
+        // The map is in low work RAM: 0x06100000 would be a repeat of 0x06000000, the same functions the
+        // user's own file names, and a name follows its function across such aliases.
         std::ofstream(kFile, std::ios::binary) << own;
         std::ofstream("game.map", std::ios::binary) << map;
         FunctionNames fn;
         std::string err;
         fn.Load(&err);
         Check(fn.Import("game.map", &err) == 0 && Has(err, "not merged"), "A9-19: a merge that would pass the ceiling is refused with a message");
-        Check(fn.NameOf(0x06100000u) == "sub_100000", "A9-19: and nothing of it was merged");
+        Check(fn.NameOf(0x00200000u) == "func_0x00200000" && fn.All().size() == 24000u, "A9-19: and nothing of it was merged");
     }
     // A9-28: the mode is kept; a read-only file is not replaced.
     {
@@ -146,6 +151,149 @@ void SaveAfterLoadPins()
     }
     if (chdir(old) == 0) { std::string rm = std::string("rm -rf ") + dir; std::system(rm.c_str()); }
 #endif
+}
+
+// A name belongs to the function, not to one spelling of its address (FunctionNamingPlan item 3). Every
+// case goes through saturn_functions.txt: what is saved must load back as the same family, on every
+// platform (the pins above are POSIX-only).
+void AliasFamilyPins()
+{
+    const char* kDir = "functest_alias";
+    MakeDirectory(kDir);
+    SetWorkFolder(kDir);
+    const std::string file = WorkFilePath("saturn_functions.txt");
+    auto start = [&](const char* body) {
+        std::remove(file.c_str());
+        if (body) std::ofstream(file, std::ios::binary) << body;
+    };
+    auto reload = [&](FunctionNames& out) { out = FunctionNames(); return out.Load(); };
+
+    // Stored at the cache-through address, shown at the cached one (and the reverse), after a save and reload.
+    {
+        start("2600e882 Mirror\n");
+        FunctionNames fn;
+        fn.Load();
+        Check(fn.NameOf(0x0600E882u) == "Mirror" && fn.HasName(0x0600E882u), "alias: a cache-through key names the cached address");
+        Check(fn.NameOf(0x2600E882u) == "Mirror", "alias: and its own spelling");
+        uint32_t entry = 0;
+        Check(fn.FunctionContaining(0x0600E8A0u, entry) && entry == 0x0600E882u, "alias: FunctionContaining finds it from the cached side");
+        fn.Rename(0x06001000u, "other");   // an unrelated edit, so the save writes
+        Check(fn.Save(), "alias: save");
+        FunctionNames back;
+        Check(reload(back) && back.NameOf(0x0600E882u) == "Mirror", "alias: after reload the cached address still shows it");
+        Check(back.All().count(0x2600E882u) == 1, "alias: load leaves the key as the file has it");
+    }
+    // Rename from the opposite mirror: one key, the new name at both spellings.
+    {
+        start("0600e882 Old\n");
+        FunctionNames fn;
+        fn.Load();
+        fn.Rename(0x2600E882u, "New");
+        Check(fn.All().size() == 1 && fn.All().count(0x2600E882u) == 1, "alias rename: one key, where the rename was made");
+        Check(fn.Save(), "alias rename: save");
+        FunctionNames back;
+        reload(back);
+        Check(back.All().size() == 1 && back.NameOf(0x0600E882u) == "New" && back.NameOf(0x2600E882u) == "New",
+              "alias rename: after reload one key, the new name at both spellings");
+        std::ifstream in(file, std::ios::binary);
+        std::stringstream ss;
+        ss << in.rdbuf();
+        Check(!Has(ss.str(), "Old") && !Has(ss.str(), "0600e882"), "alias rename: the old alias line is gone from the file");
+    }
+    // Clear from the opposite mirror: no key, the default name at both spellings ({2600E882: "Old"}, clear at 0600E882).
+    {
+        start("2600e882 Old\n");
+        FunctionNames fn;
+        fn.Load();
+        fn.Rename(0x0600E882u, "");
+        Check(fn.All().empty() && !fn.HasName(0x2600E882u), "alias clear: no key left");
+        Check(fn.Save(), "alias clear: save");
+        FunctionNames back;
+        reload(back);
+        Check(back.All().empty(), "alias clear: after reload no key");
+        Check(back.NameOf(0x0600E882u) == "func_0x0600e882" && back.NameOf(0x2600E882u) == "func_0x0600e882",
+              "alias clear: the default name at both spellings");
+    }
+    // A file with different names at the cached and cache-through keys: the highest key wins everywhere
+    // (the engine registers the same one: Sh2DecompilerTests, TestAliasNamesAgreeWithPanels). A rename then
+    // leaves one key.
+    {
+        start("0600e882 Cached\n2600e882 Through\n");
+        FunctionNames fn;
+        fn.Load();
+        Check(fn.All().size() == 2, "alias conflict: load rewrites nothing");
+        Check(fn.NameOf(0x0600E882u) == "Through" && fn.NameOf(0x2600E882u) == "Through", "alias conflict: the highest key's name shows");
+        Check(fn.Visible().size() == 1 && fn.Visible().count(0x2600E882u) == 1, "alias conflict: only that name is visible to a name lookup");
+        uint32_t entry = 0;
+        Check(fn.FunctionContaining(0x0600E884u, entry) && fn.NameOf(entry) == "Through", "alias conflict: FunctionContaining agrees");
+        fn.Rename(0x0600E882u, "Edited");
+        Check(fn.All().size() == 1 && fn.NameOf(0x2600E882u) == "Edited", "alias conflict: a rename leaves one key");
+        Check(fn.Save(), "alias conflict: save");
+        FunctionNames back;
+        reload(back);
+        Check(back.All().size() == 1 && back.NameOf(0x0600E882u) == "Edited", "alias conflict: after reload one key");
+    }
+    // A high work RAM repeat as the stored key, read and edited through 06......
+    {
+        start("07f0e882 Repeat\n");
+        FunctionNames fn;
+        fn.Load();
+        Check(fn.NameOf(0x0600E882u) == "Repeat" && fn.NameOf(0x2600E882u) == "Repeat", "repeat: 07F0 key names 0600 and 2600");
+        uint32_t entry = 0;
+        Check(fn.FunctionContaining(0x0600E890u, entry) && entry == 0x0600E882u, "repeat: FunctionContaining gives the canonical entry");
+        fn.Rename(0x0600E882u, "Edited");
+        Check(fn.All().size() == 1 && fn.All().count(0x0600E882u) == 1, "repeat: the edit replaces the repeat key");
+        Check(fn.Save(), "repeat: save");
+        FunctionNames back;
+        reload(back);
+        Check(back.All().size() == 1 && back.NameOf(0x07F0E882u) == "Edited", "repeat: after reload, one key, seen through the repeat");
+        back.Rename(0x27F0E882u, "");
+        Check(back.Save(), "repeat: clear saved");
+        FunctionNames cleared;
+        reload(cleared);
+        Check(cleared.All().empty(), "repeat: a clear through another repeat leaves no key");
+    }
+    // Import keeps keys as the file has them, too; the lookup rule resolves the conflict.
+    {
+        start(nullptr);
+        FunctionNames fn;
+        fn.Load();
+        fn.Rename(0x0600E882u, "Mine");
+        std::ofstream("functest_alias_import.tmp", std::ios::binary) << "2600e882 Theirs\n";
+        Check(fn.Import("functest_alias_import.tmp") == 1, "import: one row");
+        Check(fn.All().size() == 2 && fn.NameOf(0x0600E882u) == "Theirs", "import: both keys kept, the highest wins");
+        std::remove("functest_alias_import.tmp");
+    }
+    // An address CanonicalAddress refuses is its own family of one.
+    {
+        start(nullptr);
+        FunctionNames fn;
+        fn.Load();
+        fn.Rename(0xC000E882u, "onchip");
+        Check(fn.NameOf(0xC000E882u) == "onchip" && !fn.HasName(0x0000E882u) && !fn.HasName(0x2000E882u),
+              "a refused address names only itself");
+    }
+    // The Rename Function field starts blank for an unnamed function, so confirming it cannot store a default.
+    {
+        FunctionNames fn;
+        Check(fn.UserName(0x0600E882u).empty(), "rename field: blank for an unnamed function");
+        fn.Rename(0x2600E882u, "Named");
+        Check(fn.UserName(0x0600E882u) == "Named", "rename field: the user's name through a mirror");
+    }
+    // A user name equal to another function's default spelling, arriving in an imported symbol file: the
+    // assembler's lookup refuses it and lists both addresses (the Rename dialog never saw it).
+    {
+        FunctionNames fn;
+        std::ofstream("functest_reserved.tmp", std::ios::binary) << "06001000 FUNC_0x0600E882\n";
+        Check(fn.Import("functest_reserved.tmp") == 1, "reserved import: the line is a name like any other");
+        uint32_t a = 0;
+        std::string err;
+        Check(!ResolveFunctionSymbol(fn.Visible(), "func_0x0600e882", a, err) && Has(err, "06001000") && Has(err, "0600E882"),
+              "reserved import: the lookup refuses the collision with both addresses");
+        std::remove("functest_reserved.tmp");
+    }
+    SetWorkFolder("");
+    RemoveFlatDirectory(kDir);
 }
 }  // namespace
 
@@ -174,7 +322,7 @@ int main()
     Check(fn.NameOf(0x0600AAAA) == "lower_hex_addr", "CRLF trimmed, uppercase hex");
     Check(fn.HasName(0x06001234) && !fn.HasName(0x06009999), "no-name row not stored");
     Check(!fn.HasName(0x06002000), "unseen address has no name");
-    Check(fn.NameOf(0x06002000) == "sub_002000", "unknown falls back to sub_XXXXXX");
+    Check(fn.NameOf(0x06002000) == "func_0x06002000", "unknown falls back to the default spelling");
 
     // A second import merges (and overrides) without dropping the first batch.
     Write("06001234 main_renamed\n0600BBBB extra\n");
@@ -189,6 +337,7 @@ int main()
 
     std::remove(kTmp);
     SaveAfterLoadPins();
+    AliasFamilyPins();
     if (gFail == 0) std::printf("All FunctionNames tests passed.\n");
     return gFail == 0 ? 0 : 1;
 }

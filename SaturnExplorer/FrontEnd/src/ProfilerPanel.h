@@ -27,7 +27,7 @@ public:
         bool live = false;            // a live emulator is the source
         bool hasCounters = false;     // ...and it produces profiler counters (SE_LIVE_CAP_PROFILER)
         bool canFunctions = false;    // ...and can attribute time to functions (a debugger build)
-        // Display name of the function entered at 'address' ("sub_06004000" or the user's name).
+        // Display name of the function entered at 'address' ("func_0x06004000" or the user's name).
         std::function<std::string(uint32_t address)> functionName;
         // Entry of the function a raw-PC range (its 16-byte start) on 'cpu' belongs to, when the
         // caller can PROVE it (see Debug/RawPcFolder.h); false leaves the range listed as "at ...".

@@ -359,7 +359,7 @@ void App::Initialize()
     // Branch targets and absolute PC-relative operands in the assembler may be function names. Read at call time, so a
     // rename made after this line is seen.
     mAssemblyPanel.SetSymbolResolver([this](const std::string& name, uint32_t& addr, std::string& err)
-                                     { return ResolveFunctionSymbol(mFunctionNames.All(), name, addr, err); });
+                                     { return ResolveFunctionSymbol(mFunctionNames.Visible(), name, addr, err); });
     LoadSettings();                // panel visibility, data dir, emulator paths
 
     mWatchPanel.LoadSession();     // restore the session's watch list, if any
@@ -3524,8 +3524,7 @@ void App::UpdateDecompiler(IPlatform& platform)
     if (req.rename)
     {
         mRenameAddr = req.renameAddr;
-        std::snprintf(mRenameBuf, sizeof(mRenameBuf), "%s",
-                      mFunctionNames.HasName(req.renameAddr) ? mFunctionNames.NameOf(req.renameAddr).c_str() : "");
+        std::snprintf(mRenameBuf, sizeof(mRenameBuf), "%s", mFunctionNames.UserName(req.renameAddr).c_str());
         mRenameOpen = true;
     }
     if (req.boundsChanged)
@@ -5128,15 +5127,9 @@ void App::DrawProfiler()
     host.hasCounters = host.live && LiveHas(SE_LIVE_CAP_PROFILER);
     host.canFunctions = host.live && LiveHas(SE_LIVE_CAP_PROF_FUNCTIONS);
 #endif
-    // The profiler's addresses are the 27 bus bits; work-RAM code is named and shown at its
-    // cached mirror, which for 0x06...... and 0x002..... is the same number.
-    // A name stored under the cache-through spelling (0x2.......) still names the cached address.
-    host.functionName = [this](uint32_t address)
-    {
-        if (!mFunctionNames.HasName(address) && mFunctionNames.HasName(address | 0x20000000u))
-            return mFunctionNames.NameOf(address | 0x20000000u);
-        return mFunctionNames.NameOf(address);
-    };
+    // The profiler's addresses are the 27 bus bits. NameOf looks a name up across the function's
+    // mirrors, so one stored under the cache-through spelling (0x2.......) names the cached address.
+    host.functionName = [this](uint32_t address) { return mFunctionNames.NameOf(address); };
     host.goToCode = [this](int cpu, uint32_t address)
     {
         mAssemblyPanel.GoTo(cpu, address);
@@ -5189,7 +5182,7 @@ void App::DrawProfiler()
                     --it;
                     const uint32_t s = *it;
                     if (canon - s <= decomp::kMaxFunctionSpan &&
-                        (!found || (s & 0x0FFFFFFFu) > (best & 0x0FFFFFFFu)))
+                        (!found || s > best))   // both canonical: FunctionContaining returns a family
                     {
                         best = s;
                         found = true;
@@ -5531,7 +5524,7 @@ void App::GoToFrame(const CallStackFrame& fr)
 
 // Name a frame after its function only when there is a function to name. A stack walk recovers
 // return addresses, which sit inside the caller rather than at its entry, so calling one
-// "sub_06XXXXXX" invents a function that starts mid-body -- and, worse, invites a rename that
+// "func_0x06xxxxxx" invents a function that starts mid-body -- and, worse, invites a rename that
 // files a user's label under an address that is not an entry point. Where the entry is unknown
 // the label says where the frame is instead.
 std::string App::FrameLabel(const CallStackFrame& fr) const
@@ -5785,9 +5778,7 @@ void App::DrawCallStack(IPlatform& platform)
                 if (ImGui::MenuItem("Rename Function...", nullptr, false, fr.functionKnown))
                 {
                     mRenameAddr = fr.functionAddress;
-                    std::snprintf(mRenameBuf, sizeof(mRenameBuf), "%s",
-                                  mFunctionNames.HasName(fr.functionAddress)
-                                      ? mFunctionNames.NameOf(fr.functionAddress).c_str() : "");
+                    std::snprintf(mRenameBuf, sizeof(mRenameBuf), "%s", mFunctionNames.UserName(fr.functionAddress).c_str());
                     mRenameOpen = true;
                 }
                 ImGui::Separator();
@@ -5890,7 +5881,9 @@ void App::DrawRenameFunctionModal()
     if (ImGui::BeginPopupModal("Rename Function", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
     {
         ImGui::Text("Function at %08X", mRenameAddr);
-        if (NameDialogBody(mRenameBuf, sizeof(mRenameBuf)) == NameDialogResult::Ok)
+        // A reserved spelling of another function's address would make a name the assembler refuses.
+        const auto refuse = [this](const char* text) { return ReservedNameConflict(text, mRenameAddr); };
+        if (NameDialogBody(mRenameBuf, sizeof(mRenameBuf), refuse) == NameDialogResult::Ok)
         {
             mFunctionNames.Rename(mRenameAddr, mRenameBuf);
             SaveFunctionNames();

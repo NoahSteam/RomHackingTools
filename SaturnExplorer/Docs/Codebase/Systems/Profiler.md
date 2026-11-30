@@ -282,8 +282,8 @@ the keys; the 64 hottest go on the wire and the rest are summed into `fn_other_c
 
 The Functions tab folds a raw-PC bucket into a function row only when it is **proven** to belong to it
 ([RawPcFolder.h](../../../FrontEnd/src/Debug/RawPcFolder.h)). The candidate is the nearest declared entry at or
-below the bucket, within `decomp::kMaxFunctionSpan`: a name (`FunctionNames::FunctionContaining`, either
-mirror) or a start the user set (`FunctionBounds`, "Set Function Start Here"). The decompiler's function
+below the bucket, within `decomp::kMaxFunctionSpan`: a name (`FunctionNames::FunctionContaining`, any
+mirror; the entry it returns is canonical) or a start the user set (`FunctionBounds`, "Set Function Start Here"). The decompiler's function
 finder is not consulted: it needs a snapshot, and this runs in the draw path. The proof is one control-flow
 walk from the entry to the end of the bucket ([CodeFlow.h](../../../FrontEnd/src/Debug/CodeFlow.h)
 `ReachedWords`, the walk the Call Stack uses for frame 0), and **every** halfword of the 16 bytes must be in

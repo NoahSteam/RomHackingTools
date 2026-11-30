@@ -291,7 +291,10 @@ void TestEndToEnd()
           "and so are the captured bytes");
     Check(FileExists("saturn_functions.txt") == functionsFileBefore && FileExists("assembly_comments.txt") == commentsFileBefore,
           "no store file was created in the working directory");
-    Check(world.names.NameOf(0x06004010) == "UserNamedThis" && !world.names.HasName(0x26004010), "the user's own name is untouched (the response's rename was only previewed)");
+    // One stored key, and the user's name at every spelling of the function (names fold mirrors on lookup).
+    Check(world.names.NameOf(0x06004010) == "UserNamedThis" && world.names.NameOf(0x26004010) == "UserNamedThis" &&
+              world.names.All().size() == 1 && world.names.All().count(0x06004010) == 1,
+          "the user's own name is untouched (the response's rename was only previewed)");
 
     // The response is stale against a new capture: the code changed.
     const OwnedCapture liveLater(LiveCapture(0x77, 13));
