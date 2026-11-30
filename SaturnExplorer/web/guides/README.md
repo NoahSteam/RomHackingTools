@@ -19,6 +19,8 @@ guides (audio, VDP1, VDP2). Edit the content here.
   Help > Memory Reference (web) opens it.
 - `debugging-reference.html` — the Breakpoints, Tracepoints, Access Log, Call Stack, Registers, Watch and
   Log panels, with screenshots from `img/debugging/`. Help > Debugging Reference (web) opens it.
+- `memory-tools-reference.html` — RAM Search, Memory Compare, Data Search and Structs, with screenshots from
+  `img/memory-tools/`. Help > Memory Tools Reference (web) opens it.
 
 The panel reference pages share one shell (styles, sidebar, section order); start a new one as a copy of
 `profiler-reference.html`. Each has a Help-menu entry, listed in `PanelGuideList()` in

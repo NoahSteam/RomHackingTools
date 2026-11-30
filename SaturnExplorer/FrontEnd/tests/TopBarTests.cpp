@@ -418,6 +418,7 @@ static void TestNativeMenuIdDecoding()
         CHECK(std::string(PanelGuideList()[2].page) == "decompiler-reference.html");
         CHECK(std::string(PanelGuideList()[3].page) == "memory-reference.html");
         CHECK(std::string(PanelGuideList()[4].page) == "debugging-reference.html");
+        CHECK(std::string(PanelGuideList()[5].page) == "memory-tools-reference.html");
     }
 
     // The list counts bound the variable-length groups, so an id past the end of a list
