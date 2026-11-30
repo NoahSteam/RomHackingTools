@@ -1390,6 +1390,14 @@ void StructPanel::DrawViews()
     mHeaderDone = false;
     // A copy: rows edit the library (label, count, delete) while this loop runs.
     const std::vector<StructView> views = mLib.Views();
+    // Nothing to show: say how to get something, rather than leave an empty header row.
+    if (views.empty() && mBroken.empty())
+    {
+        ImGui::TextDisabled(mLib.Structs().empty()
+            ? "No structs yet. Click Definitions... to describe one, then + View to show it at an address."
+            : "No views. Click + View, or choose View as Struct... in a Watch row's menu.");
+        return;
+    }
     EnsureViewsTable();
     for (const StructView& v : views) DrawViewRoot(v);
     const std::vector<BrokenView> broken = mBroken;
