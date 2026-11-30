@@ -49,3 +49,14 @@ Memory tools (RAM Search, Memory Compare, Data Search, Structs)
 -"data directory" is worded several ways across menus and messages. Pick one.
 -App.cpp passes a bool as an int destination argument somewhere in the memory-tools code (reported by
  the Windows bot in REPLY-32.5). Find and fix.
+
+Open pull requests
+-PR #80 "Link model steps 2 and 2b; area 3 round 42" (branch claude/link-model-step2, opened 2026-11-22,
+ 40 files, about +4000 lines, touches the vendored Ghidra engine). Not ready to merge:
+  -it conflicts with master: merge master into the branch and resolve;
+  -the fix for the review finding (the "lent" corpus run did not enable lending, fixed in b32a2a23) was
+   never rechecked;
+  -CI was green, but on the old base: rerun it after the merge;
+  -its own description lists open items: the game-corpus census rows have not been run, area 3 round 42
+   was not clean (A3-286 open), and the trust test's out-of-memory sweep was narrowed to skip
+   allocations that already fail on master (A7-347).
