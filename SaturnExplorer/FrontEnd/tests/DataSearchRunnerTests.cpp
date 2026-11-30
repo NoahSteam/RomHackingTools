@@ -82,6 +82,10 @@ void TestOneSearchDelivered()
     Check(out.destination == 7, "it carries the request's routing tag");
     Check(!out.cancelled, "an uninterrupted search is not cancelled");
     Check(!out.summary.empty(), "and has a summary to display");
+    // Counts in words, not "0 match(es) in 0 file(s)".
+    Check(out.summary.find("(es)") == std::string::npos && out.summary.find("(s)") == std::string::npos,
+          "the summary has no (es) / (s) plurals");
+    Check(out.summary.find("0 matches in 0 files") != std::string::npos, "the summary reads 0 matches in 0 files");
     Check(!runner.Running(), "the runner is idle again");
     Check(!runner.Poll(out), "and does not deliver the same outcome twice");
 }
