@@ -71,3 +71,14 @@ Decompiler: function start finder
  one; the Profiler row is named after the entry that was called. Both are correct, but they read as a
  mismatch.
 -img/profiler/functions-rawpc-tooltip.png shows the old tooltip text; retake on V1.
+
+Tests
+-SaturnExplorerV3BenchClientTests (Integration/Validation/V3/BenchClientTests.cpp, TestStreamAttributionOn)
+ fails now and then on the macOS CI runner: one sample is dropped from the server ring during the
+ measured window (lost_server_ring_window=1, seq_missing_window=1), the run is marked invalid, and six
+ checks that assume a loss-free run fail. Seen twice in a row on PR #96 on commits that only add a
+ document; the same code passes on master. The 80-frame window took about a second there, so the
+ reader was starved. The bench is right to call the run invalid; the test should not need a loaded
+ CI machine to deliver every sample. Make the test's own stream loss-proof (a ring large enough for
+ the whole window, or pace the publisher on the reader), or have it retry a run the bench itself
+ reports as invalid for loss. Do not relax the loss checks.
