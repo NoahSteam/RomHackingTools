@@ -29,8 +29,9 @@ public:
         bool canFunctions = false;    // ...and can attribute time to functions (a debugger build)
         // Display name of the function entered at 'address' ("sub_06004000" or the user's name).
         std::function<std::string(uint32_t address)> functionName;
-        // Entry of the function containing 'pc', when the caller can find one.
-        std::function<bool(uint32_t pc, uint32_t* entry)> functionContaining;
+        // Entry of the function a raw-PC range (its 16-byte start) on 'cpu' belongs to, when the
+        // caller can PROVE it (see Debug/RawPcFolder.h); false leaves the range listed as "at ...".
+        std::function<bool(int cpu, uint32_t range, uint32_t* entry)> functionContaining;
         std::function<void(int cpu, uint32_t address)> goToCode;      // show in SH-2 Assembly
         std::function<void(uint32_t address)> goToMemory;             // show in Memory
         // The caller's monotonic clock in seconds (the same clock that stamped the records), or negative

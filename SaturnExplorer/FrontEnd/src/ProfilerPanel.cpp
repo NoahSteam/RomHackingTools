@@ -905,8 +905,9 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
         return;
     }
 
-    // Fold raw-PC buckets into the function that contains them, when the host can find it, so a
-    // function is one row however its time was recorded.
+    // Fold raw-PC buckets into the function that contains them, when the host can prove it, so a
+    // function is one row however its time was recorded: a folded bucket's cycles join the row of
+    // the function's own recorded calls, keyed by entry and CPU.
     struct Row { uint32_t address; bool slave; bool known; uint64_t cycles; };
     std::vector<Row> rows;
     std::unordered_map<uint64_t, size_t> index;
@@ -918,7 +919,7 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
         {
             uint32_t entry = 0;
             // Work RAM code is addressed through the cached mirror everywhere else in the tool.
-            if (host.functionContaining(address, &entry)) { address = entry & SE_PERF_FN_ADDR_MASK; known = true; }
+            if (host.functionContaining(f.Slave() ? 1 : 0, address, &entry)) { address = entry & SE_PERF_FN_ADDR_MASK; known = true; }
         }
         const uint64_t k = (static_cast<uint64_t>(address) << 2) | (f.Slave() ? 2u : 0u) | (known ? 1u : 0u);
         auto it = index.find(k);
@@ -953,7 +954,19 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
         ImGui::TableSetupColumn("Cycles/frame", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Share", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("##bar", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableHeadersRow();
+        // The header row by hand, so the Function header can say how to read the rows: a user read an
+        // "at" row and the "sub_" rows under it as a parent and its children.
+        ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+        for (int c = 0; c < 5; ++c)
+        {
+            if (!ImGui::TableSetColumnIndex(c)) continue;
+            ImGui::TableHeader(ImGui::TableGetColumnName(c));
+            if (c == 0)
+                ImGui::SetItemTooltip("Each row is a separate function or code range, sorted by its own time;\n"
+                                      "rows are not nested, and a row's time does not include the rows below it.\n"
+                                      "sub_XXXXXX: an unnamed function entered at that address.\n"
+                                      "at XXXXXXXX: a 16-byte range of code whose function the profiler does not know.");
+        }
         const double top = rows.empty() ? 1.0 : static_cast<double>(std::max<uint64_t>(rows[0].cycles, 1));
         for (size_t i = 0; i < rows.size(); ++i)
         {
@@ -976,7 +989,9 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
                 host.goToCode(r.slave ? 1 : 0, r.address);
             if (!r.known)
                 ImGui::SetItemTooltip("No recorded call names this code (it was already running when\n"
-                                      "profiling began), so it is listed by a 16-byte range of its PC.");
+                                      "profiling began), so it is listed by a 16-byte range of its PC.\n"
+                                      "It joins a named function only once that function's code is\n"
+                                      "proven to run through the whole range.");
             ImGui::TableNextColumn(); ImGui::TextUnformatted(r.slave ? "Slave" : "Master");
             ImGui::TableNextColumn(); ImGui::TextUnformatted(Count(static_cast<double>(r.cycles) * perFrame).c_str());
             ImGui::TableNextColumn();

@@ -37,3 +37,45 @@ Other
 -"Saved to slot" logs one frame number and the load reports another two frames later.
 -The status bar message buffer truncates long saved paths (the Log line is complete).
 -Memory panel: with Auto Refresh off, rows not read yet show "--", the same as unmapped memory.
+
+Memory tools (RAM Search, Memory Compare, Data Search, Structs)
+-Structs: Apply, Import and save rebuild the definitions text and drop the user's comments.
+-Placeholders: "Search ROM / Files" and "Archive Explorer" in the Windows menu, and the disabled
+ "Compare" / "Bookmarks" toolbar buttons. Implement or remove.
+-Memory Compare is listed for every source but needs live rewind. Disable it with a reason elsewhere.
+-RAM Search: a value with the wrong sign for the chosen type silently never matches. Say so.
+-Data Search: the 256-matches-per-file cap, the fallback past 4096 bytes from SH-2 Assembly and a file
+ that cannot be read are all silent. Report each.
+-"data directory" is worded several ways across menus and messages. Pick one.
+-App.cpp passes a bool as an int destination argument somewhere in the memory-tools code (reported by
+ the Windows bot in REPLY-32.5). Find and fix.
+
+Open pull requests
+-PR #80 "Link model steps 2 and 2b; area 3 round 42" (branch claude/link-model-step2, opened 2026-11-22,
+ 40 files, about +4000 lines, touches the vendored Ghidra engine). Not ready to merge:
+  -it conflicts with master: merge master into the branch and resolve;
+  -the fix for the review finding (the "lent" corpus run did not enable lending, fixed in b32a2a23) was
+   never rechecked;
+  -CI was green, but on the old base: rerun it after the merge;
+  -its own description lists open items: the game-corpus census rows have not been run, area 3 round 42
+   was not clean (A3-286 open), and the trust test's out-of-memory sweep was narrowed to skip
+   allocations that already fail on master (A7-347).
+
+Naming
+-Function names print two ways: "sub_00E754" (FunctionNames::NameOf: six digits, the leading 06 dropped)
+ beside "at 0600E700" (eight digits). They read as unrelated addresses when they are 0x54 apart. The
+ format is shared by the Call Stack, the decompiler and saved names, so change it everywhere at once.
+
+Decompiler: function start finder
+-"Goto Decompiled Function" can open a function that does not contain the address. Shining Force 3,
+ slave wait loop: asked for 0600C0F0, it opened func_0x0600b754, a 12-instruction function that returns
+ at 0600B76A; about 40 returns and 20 other function entries lie between. The true start is 0600C0B8,
+ which follows a literal pool (C082-C0B6) and is only ever reached through a pointer (0601F686).
+ Cause: FindFunctionContaining (Sh2FunctionFinder.cpp, "useKnown"): when the backward rts scan fails
+ (here: the pool after the rts at C07E does not decode), the nearest known entry is taken without the
+ Reaches check. Fix: keep a known entry only if Reaches != No, otherwise report "not found" -- or better,
+ take the first address after the pool as the start. Naming 0600C0B8 makes it decompile correctly.
+-A function with two entry points (0600E868 falls into 0600E882, both called) decompiles as the outer
+ one; the Profiler row is named after the entry that was called. Both are correct, but they read as a
+ mismatch.
+-img/profiler/functions-rawpc-tooltip.png shows the old tooltip text; retake on V1.

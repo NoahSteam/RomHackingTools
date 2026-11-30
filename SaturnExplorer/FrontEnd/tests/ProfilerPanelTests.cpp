@@ -103,7 +103,15 @@ struct Rig
     uint32_t goAddr = 0;
     int clears = 0;
 
-    Rig()
+    // The functions every frame attributes; the default is a named master function, a slave
+    // function and a raw-PC range on the master.
+    static std::vector<PerfFrame::Fn> DefaultFns()
+    {
+        return { { 0x06004000u, 90000 }, { 0x06010000u | SE_PERF_FN_SLAVE, 30000 },
+                 { SE_PERF_FN_RAW_PC | 0x06020040u, 12000 } };
+    }
+
+    explicit Rig(const std::vector<PerfFrame::Fn>& fns = DefaultFns())
     {
         host.live = host.hasCounters = host.canFunctions = true;
         host.functionName = [](uint32_t a)
@@ -136,8 +144,7 @@ struct Rig
             f.c[SE_PERF_DMA_LEVEL_BYTES] = 8192;
             f.c[SE_PERF_DMA_ROUTE_BYTES + SE_PERF_BUS_CPU * 3 + SE_PERF_BUS_B] = 8192;
             f.functions = true;
-            f.fns = { { 0x06004000u, 90000 }, { 0x06010000u | SE_PERF_FN_SLAVE, 30000 },
-                      { SE_PERF_FN_RAW_PC | 0x06020040u, 12000 } };
+            f.fns = fns;
             model.Push(f);
         }
         std::vector<uint8_t> ram(4096, 0);
@@ -1031,6 +1038,70 @@ void TestGameFpsAndSpeedScrubbedNewest()
     CHECK(!Drawn("paused"));
 }
 
+// Raw-PC ranges fold into the function the host proves they belong to: their cycles join that
+// function's own recorded row (one row, keyed by entry and CPU), master and slave never merge, and
+// a range the host does not prove stays "at ...".
+void TestFunctionsFoldRawPc()
+{
+    {
+    Rig rig;
+    std::vector<int> askedCpu;
+    rig.host.functionContaining = [&](int cpu, uint32_t range, uint32_t* entry)
+    {
+        askedCpu.push_back(cpu);
+        if (cpu == 0 && range == 0x06020040u) { *entry = 0x06004000u; return true; }
+        return false;
+    };
+    ImGuiHarness harness([&] { rig.Draw(); });
+    harness.Settle();
+    ClickAt(harness, Where("Functions"));
+    harness.Settle();
+    CHECK(!Drawn("at 06020040"));
+    CHECK(Drawn("UpdatePlayer"));
+    CHECK(Drawn("102.0 k"));          // 90,000 recorded + 12,000 folded, per frame
+    CHECK(!Drawn("90.0 k"));          // not a second UpdatePlayer row
+    CHECK(!askedCpu.empty() && askedCpu.back() == 0);
+    }
+    {
+    // The same range and entry on both CPUs: two rows, each with its own CPU's cycles.
+    Rig rig({ { 0x06004000u, 90000 }, { SE_PERF_FN_RAW_PC | 0x06020040u, 12000 },
+              { SE_PERF_FN_RAW_PC | SE_PERF_FN_SLAVE | 0x06020040u, 40000 } });
+    rig.host.functionContaining = [](int, uint32_t range, uint32_t* entry)
+    {
+        if (range == 0x06020040u) { *entry = 0x06004000u; return true; }
+        return false;
+    };
+    ImGuiHarness harness([&] { rig.Draw(); });
+    harness.Settle();
+    ClickAt(harness, Where("Functions"));
+    harness.Settle();
+    CHECK(Drawn("102.0 k"));          // master: 90,000 + 12,000
+    CHECK(Drawn("40.0 k"));           // slave: its own range only
+    CHECK(!Drawn("at 06020040"));
+    }
+    {
+    // Not proven: the range keeps its own row and the "at" label.
+    Rig rig;
+    rig.host.functionContaining = [](int, uint32_t, uint32_t*) { return false; };
+    ImGuiHarness harness([&] { rig.Draw(); });
+    harness.Settle();
+    ClickAt(harness, Where("Functions"));
+    harness.Settle();
+    CHECK(Drawn("at 06020040"));
+    CHECK(Drawn("90.0 k"));
+
+    // The Function header says how to read the rows: independent, and what "sub_" and "at" mean.
+    const ImVec2 head = Where("Function");
+    CHECK(head.x >= 0.0f);
+    // A tooltip on an item waits for the pointer to rest (ImGuiHoveredFlags_ForTooltip): hover a while.
+    for (int i = 0; i < 10; ++i) harness.Hover(head);
+    if (!Tip("rows are not nested")) std::printf("tips: %s\n", TipDump().c_str());
+    CHECK(Tip("rows are not nested"));
+    CHECK(Tip("sub_XXXXXX: an unnamed function entered at that address."));
+    CHECK(Tip("whose function the profiler does not know"));
+    }
+}
+
 int main()
 {
     TestGameFpsAndSpeedRows();
@@ -1049,6 +1120,7 @@ int main()
     TestBusTab();
     TestMemoryTab();
     TestFunctionsTab();
+    TestFunctionsFoldRawPc();
     TestWindowCoverageBothOrders();
     TestSlaveCoverageBothOrders();
     TestMixedWireBothOrders();

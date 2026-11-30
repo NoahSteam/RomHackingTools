@@ -925,6 +925,15 @@ if(BUILD_TESTING)
         PRIVATE FrontEnd/src ${CMAKE_CURRENT_SOURCE_DIR}/Integration/Common)
     add_test(NAME SaturnExplorerProfilerHookModelTests COMMAND SaturnExplorerProfilerHookModelTests)
 
+    # Which function a Profiler raw-PC range is proven to belong to: every halfword reached by flow
+    # from a declared entry, a cache per (CPU, range), and a per-frame bound on the proofs run.
+    add_executable(SaturnExplorerRawPcFolderTests
+        FrontEnd/tests/RawPcFolderTests.cpp
+        FrontEnd/src/Debug/RawPcFolder.cpp
+    )
+    target_include_directories(SaturnExplorerRawPcFolderTests PRIVATE FrontEnd/src)
+    add_test(NAME SaturnExplorerRawPcFolderTests COMMAND SaturnExplorerRawPcFolderTests)
+
     add_executable(SaturnExplorerProfilerPanelTests
         FrontEnd/tests/ProfilerPanelTests.cpp
         FrontEnd/src/ProfilerPanel.cpp
@@ -2332,6 +2341,7 @@ if(WIN32)
         FrontEnd/src/Debug/AccessLog.cpp
         FrontEnd/src/Debug/ProfilerModel.cpp
         FrontEnd/src/ProfilerPanel.cpp
+        FrontEnd/src/Debug/RawPcFolder.cpp
         FrontEnd/src/Debug/M68kDisasm.cpp
         FrontEnd/src/Disc/IsoFs.cpp
         FrontEnd/src/Disc/DiscImage.cpp
@@ -2431,6 +2441,7 @@ elseif(EMSCRIPTEN)
         FrontEnd/src/Debug/AccessLog.cpp
         FrontEnd/src/Debug/ProfilerModel.cpp
         FrontEnd/src/ProfilerPanel.cpp
+        FrontEnd/src/Debug/RawPcFolder.cpp
         FrontEnd/src/Debug/M68kDisasm.cpp
         FrontEnd/src/Disc/IsoFs.cpp
         FrontEnd/src/Disc/DiscImage.cpp
@@ -2556,6 +2567,7 @@ else()
             FrontEnd/src/Debug/AccessLog.cpp
             FrontEnd/src/Debug/ProfilerModel.cpp
             FrontEnd/src/ProfilerPanel.cpp
+            FrontEnd/src/Debug/RawPcFolder.cpp
             FrontEnd/src/Debug/M68kDisasm.cpp
             FrontEnd/src/Disc/IsoFs.cpp
             FrontEnd/src/Disc/DiscImage.cpp

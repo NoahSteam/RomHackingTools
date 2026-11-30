@@ -7,6 +7,7 @@
 #include <map>
 
 #include "AddressNameLine.h"
+#include "Debug/CodeFlow.h"
 #include "Decompiler/Sh2FunctionFinder.h"
 #include "FileRead.h"
 #include "FileWrite.h"
@@ -375,56 +376,6 @@ void CallStack::ReconcileHeuristicTail(int cpu, const se_sh2_regs& regs, IMemory
         }
 }
 
-namespace
-{
-// Whether control entering at offset 0 of 'code' (big-endian SH-2 words) can arrive at offset 'target'
-// without leaving [0, target]. Follows fall-through and the branches whose target is in the opcode;
-// a return, or a jump through a register (jmp, braf: a tail call or a switch), ends that path after
-// its delay slot. So code that sits after a function's last return or tail branch is NOT reached,
-// while code after an early return that a conditional branch skips is.
-bool FlowReaches(const std::vector<uint8_t>& code, uint32_t target)
-{
-    if (target & 1u) return false;
-    const uint32_t words = target / 2;
-    std::vector<uint8_t> seen(words + 1, 0);
-    std::vector<uint32_t> work(1, 0u);
-    auto push = [&](int64_t offset) {
-        if (offset < 0 || offset > static_cast<int64_t>(target) || (offset & 1)) return;   // leaves the span
-        const uint32_t w = static_cast<uint32_t>(offset) / 2;
-        if (!seen[w]) { seen[w] = 1; work.push_back(static_cast<uint32_t>(offset)); }
-    };
-    seen[0] = 1;
-    while (!work.empty())
-    {
-        const uint32_t at = work.back();
-        work.pop_back();
-        if (at == target) return true;
-        const unsigned op = (static_cast<unsigned>(code[at]) << 8) | code[at + 1];
-        const int64_t here = at;
-        if (op == 0x000Bu || op == 0x002Bu || (op & 0xF0FFu) == 0x402Bu || (op & 0xF0FFu) == 0x0023u)
-        {
-            // rts, rte, jmp @Rn, braf Rn: only the delay slot still runs here.
-            if (here + 2 == static_cast<int64_t>(target)) return true;
-        }
-        else if ((op & 0xF000u) == 0xA000u)   // bra: delay slot, then the target
-        {
-            if (here + 2 == static_cast<int64_t>(target)) return true;
-            const int64_t disp = (op & 0x800u) ? static_cast<int64_t>(op & 0xFFFu) - 0x1000 : (op & 0xFFFu);
-            push(here + 4 + disp * 2);
-        }
-        else if ((op & 0xF900u) == 0x8900u)   // bt (89), bf (8B), bt/s (8D), bf/s (8F)
-        {
-            const int64_t disp = (op & 0x80u) ? static_cast<int64_t>(op & 0xFFu) - 0x100 : (op & 0xFFu);
-            push(here + 4 + disp * 2);
-            push(here + 2);   // fall-through (for bt/s and bf/s this is the delay slot, which runs on)
-        }
-        else
-            push(here + 2);   // everything else, calls included, comes back to the next instruction
-    }
-    return false;
-}
-}  // namespace
-
 void CallStack::ResolveCurrentFrame(int cpu, const FunctionNames& names, IMemoryBackend& mem)
 {
     std::vector<CallStackFrame>& frames = mFrames[Idx(cpu)];
@@ -446,7 +397,7 @@ void CallStack::ResolveCurrentFrame(int cpu, const FunctionNames& names, IMemory
         if (!mem.Connected()) return;
         const std::vector<MemoryReadResult> code = mem.ReadMemoryBatch({{pc - distance, distance}});
         if (code.size() != 1 || !code[0].success || code[0].bytes.size() < distance) return;
-        if (!FlowReaches(code[0].bytes, distance)) return;
+        if (!codeflow::Reaches(code[0].bytes, distance)) return;
     }
     f0.functionAddress = entry;
     f0.functionKnown = true;
