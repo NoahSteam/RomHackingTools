@@ -129,7 +129,11 @@ void SaveAfterLoadPins()
         std::string err;
         fn.Load(&err);
         Check(fn.Import("game.map", &err) == 0 && Has(err, "not merged"), "A9-19: a merge that would pass the ceiling is refused with a message");
-        Check(fn.NameOf(0x06100000u) == "func_0x06100000", "A9-19: and nothing of it was merged");
+        // 0x06100000 is a high work RAM repeat of 0x06000000, which the user's own file names: with names
+        // following the function across aliases the default no longer shows there. Nothing merged means
+        // no key from the map is stored and the user's own name is still the one that shows.
+        Check(fn.All().count(0x06100000u) == 0 && fn.All().size() == 24000u, "A9-19: and nothing of it was merged");
+        Check(fn.NameOf(0x06100000u) == "renamed_0" + std::string(200, 'x'), "A9-19: the user's name still shows through the repeat");
     }
     // A9-28: the mode is kept; a read-only file is not replaced.
     {
