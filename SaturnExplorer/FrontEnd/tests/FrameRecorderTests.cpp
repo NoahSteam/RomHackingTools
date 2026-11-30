@@ -476,17 +476,37 @@ int main()
         Check(r4.SelectFrame(23, nullptr, &ds), "selected frame 23");
         FrameRecorder::Scratch prev;
         uint64_t prevNo = 0;
-        Check(r4.DecompressPrevious(23, 7, prev, &prevNo) && prevNo == 21,
+        Check(r4.DecompressPrevious(23, prev, &prevNo) && prevNo == 21,
               "the frame before 23 is the one recorded before it (21), not 22");
         Check(!prev.vdp1.empty() && prev.vdp1[100] == 0x11, "it holds frame 21's bytes");
         uint8_t shown = 0;
         Check(ds.read_vdp1_vram(ds.user, 100, &shown, 1) == 1 && shown == 0x12,
               "the selected frame on screen is untouched");
-        Check(!r4.DecompressPrevious(20, 7, prev, &prevNo), "the oldest frame has none before it");
-        Check(!r4.DecompressPrevious(22, 7, prev, &prevNo), "a frame not in the ring has none");
-        Check(!r4.DecompressPrevious(21, 8, prev, &prevNo), "nor one on another timeline");
-        Check(r4.PreviousFrameOf(23, 7) == 21 && r4.PreviousFrameOf(20, 7) == 0,
+        Check(!r4.DecompressPrevious(20, prev, &prevNo), "the oldest frame has none before it");
+        Check(!r4.DecompressPrevious(22, prev, &prevNo), "a frame not in the ring has none");
+        Check(r4.PreviousFrameOf(23) == 21 && r4.PreviousFrameOf(20) == 0,
               "PreviousFrameOf follows the same rules");
+
+        // Play From Here keeps the frame it resumes from and records on under a new timeline: the
+        // first frame after it still has that frame before it.
+        std::fill(st.vdp1.begin(), st.vdp1.end(), static_cast<uint8_t>(0x20));
+        se_begin_frame(vctx);
+        Check(CaptureFrame(r4, vctx, 24, 8), "captured the first frame of the new timeline");
+        Check(r4.PreviousFrameOf(24) == 23, "the frame before crosses the resume's change of timeline");
+
+        // DecodeFrame + ReadOnlySource read a frame through a context of its own, as recorded, while
+        // the selection (frame 23 above) stays what the scrub view reads.
+        FrameRecorder::DecodedFrame decoded;
+        Check(r4.DecodeFrame(21, decoded) && decoded.frameNumber == 21 && decoded.owner == nullptr,
+              "DecodeFrame decodes frame 21");
+        se_data_source ro;
+        FrameRecorder::ReadOnlySource(decoded, &ro);
+        uint8_t got = 0;
+        Check(ro.read_vdp1_vram(ro.user, 100, &got, 1) == 1 && got == 0x11 && !ro.write_main_ram,
+              "its read-only source serves frame 21's bytes and takes no writes");
+        Check(ds.read_vdp1_vram(ds.user, 100, &shown, 1) == 1 && shown == 0x12,
+              "and the selection still serves frame 23");
+        Check(!r4.DecodeFrame(22, decoded), "a frame not in the ring is not decoded");
 
         // A cache of a decoded frame is keyed by the generation too: a reconnect or a new run records
         // the same frame numbers on the same timeline again, with other bytes.

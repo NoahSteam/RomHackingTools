@@ -821,8 +821,8 @@ void ProfilerPanel::DrawMemoryTab(const MemoryPoolTracker& pools, const Host& ho
     }
     else if (basis == Basis::NoPreviousFrame)
     {
-        changedText = "This recorded frame is the oldest one kept, or the frame before it is from "
-                      "another timeline, so there is nothing to compare it with and nothing is marked.";
+        changedText = "This recorded frame is the oldest one kept, so there is nothing to compare it "
+                      "with and nothing is marked.";
         changedNote = nullptr;
     }
     Swatch(ColStall(), changedLabel);
@@ -905,8 +905,8 @@ void ProfilerPanel::DrawMemoryTab(const MemoryPoolTracker& pools, const Host& ho
                 host.diffPrevFrame(mBlockMenuAddress);
             ImGui::SetItemTooltip("%s", refusal.empty()
                 ? "Compare this frame with the frame recorded before it in Memory Compare, opened at this "
-                  "block, and in your diff tool when one is set (Settings > Diff...). This replaces the "
-                  "compare markers A and B."
+                  "block, and in your diff tool when one is set (Settings > Diff...). Both are compared as "
+                  "recorded, without edits. This replaces the compare markers A and B."
                 : refusal.c_str());
             if (host.goToMemory && ImGui::MenuItem("Open in Memory")) host.goToMemory(mBlockMenuAddress);
             ImGui::EndPopup();

@@ -775,7 +775,8 @@ void MemoryPoolTracker::Feed(size_t index, const char* name, uint32_t base, cons
         for (uint32_t i = 0; i < len; ++i) h = (h ^ p[i]) * 16777619u;
         const bool changed = t.primed && h != t.hashes[b];
         t.hashes[b] = h;
-        uint8_t cell = u.cells[b];
+        // Unprimed (a first sample, or one after Compare): no earlier marks to fade from.
+        uint8_t cell = t.primed ? u.cells[b] : 0;
         if (changed) { cell = 255; ++u.changedBlocks; }
         else if (cell > 1) cell = static_cast<uint8_t>(cell > 17 ? cell - 16 : 1);   // fade
         if (uniform) { if (!changed) cell = 0; }

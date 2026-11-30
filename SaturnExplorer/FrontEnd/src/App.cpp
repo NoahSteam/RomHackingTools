@@ -2006,8 +2006,6 @@ void App::BuildUI(IPlatform& platform)
 #endif
     ScopedContextSwap contextSwap(&mContext, view);
 #ifdef SE_ENABLE_LIVE
-    // Before any panel draws: it moves the scrub context to the frame before and back.
-    if (mDiffPrevAddress != ~0ull) PumpDiffPrevFrame();
     {
         // A stack built for one frame is not the stack of another: rebuild on every change of
         // the scrubbed frame, and on entering or leaving the scrub.
@@ -2724,24 +2722,7 @@ uint64_t App::CompareDiffSideFrame(CompareMarkers::Slot slot) const
 #ifdef SE_ENABLE_LIVE
 bool App::MarkCompareFrame(CompareMarkers::Slot slot)
 {
-    std::shared_ptr<const MemSnapshot> snap = CaptureShownFrame();
-    if (!snap) return false;
-    if (!mCompare.Set(slot, std::move(snap)))
-    {
-        mCompareStatus = "The memory source changed while capturing.";
-        return false;
-    }
-    mCompareStatus.clear();
-    return true;
-}
-
-std::shared_ptr<const MemSnapshot> App::CaptureShownFrame()
-{
-    auto fail = [this](const std::string& why) -> std::shared_ptr<const MemSnapshot>
-    {
-        mCompareStatus = why;
-        return nullptr;
-    };
+    auto fail = [this](const std::string& why) { mCompareStatus = why; return false; };
     if (!mbHasData || !mMemBackend.Connected()) return fail("No memory source is loaded.");
     if (mRestoreOutstanding > 0 || mRestoreUnconfirmable) return fail("A restore is still in progress.");
 
@@ -2771,7 +2752,9 @@ std::shared_ptr<const MemSnapshot> App::CaptureShownFrame()
     std::shared_ptr<const MemSnapshot> snap =
         CaptureSnapshot(mMemBackend, mCompare.Origin(frameNo, !showingScrub), guard, &error);
     if (!snap) return fail("Could not capture the frame: " + error + ".");
-    return snap;
+    if (!mCompare.Set(slot, std::move(snap))) return fail("The memory source changed while capturing.");
+    mCompareStatus.clear();
+    return true;
 }
 #endif
 
@@ -2800,61 +2783,68 @@ void App::OpenCompare()
 #ifdef SE_ENABLE_LIVE
 // Diff Prev Frame is Compare Memory with the two markers chosen for the user: A the frame recorded just
 // before the shown one, B the shown one. Only on a recorded frame, since the live view has no "frame
-// before" the recorder can show, and only when that frame is still in the ring on the same timeline.
+// before" the recorder holds.
 std::string App::DiffPrevFrameRefusal() const
 {
     if (!ScrubViewUp() || mScrubShownFrame == 0) return "Scrub to a recorded frame first.";
-    if (mRecorder.PreviousFrameOf(mScrubShownFrame, mScrubShownTimeline) == 0)
-        return "No earlier recorded frame on this timeline to compare with.";
+    if (mRecorder.PreviousFrameOf(mScrubShownFrame) == 0)
+        return "This is the oldest recorded frame; there is no frame before it.";
     return std::string();
 }
 
-// Mark the frame before as A and the shown frame as B, exactly as the transport's Mark A / Mark B would,
-// then compare: the Memory Compare panel opens on the block that was clicked, and a configured diff tool
-// gets the two frames as well (OpenCompare). Runs with the scrub context on screen, before the panels
-// draw: it shows the frame before just long enough to snapshot it, then puts the shown frame back.
-void App::PumpDiffPrevFrame()
+// A snapshot of recorded frame 'frameNo' as recorded -- without any edits staged on it, which is what a
+// frame comparison is of (MarkCompareFrame refuses an edited frame for the same reason) -- read through a
+// context of its own over a copy the recorder decodes, so the frame on screen, the Memory panel's edit in
+// progress and the decompiler's view are not touched. Null with the reason in 'error'.
+std::shared_ptr<const MemSnapshot> App::SnapshotRecordedFrame(uint64_t frameNo, std::string* error)
 {
-    const uint32_t address = static_cast<uint32_t>(mDiffPrevAddress);
-    mDiffPrevAddress = ~0ull;
-    // mCompareStatus is the one error channel, as for the transport's own Mark and Compare.
-    if (DiffPrevFrameReady(address)) return;
-    mLog.Error("Diff Prev Frame: " + mCompareStatus);
+    FrameRecorder::DecodedFrame frame;
+    if (!mRecorder.DecodeFrame(frameNo, frame))
+    {
+        *error = "frame " + std::to_string(frameNo) + " has left the rewind history or could not be decoded";
+        return nullptr;
+    }
+    se_data_source ds;
+    FrameRecorder::ReadOnlySource(frame, &ds);
+    se_config cfg{};
+    cfg.abi_version = SE_ABI_VERSION;
+    se_context* ctx = se_create(&ds, &cfg);
+    if (!ctx)
+    {
+        *error = "no context could be made over frame " + std::to_string(frameNo);
+        return nullptr;
+    }
+    se_begin_frame(ctx);
+    ContextBackend backend(&ctx);
+    std::shared_ptr<const MemSnapshot> snap = CaptureSnapshot(backend, mCompare.Origin(frameNo, false), nullptr, error);
+    se_destroy(ctx);
+    return snap;
 }
 
-// The steps of PumpDiffPrevFrame; false with the reason in mCompareStatus.
-bool App::DiffPrevFrameReady(uint32_t address)
+// Capture both frames, then set both markers and compare: the Memory Compare panel opens on the block
+// that was clicked, and a configured diff tool gets the two frames as well (OpenCompare). Nothing is set
+// unless both captures succeed, so a refusal leaves the user's markers and comparison as they were.
+void App::DiffPrevFrame(uint32_t address)
 {
-    mCompareStatus = DiffPrevFrameRefusal();
-    if (!mCompareStatus.empty()) return false;
+    std::string error = DiffPrevFrameRefusal();
     const uint64_t shown = mScrubShownFrame;
-    const uint64_t before = mRecorder.PreviousFrameOf(shown, mScrubShownTimeline);
-    // Both frames are captured before either marker is set: a refusal (the frame before has edits, say)
-    // must leave the user's markers, and the comparison they describe, as they were.
-    std::shared_ptr<const MemSnapshot> b = CaptureShownFrame();
-    if (!b) return false;
-    mScrubTargetFrame = before;
-    std::shared_ptr<const MemSnapshot> a;
-    if (!RefreshScrubContext() || mScrubShownFrame != before)
-        mCompareStatus = "Frame " + std::to_string(before) + " could not be shown.";
-    else
-        a = CaptureShownFrame();
-    mScrubTargetFrame = shown;   // back to the frame the user was on, whatever happened
-    RefreshScrubContext();
-    if (!a) return false;
-    // Both were stamped in this session and epoch moments ago, so Set takes both or neither.
-    if (!mCompare.Set(CompareMarkers::A, std::move(a)) || !mCompare.Set(CompareMarkers::B, std::move(b)))
+    const uint64_t before = error.empty() ? mRecorder.PreviousFrameOf(shown) : 0;
+    std::shared_ptr<const MemSnapshot> a, b;
+    if (error.empty()) a = SnapshotRecordedFrame(before, &error);
+    if (a) b = SnapshotRecordedFrame(shown, &error);
+    // Both were stamped in this session and epoch just now, so Set takes both or neither.
+    if (b && (!mCompare.Set(CompareMarkers::A, std::move(a)) || !mCompare.Set(CompareMarkers::B, std::move(b))))
+        error = "the memory source changed while capturing";
+    if (!error.empty())
     {
-        mCompareStatus = "The memory source changed while capturing.";
-        return false;
+        mCompareStatus = "Diff Prev Frame: " + error + ".";
+        mLog.Error(mCompareStatus);
+        return;
     }
-
     OpenCompare();
-    if (!mCompareStatus.empty()) return false;
     RegionRef ref;
-    if (Resolve(address, &ref)) mMemoryCompare.GoTo(ref);
+    if (mCompareStatus.empty() && Resolve(address, &ref)) mMemoryCompare.GoTo(ref);
     mLog.Info("Compared frame " + std::to_string(before) + " (A) with frame " + std::to_string(shown) + " (B)");
-    return true;
 }
 #endif
 
@@ -5207,7 +5197,7 @@ void App::UpdateProfiler()
             mPoolPrevTimeline = mScrubShownTimeline;
             mPoolPrevGeneration = mRecorder.Generation();
             mPoolPrevFrame = 0;
-            if (!mRecorder.DecompressPrevious(mScrubShownFrame, mScrubShownTimeline, mPoolPrev, &mPoolPrevFrame))
+            if (!mRecorder.DecompressPrevious(mScrubShownFrame, mPoolPrev, &mPoolPrevFrame))
                 mPoolPrevFrame = 0;
         }
         mPoolTracker.SetChangeBasis(mPoolPrevFrame != 0 ? MemoryPoolTracker::ChangeBasis::PreviousFrame
@@ -5265,7 +5255,7 @@ void App::DrawProfiler()
     };
 #ifdef SE_ENABLE_LIVE
     host.diffPrevFrameRefusal = [this] { return DiffPrevFrameRefusal(); };
-    host.diffPrevFrame = [this](uint32_t address) { mDiffPrevAddress = address; };
+    host.diffPrevFrame = [this](uint32_t address) { DiffPrevFrame(address); };
 #endif
     // Scrubbed back: the Profiler shows that frame's record, found by identity. The timeline comes
     // from the recorded frame (0 = unknown, which can never match).

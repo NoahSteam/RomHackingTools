@@ -819,9 +819,11 @@ void TestPoolCompareFrames()
     t.Compare(0, "High work RAM", 0x06000000u, f11.data(), nullptr, size);
     CHECK(t.Pool(0).changedBlocks == 0 && t.Pool(0).cells[0] == 1 && t.Pool(0).usedBlocks == 256);
 
-    // A live Sample of the same slot afterwards starts over: Compare left no hashes to fade from.
+    // A live Sample of the same slot afterwards starts over, counts and marks alike: Compare's
+    // full-strength marks must not fade on as "changed recently".
+    t.Compare(0, "High work RAM", 0x06000000u, f11.data(), f10.data(), size);
     t.Sample(0, "High work RAM", 0x06000000u, f10.data(), size);
-    CHECK(t.Pool(0).changedBlocks == 0);
+    CHECK(t.Pool(0).changedBlocks == 0 && t.Pool(0).cells[0] == 1 && t.Pool(0).cells[5] == 1);
 }
 
 // ---- Scrubbed view: find a record by identity, windows that end at it ----

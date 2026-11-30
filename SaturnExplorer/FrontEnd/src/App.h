@@ -386,13 +386,11 @@ private:
     void DrawVdp2Table();
     void DrawTransportBar();   // prev/play/scrub/next, at the bottom of the VDP Output view
     bool MarkCompareFrame(CompareMarkers::Slot slot);   // snapshot the shown frame as marker A or B
-    // The snapshot MarkCompareFrame takes, without setting a marker; null with the reason in mCompareStatus.
-    std::shared_ptr<const MemSnapshot> CaptureShownFrame();
     // Profiler Memory tab > Diff Prev Frame: why the scrubbed frame cannot be diffed against the frame
-    // recorded before it ("" when it can), and the request itself, run at the next frame's pump.
+    // recorded before it ("" when it can), and the diff itself, opened at 'address'.
     std::string DiffPrevFrameRefusal() const;
-    void        PumpDiffPrevFrame();
-    bool        DiffPrevFrameReady(uint32_t address);
+    void        DiffPrevFrame(uint32_t address);
+    std::shared_ptr<const MemSnapshot> SnapshotRecordedFrame(uint64_t frameNo, std::string* error);
     void OpenCompare();                                 // diff the two markers and show the panel
     void ClearCompare();                                // drop the markers and the diff
     void ResetCompareSession();                         // a different emulator run or source
@@ -988,9 +986,6 @@ private:
     bool             mOpenRecordingSettings = false;
     bool             mOpenDiffSettings = false;      // request to open the Diff Tool modal
     bool             mLaunchDiffRequested = false;   // Compare Memory chose the external tool; run it this frame
-    // Profiler > Diff Prev Frame, run at the next frame's pump: the block it was asked on, shown in
-    // Memory Compare (~0 = nothing asked; addresses are 32-bit).
-    uint64_t         mDiffPrevAddress = ~0ull;
     std::string      mDiffExe;                       // "" = the built-in Memory Compare panel
     std::string      mDiffArgs;                      // template with {a}/{b}; see DiffTool.h
     char             mDiffExeEdit[512] = {};         // edit buffers for the modal

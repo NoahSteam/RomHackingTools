@@ -122,14 +122,36 @@ public:
     // whatever now sits at its old index. 'outIndex' (optional) gets the index it was found at.
     bool SelectFrame(uint64_t frameNo, size_t* outIndex, se_data_source* out);
 
-    // Decompress the frame recorded just before the one numbered 'frameNo' into 'out' -- a caller's
-    // buffer, not the Select scratch, so the frame on screen is untouched. 'prevFrame' gets its number,
-    // which is frameNo - 1 only when no frame was dropped in between. False when 'frameNo' is not in
-    // the ring or is its oldest frame, when the frame before it is on another timeline (0 = unknown
-    // matches anything), or when it does not decode. Recorded bytes only: no edits are laid over them.
-    bool DecompressPrevious(uint64_t frameNo, uint32_t timeline, Scratch& out, uint64_t* prevFrame) const;
-    // The number of that same frame before, or 0 when there is none (the rules of DecompressPrevious).
-    uint64_t PreviousFrameOf(uint64_t frameNo, uint32_t timeline) const;
+    // A recorded frame decoded for reading: its regions and register images. The recorder's own
+    // selection (Select) is one; a caller can decode another (DecodeFrame) and read it through a context
+    // of its own (ReadOnlySource), leaving the selection -- the frame on screen -- untouched.
+    struct DecodedFrame
+    {
+        Scratch               scratch;
+        uint64_t              frameNumber = 0;
+        uint32_t              timeline = 0;
+        std::vector<uint16_t> vdp1Regs, vdp2Regs;   // by hw offset >> 1; empty = the frame had none
+        se_sh2_regs           sh2[2] = {};
+        bool                  hasSh2[2] = { false, false };
+        se_scsp_slot          slots[SE_SCSP_SLOT_COUNT] = {};
+        int                   slotCount = 0;
+        FrameRecorder*        owner = nullptr;      // the recorder whose selection this is (its edit sink)
+    };
+
+    // Decode the frame numbered 'frameNo' into 'out', as recorded (no edits laid over it). False when it
+    // is not in the ring or does not decode.
+    bool DecodeFrame(uint64_t frameNo, DecodedFrame& out) const;
+    // A read-only data source over 'f', which must outlive the context made from it.
+    static void ReadOnlySource(const DecodedFrame& f, se_data_source* out);
+
+    // The frame recorded just before the one numbered 'frameNo', or 0 when that is the oldest in the
+    // ring or not in it. It is frameNo - 1 unless the recorder dropped frames in between. Within one
+    // Generation() the ring only ever holds a continuous history: a jump the app did not record clears
+    // it, and Play From Here keeps the frame it resumes from and drops the ones after, so the frame
+    // before is the real predecessor even across that resume's change of timeline.
+    uint64_t PreviousFrameOf(uint64_t frameNo) const;
+    // Decompress that frame's regions into 'out' (a caller's buffer); 'prevFrame' gets its number.
+    bool DecompressPrevious(uint64_t frameNo, Scratch& out, uint64_t* prevFrame) const;
     // Moves on every Clear() and TruncateAfter(): a frame number and timeline name the same recorded
     // bytes only within one generation (a reconnect or a new run reuses both). For caches of decoded frames.
     uint64_t Generation() const { return mGeneration.load(std::memory_order_acquire); }
@@ -141,9 +163,9 @@ public:
     // The frame number of what the last successful Select() decompressed; 0 if that Select was
     // refused or nothing is selected. Use this, not FrameNumber(index), to name the frame in the
     // scratch: the ring evicts from the front, so an index goes stale. UI thread only.
-    uint64_t SelectedFrameNumber() const { return mSelFrameNumber; }
+    uint64_t SelectedFrameNumber() const { return mSel.frameNumber; }
     // The timeline stamped on that same frame (0 = unknown). With the number it is the frame's key.
-    uint32_t SelectedFrameTimeline() const { return mSelTimeline; }
+    uint32_t SelectedFrameTimeline() const { return mSel.timeline; }
 
     // True when the ring holds the frame numbered 'frameNo' that was captured on 'timeline'. One
     // lookup under the lock: how App reconciles per-frame edits with what the ring still holds.
@@ -284,21 +306,16 @@ private:
     std::thread              mWorker;
     FrameLzScratch           mLzScratch;   // worker-owned match-finder scratch
 
-    // Scratch holding the currently-selected decompressed frame (UI thread only;
-    // read by the data-source callbacks below). Outlives the created context.
-    Scratch               mScratch;
+    // The currently-selected decompressed frame (UI thread only; read by the data-source callbacks
+    // below). Outlives the created context.
+    DecodedFrame          mSel;
     bool SelectImpl(const uint64_t* wantFrame, size_t i, size_t* outIndex, se_data_source* out);
     size_t FindFrame(uint64_t frameNo) const;   // mRingMtx held; mFrames.size() when absent
-    const Frame* FrameBefore(uint64_t frameNo, uint32_t timeline) const;   // mRingMtx held; see DecompressPrevious
-    uint64_t              mSelFrameNumber = 0;
-    uint32_t              mSelTimeline = 0;
-    std::vector<uint16_t> mSelVdp1Regs, mSelVdp2Regs;
-    se_sh2_regs           mSelSh2[2] = {};
-    bool                  mSelHasSh2[2] = { false, false };
-    se_scsp_slot          mSelSlots[SE_SCSP_SLOT_COUNT] = {};
-    int                   mSelSlotCount = 0;
+    const Frame* FrameBefore(uint64_t frameNo) const;   // mRingMtx held; see PreviousFrameOf
+    static bool DecodeInto(const Frame& f, DecodedFrame& out);   // false when a region does not decode
 
-    // Data-source callbacks (static; 'user' is this recorder).
+    // Data-source callbacks (static). 'user' is the DecodedFrame read; the edit ones reach the
+    // recorder through its owner.
     static size_t CbVdp1(void* u, uint32_t off, void* dst, size_t size);
     static size_t CbVdp2(void* u, uint32_t off, void* dst, size_t size);
     static size_t CbCram(void* u, uint32_t off, void* dst, size_t size);

@@ -656,17 +656,23 @@ History strips' marker at the record with exactly that identity.
   0), so stepping either way shows each frame's own writes. The basis is published as
   `ChangeBasis::PreviousFrame` with the compared frame's number, which the legend, heading line and
   cell tooltip name ("Changed from frame N"); N is more than one back when the recorder dropped
-  frames. The previous frame is compared as recorded, without its edits. The oldest frame in the ring,
-  or one whose predecessor is on another timeline, is `ChangeBasis::NoPreviousFrame`: nothing is marked.
-  A block's right-click menu offers **Diff Prev Frame** (`Host::diffPrevFrame` / `diffPrevFrameRefusal`):
-  `App::PumpDiffPrevFrame`, run at the next frame before the panels draw, captures the shown frame
-  (`CaptureShownFrame`, the snapshot Mark A/B takes), moves the scrub context to the frame before
-  (`mScrubTargetFrame` + `RefreshScrubContext`), captures it, moves back, and only then sets both
-  markers and calls `OpenCompare` (which also starts a configured diff tool), with the panel at the
-  clicked block. Both markers are replaced on success; a refusal leaves them as they were. The decoded
-  frame before (`mPoolPrev`) is keyed by frame, timeline and `FrameRecorder::Generation()`, so a
-  reconnect or new run that reuses frame numbers never compares against the old run's bytes. Refused on the live view, the oldest frame, a
-  frame whose predecessor is on another timeline, and (MarkCompareFrame's rule) a frame with edits.
+  frames. The previous frame is compared as recorded, without its edits. The oldest frame in the ring
+  is `ChangeBasis::NoPreviousFrame`: nothing is marked. "The frame before" is the ring's previous entry
+  (`FrameRecorder::PreviousFrameOf`) whatever its timeline: within one recorder `Generation()` the ring
+  is a continuous history, because a jump the app did not record clears it (`ClearRecordedFrames`) and
+  Play From Here keeps the frame it resumes from (`TruncateAfter`), so the first frame after a rewind
+  is diffed against that frame. The decoded frame before (`mPoolPrev`) is keyed by frame, timeline and
+  `Generation()`, so a reconnect or new run that reuses frame numbers never compares against the old
+  run's bytes. A later ordinary sample of a slot Compare filled starts with no marks (Compare leaves it
+  unprimed), so frame-compare marks never fade on as "changed recently".
+  A block's right-click menu offers **Diff Prev Frame** (`Host::diffPrevFrame` / `diffPrevFrameRefusal`,
+  `App::DiffPrevFrame`). Both frames are snapshotted **as recorded**, edits or not, through contexts of
+  their own (`App::SnapshotRecordedFrame`: `FrameRecorder::DecodeFrame` into a caller-owned
+  `DecodedFrame`, `ReadOnlySource`, `se_create`, `ContextBackend`, `CaptureSnapshot`), so the frame on
+  screen, an edit being typed in the Memory panel and the decompiler's view are untouched. Only when
+  both snapshots exist are markers A (the frame before) and B (the shown frame) set and `OpenCompare`
+  called (which also starts a configured diff tool), with the panel at the clicked block; a failure
+  leaves the markers as they were. Refused on the live view and the oldest frame.
 - **Capacity.** The scrub history is `mRecordSeconds` (5..30, `kMaxRecordSeconds`) x 60 = up to 1,800
   frames (also bounded by the recorder's byte cap). The frame recorder drops frames while its
   compressor is behind (on a real machine its 1,800 entries spanned ~2,640 emulated frames), while the

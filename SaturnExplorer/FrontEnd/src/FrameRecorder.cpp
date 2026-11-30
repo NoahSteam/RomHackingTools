@@ -258,8 +258,8 @@ void FrameRecorder::Clear()
     mWaitingBytes = 0;
     mBytes = 0;
     mLastCaptured = 0;
-    mSelFrameNumber = 0;
-    mSelTimeline = 0;
+    mSel.frameNumber = 0;
+    mSel.timeline = 0;
     mBlocksReceived = mBlocksInvalid = mBlocksNoFrame = mNewestBlock = 0;
 }
 
@@ -297,27 +297,23 @@ bool FrameRecorder::SelectFrame(uint64_t frameNo, size_t* outIndex, se_data_sour
     return SelectImpl(&frameNo, 0, outIndex, out);
 }
 
-const FrameRecorder::Frame* FrameRecorder::FrameBefore(uint64_t frameNo, uint32_t timeline) const
+const FrameRecorder::Frame* FrameRecorder::FrameBefore(uint64_t frameNo) const
 {
     const size_t i = FindFrame(frameNo);
-    if (i >= mFrames.size() || i == 0) return nullptr;
-    const Frame& before = mFrames[i - 1];
-    // A rewind replays frame numbers on a new timeline: the frame before is only "before" on the same one.
-    if (timeline != 0 && before.timelineId != 0 && before.timelineId != timeline) return nullptr;
-    return &before;
+    return i < mFrames.size() && i > 0 ? &mFrames[i - 1] : nullptr;
 }
 
-uint64_t FrameRecorder::PreviousFrameOf(uint64_t frameNo, uint32_t timeline) const
+uint64_t FrameRecorder::PreviousFrameOf(uint64_t frameNo) const
 {
     std::lock_guard<std::mutex> lk(mRingMtx);
-    const Frame* before = FrameBefore(frameNo, timeline);
+    const Frame* before = FrameBefore(frameNo);
     return before ? before->frameNumber : 0;
 }
 
-bool FrameRecorder::DecompressPrevious(uint64_t frameNo, uint32_t timeline, Scratch& out, uint64_t* prevFrame) const
+bool FrameRecorder::DecompressPrevious(uint64_t frameNo, Scratch& out, uint64_t* prevFrame) const
 {
     std::lock_guard<std::mutex> lk(mRingMtx);
-    const Frame* before = FrameBefore(frameNo, timeline);
+    const Frame* before = FrameBefore(frameNo);
     if (!before || !DecompressFrame(*before, out)) return false;
     if (prevFrame) *prevFrame = before->frameNumber;
     return true;
@@ -347,17 +343,17 @@ void FrameRecorder::OverlaySelected(const FrameEdits& edits)
     // Bus windows as the edit sink reports them (see CbEditVram / CbMain); sound RAM is by offset.
     struct Window { uint32_t base; std::vector<uint8_t>* bytes; };
     const Window windows[] = {
-        { 0x00200000u, &mScratch.wramLow  }, { 0x06000000u, &mScratch.wramHigh },
-        { 0x05C00000u, &mScratch.vdp1     }, { 0x05C80000u, &mScratch.vdp1Fb   },
-        { 0x05E00000u, &mScratch.vdp2     }, { 0x05F00000u, &mScratch.cram     },
+        { 0x00200000u, &mSel.scratch.wramLow  }, { 0x06000000u, &mSel.scratch.wramHigh },
+        { 0x05C00000u, &mSel.scratch.vdp1     }, { 0x05C80000u, &mSel.scratch.vdp1Fb   },
+        { 0x05E00000u, &mSel.scratch.vdp2     }, { 0x05F00000u, &mSel.scratch.cram     },
     };
     for (const StagedPoke& p : edits.Pokes())
     {
         if (p.isSound)
         {
-            if (p.addr < mScratch.soundRam.size())
-                std::memcpy(mScratch.soundRam.data() + p.addr, p.bytes.data(),
-                            (std::min)(p.bytes.size(), mScratch.soundRam.size() - p.addr));
+            if (p.addr < mSel.scratch.soundRam.size())
+                std::memcpy(mSel.scratch.soundRam.data() + p.addr, p.bytes.data(),
+                            (std::min)(p.bytes.size(), mSel.scratch.soundRam.size() - p.addr));
             continue;
         }
         for (const Window& w : windows)
@@ -382,8 +378,8 @@ bool FrameRecorder::SelectImpl(const uint64_t* wantFrame, size_t i, size_t* outI
 {
     // Cleared first, so any refusal below reports "nothing selected" (a failed decode leaves the
     // scratch half-decoded).
-    mSelFrameNumber = 0;
-    mSelTimeline = 0;
+    mSel.frameNumber = 0;
+    mSel.timeline = 0;
     if (!out)
     {
         return false;
@@ -396,43 +392,10 @@ bool FrameRecorder::SelectImpl(const uint64_t* wantFrame, size_t i, size_t* outI
             return false;
         }
         if (outIndex) *outIndex = i;
-        const Frame& f = mFrames[i];
-        if (!DecompressFrame(f, mScratch))
-        {
-            return false;
-        }
-        mSelFrameNumber = f.frameNumber;
-        mSelTimeline = f.timelineId;
-        mSelVdp1Regs = f.vdp1Regs;
-        mSelVdp2Regs = f.vdp2Regs;
-        mSelSh2[0] = f.sh2[0]; mSelSh2[1] = f.sh2[1];
-        mSelHasSh2[0] = f.hasSh2[0]; mSelHasSh2[1] = f.hasSh2[1];
-        mSelSlotCount = f.slotCount;
-        std::memcpy(mSelSlots, f.slots, sizeof(mSelSlots));
+        if (!DecodeInto(mFrames[i], mSel)) return false;
     }
-
-    std::memset(out, 0, sizeof(*out));
-    out->abi_version = SE_ABI_VERSION;
-    // Sound caps are advertised unconditionally, like SE_CAP_SH2_REGS above and the live
-    // driver: when the recorded frame carried no sound data the CbSoundRam/CbScspSlots
-    // callbacks return 0/empty, which HardwareSnapshot treats the same as an absent cap. (The
-    // scrub context latches its capabilities at se_create, so an unconditional set also avoids
-    // a first-frame-empty frame turning the sound panels off for the whole session.)
-    out->capabilities = SE_CAP_VDP1_VRAM | SE_CAP_VDP2_VRAM | SE_CAP_CRAM |
-                        SE_CAP_MAIN_RAM | SE_CAP_VDP1_REGS | SE_CAP_VDP2_REGS |
-                        SE_CAP_VDP1_FB | SE_CAP_SH2_REGS | SE_CAP_SOUND_RAM | SE_CAP_SCSP_SLOTS;
-    out->user = this;
-    out->read_vdp1_vram = CbVdp1;
-    out->read_vdp2_vram = CbVdp2;
-    out->read_cram      = CbCram;
-    out->read_main_ram  = CbMain;
-    out->read_vdp1_fb   = CbVdp1Fb;
-    out->read_sound_ram = CbSoundRam;
-    out->read_vdp1_reg  = CbVdp1Reg;
-    out->read_vdp2_reg  = CbVdp2Reg;
-    out->has_regs       = CbHasRegs;   // the caps stay set for the session; this is per frame
-    out->read_sh2_regs  = CbSh2Regs;
-    out->read_scsp_slots = CbScspSlots;
+    mSel.owner = this;
+    ReadOnlySource(mSel, out);
     // When an edit sink is set (rewind supported), make the scrub source writable: edits to
     // Work/Sound RAM and VDP memory update the visible snapshot (Context::WriteVram) and are
     // forwarded to the App as pending pokes, to be replayed on top of the restored state when
@@ -448,15 +411,63 @@ bool FrameRecorder::SelectImpl(const uint64_t* wantFrame, size_t i, size_t* outI
     return true;
 }
 
+bool FrameRecorder::DecodeInto(const Frame& f, DecodedFrame& out)
+{
+    if (!DecompressFrame(f, out.scratch)) return false;
+    out.frameNumber = f.frameNumber;
+    out.timeline = f.timelineId;
+    out.vdp1Regs = f.vdp1Regs;
+    out.vdp2Regs = f.vdp2Regs;
+    out.sh2[0] = f.sh2[0]; out.sh2[1] = f.sh2[1];
+    out.hasSh2[0] = f.hasSh2[0]; out.hasSh2[1] = f.hasSh2[1];
+    out.slotCount = f.slotCount;
+    std::memcpy(out.slots, f.slots, sizeof(out.slots));
+    return true;
+}
+
+bool FrameRecorder::DecodeFrame(uint64_t frameNo, DecodedFrame& out) const
+{
+    std::lock_guard<std::mutex> lk(mRingMtx);
+    const size_t i = FindFrame(frameNo);
+    out.owner = nullptr;   // a caller's copy: read-only, nothing is staged through it
+    return i < mFrames.size() && DecodeInto(mFrames[i], out);
+}
+
+void FrameRecorder::ReadOnlySource(const DecodedFrame& f, se_data_source* out)
+{
+    std::memset(out, 0, sizeof(*out));
+    out->abi_version = SE_ABI_VERSION;
+    // Sound caps are advertised unconditionally, like SE_CAP_SH2_REGS above and the live
+    // driver: when the recorded frame carried no sound data the CbSoundRam/CbScspSlots
+    // callbacks return 0/empty, which HardwareSnapshot treats the same as an absent cap. (The
+    // scrub context latches its capabilities at se_create, so an unconditional set also avoids
+    // a first-frame-empty frame turning the sound panels off for the whole session.)
+    out->capabilities = SE_CAP_VDP1_VRAM | SE_CAP_VDP2_VRAM | SE_CAP_CRAM |
+                        SE_CAP_MAIN_RAM | SE_CAP_VDP1_REGS | SE_CAP_VDP2_REGS |
+                        SE_CAP_VDP1_FB | SE_CAP_SH2_REGS | SE_CAP_SOUND_RAM | SE_CAP_SCSP_SLOTS;
+    out->user = const_cast<DecodedFrame*>(&f);   // the read callbacks only read through it
+    out->read_vdp1_vram = CbVdp1;
+    out->read_vdp2_vram = CbVdp2;
+    out->read_cram      = CbCram;
+    out->read_main_ram  = CbMain;
+    out->read_vdp1_fb   = CbVdp1Fb;
+    out->read_sound_ram = CbSoundRam;
+    out->read_vdp1_reg  = CbVdp1Reg;
+    out->read_vdp2_reg  = CbVdp2Reg;
+    out->has_regs       = CbHasRegs;   // the caps stay set for the session; this is per frame
+    out->read_sh2_regs  = CbSh2Regs;
+    out->read_scsp_slots = CbScspSlots;
+}
+
 size_t FrameRecorder::CbEditMain(void* u, uint32_t address, const void* src, size_t size)
 {
-    FrameRecorder* r = static_cast<FrameRecorder*>(u);
+    FrameRecorder* r = static_cast<DecodedFrame*>(u)->owner;
     if (!r->mEditCb || !src || !size) return 0;
     return r->mEditCb(r->mEditUser, 0, address, static_cast<const uint8_t*>(src), size);
 }
 size_t FrameRecorder::CbEditSound(void* u, uint32_t offset, const void* src, size_t size)
 {
-    FrameRecorder* r = static_cast<FrameRecorder*>(u);
+    FrameRecorder* r = static_cast<DecodedFrame*>(u)->owner;
     if (!r->mEditCb || !src || !size) return 0;
     return r->mEditCb(r->mEditUser, 1, offset, static_cast<const uint8_t*>(src), size);
 }
@@ -468,7 +479,7 @@ size_t FrameRecorder::CbEditSound(void* u, uint32_t offset, const void* src, siz
 size_t FrameRecorder::CbEditVram(void* u, se_vram_kind kind, uint32_t offset, const void* src,
                                  size_t size)
 {
-    FrameRecorder* r = static_cast<FrameRecorder*>(u);
+    FrameRecorder* r = static_cast<DecodedFrame*>(u)->owner;
     uint32_t base, len;
     switch (kind)
     {
@@ -752,68 +763,68 @@ void FrameRecorder::TruncateAfter(size_t i)
 
 size_t FrameRecorder::CbVdp1(void* u, uint32_t off, void* dst, size_t size)
 {
-    return CopyOut(static_cast<FrameRecorder*>(u)->mScratch.vdp1, off, dst, size);
+    return CopyOut(static_cast<const DecodedFrame*>(u)->scratch.vdp1, off, dst, size);
 }
 size_t FrameRecorder::CbVdp2(void* u, uint32_t off, void* dst, size_t size)
 {
-    return CopyOut(static_cast<FrameRecorder*>(u)->mScratch.vdp2, off, dst, size);
+    return CopyOut(static_cast<const DecodedFrame*>(u)->scratch.vdp2, off, dst, size);
 }
 size_t FrameRecorder::CbCram(void* u, uint32_t off, void* dst, size_t size)
 {
-    return CopyOut(static_cast<FrameRecorder*>(u)->mScratch.cram, off, dst, size);
+    return CopyOut(static_cast<const DecodedFrame*>(u)->scratch.cram, off, dst, size);
 }
 size_t FrameRecorder::CbMain(void* u, uint32_t addr, void* dst, size_t size)
 {
-    FrameRecorder* r = static_cast<FrameRecorder*>(u);
+    const Scratch& s = static_cast<const DecodedFrame*>(u)->scratch;
     if (addr >= 0x06000000u)
     {
-        return CopyOut(r->mScratch.wramHigh, addr - 0x06000000u, dst, size);
+        return CopyOut(s.wramHigh, addr - 0x06000000u, dst, size);
     }
     if (addr >= 0x00200000u)
     {
-        return CopyOut(r->mScratch.wramLow, addr - 0x00200000u, dst, size);
+        return CopyOut(s.wramLow, addr - 0x00200000u, dst, size);
     }
     return 0;
 }
 size_t FrameRecorder::CbVdp1Fb(void* u, uint32_t off, void* dst, size_t size)
 {
-    return CopyOut(static_cast<FrameRecorder*>(u)->mScratch.vdp1Fb, off, dst, size);
+    return CopyOut(static_cast<const DecodedFrame*>(u)->scratch.vdp1Fb, off, dst, size);
 }
 size_t FrameRecorder::CbSoundRam(void* u, uint32_t off, void* dst, size_t size)
 {
-    return CopyOut(static_cast<FrameRecorder*>(u)->mScratch.soundRam, off, dst, size);
+    return CopyOut(static_cast<const DecodedFrame*>(u)->scratch.soundRam, off, dst, size);
 }
 uint16_t FrameRecorder::CbVdp1Reg(void* u, uint32_t reg)
 {
-    const std::vector<uint16_t>& v = static_cast<FrameRecorder*>(u)->mSelVdp1Regs;
+    const std::vector<uint16_t>& v = static_cast<const DecodedFrame*>(u)->vdp1Regs;
     const size_t i = reg >> 1;
     return i < v.size() ? v[i] : 0;
 }
 int FrameRecorder::CbHasRegs(void* u, int vdp)
 {
-    const FrameRecorder* r = static_cast<FrameRecorder*>(u);
-    return vdp == 1 ? !r->mSelVdp1Regs.empty() : vdp == 2 ? !r->mSelVdp2Regs.empty() : 0;
+    const DecodedFrame* f = static_cast<const DecodedFrame*>(u);
+    return vdp == 1 ? !f->vdp1Regs.empty() : vdp == 2 ? !f->vdp2Regs.empty() : 0;
 }
 uint16_t FrameRecorder::CbVdp2Reg(void* u, uint32_t reg)
 {
-    const std::vector<uint16_t>& v = static_cast<FrameRecorder*>(u)->mSelVdp2Regs;
+    const std::vector<uint16_t>& v = static_cast<const DecodedFrame*>(u)->vdp2Regs;
     const size_t i = reg >> 1;
     return i < v.size() ? v[i] : 0;
 }
 int FrameRecorder::CbSh2Regs(void* u, int cpu, se_sh2_regs* out)
 {
     if (cpu < 0 || cpu > 1 || !out) { return 0; }
-    FrameRecorder* r = static_cast<FrameRecorder*>(u);
-    if (!r->mSelHasSh2[cpu]) { return 0; }   // frame predates SH-2 capture / absent
-    *out = r->mSelSh2[cpu];
+    const DecodedFrame* f = static_cast<const DecodedFrame*>(u);
+    if (!f->hasSh2[cpu]) { return 0; }   // frame predates SH-2 capture / absent
+    *out = f->sh2[cpu];
     return 1;
 }
 int FrameRecorder::CbScspSlots(void* u, se_scsp_slot out[SE_SCSP_SLOT_COUNT])
 {
-    FrameRecorder* r = static_cast<FrameRecorder*>(u);
-    if (!out || r->mSelSlotCount <= 0) { return 0; }
-    std::memcpy(out, r->mSelSlots, sizeof(se_scsp_slot) * r->mSelSlotCount);
-    return r->mSelSlotCount;
+    const DecodedFrame* f = static_cast<const DecodedFrame*>(u);
+    if (!out || f->slotCount <= 0) { return 0; }
+    std::memcpy(out, f->slots, sizeof(se_scsp_slot) * f->slotCount);
+    return f->slotCount;
 }
 
 }  // namespace sfe

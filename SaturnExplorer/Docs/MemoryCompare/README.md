@@ -35,7 +35,8 @@ Shortcut from the Profiler: on a recorded frame, right-click a block in the Memo
 **Diff Prev Frame**. It sets marker A to the frame recorded just before the shown one and B to the
 shown one (replacing any markers already set), then compares them as **Compare Memory...** does, with
 the panel opened at that block and the external diff tool started when one is set
-(`App::PumpDiffPrevFrame`).
+(`App::DiffPrevFrame`). Both frames are taken from the recording as recorded, so a frame with pending
+edits is not refused: its edits are simply not part of the comparison. The view is not moved.
 
 ## Design decisions
 
