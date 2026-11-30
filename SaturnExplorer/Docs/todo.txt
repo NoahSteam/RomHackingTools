@@ -4,3 +4,36 @@
 -Hex viewer/editor
 -Code viewer/editor
 -Code and register breakpoints
+
+Found while writing the panel guides (2026-11)
+----------------------------------------------
+Debugging panels
+-Breakpoint guards are applied on every keystroke and fail open: a half-typed guard (e.g. "r16 == 0") on an
+ enabled breakpoint stops the game. Apply a guard only when it is committed and valid, or keep the last
+ valid one while the text has an error. Same for tracepoints: OK saves a condition with an error and the
+ row then shows nothing.
+-{cycle} in tracepoint output always prints 0. Needs the emulator to send a cycle count (protocol change).
+-Tracepoint memory, in the output and in the condition, is read from the app's latest copy, up to about a
+ frame after the hit (DrainTraceEvents). Capture it at the hit on the emulator side.
+-Registers / Call Stack "Add to Watch" makes a Pointer watch at the address the register holds. Decide
+ what it should add (the register itself, or a plain value at that address) and name it accordingly.
+-Seen once, not reproduced: the Access Log logged "06010030 cmp/eq x1" for a write (the PC was probably
+ the interrupted instruction's), and a HALTED stop at the watched store after Continue while the Access
+ Log was watching.
+-A user breakpoint hit inside a call being stepped over (Step Over / Step Out in flight) is reported as
+ STEPPED, so the SH-2 Assembly row stays green. Needs a StepHaltMachine change.
+
+SH-2 Pseudocode
+-On a running game a freshly requested result is always "[stale: frame N]" on arrival, because the game
+ runs on for the frames the decompile takes. Consider marking it stale only when the function's own
+ bytes have changed.
+
+Launch
+-macOS and Linux cannot tell when the emulator the app launched is closed by hand
+ (IPlatform::LaunchedEmulatorRunning returns unknown there), so Launch still treats it as owned.
+
+Other
+-Recorded history keeps about every 2nd-3rd frame, so "Next frame" while scrubbed skips frame numbers.
+-"Saved to slot" logs one frame number and the load reports another two frames later.
+-The status bar message buffer truncates long saved paths (the Log line is complete).
+-Memory panel: with Auto Refresh off, rows not read yet show "--", the same as unmapped memory.

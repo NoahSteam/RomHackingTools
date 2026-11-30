@@ -7,6 +7,7 @@
 #include <map>
 
 #include "AddressNameLine.h"
+#include "Decompiler/Sh2FunctionFinder.h"
 #include "FileRead.h"
 #include "FileWrite.h"
 #include "StoreMerge.h"
@@ -87,6 +88,35 @@ bool FunctionNames::HasName(uint32_t address) const
 {
     auto it = mNames.find(address);
     return it != mNames.end() && !it->second.empty();
+}
+
+bool FunctionNames::FunctionContaining(uint32_t address, uint32_t& entry) const
+{
+    // Names are keyed by the address as the user or map wrote it, which may be the cached or the
+    // cache-through spelling of the same location; look at both and keep the nearer entry.
+    const uint32_t low = address & 0x0FFFFFFFu;
+    bool found = false;
+    uint32_t bestDistance = 0;
+    for (uint32_t region : {0x00000000u, 0x20000000u})
+    {
+        const uint32_t at = low | region;
+        auto it = mNames.upper_bound(at);
+        while (it != mNames.begin())
+        {
+            --it;
+            if (it->first < region || at - it->first > decomp::kMaxFunctionSpan) break;   // another mirror, or too far
+            if (it->second.empty()) continue;
+            const uint32_t distance = at - it->first;
+            if (!found || distance < bestDistance)
+            {
+                found = true;
+                bestDistance = distance;
+                entry = it->first;
+            }
+            break;
+        }
+    }
+    return found;
 }
 
 void FunctionNames::Rename(uint32_t address, const std::string& name)
@@ -343,6 +373,83 @@ void CallStack::ReconcileHeuristicTail(int cpu, const se_sh2_regs& regs, IMemory
                 mFrames[idx].back().currentAddress = mFrames[idx][mFrames[idx].size() - 2].returnAddress;
             first = false;
         }
+}
+
+namespace
+{
+// Whether control entering at offset 0 of 'code' (big-endian SH-2 words) can arrive at offset 'target'
+// without leaving [0, target]. Follows fall-through and the branches whose target is in the opcode;
+// a return, or a jump through a register (jmp, braf: a tail call or a switch), ends that path after
+// its delay slot. So code that sits after a function's last return or tail branch is NOT reached,
+// while code after an early return that a conditional branch skips is.
+bool FlowReaches(const std::vector<uint8_t>& code, uint32_t target)
+{
+    if (target & 1u) return false;
+    const uint32_t words = target / 2;
+    std::vector<uint8_t> seen(words + 1, 0);
+    std::vector<uint32_t> work(1, 0u);
+    auto push = [&](int64_t offset) {
+        if (offset < 0 || offset > static_cast<int64_t>(target) || (offset & 1)) return;   // leaves the span
+        const uint32_t w = static_cast<uint32_t>(offset) / 2;
+        if (!seen[w]) { seen[w] = 1; work.push_back(static_cast<uint32_t>(offset)); }
+    };
+    seen[0] = 1;
+    while (!work.empty())
+    {
+        const uint32_t at = work.back();
+        work.pop_back();
+        if (at == target) return true;
+        const unsigned op = (static_cast<unsigned>(code[at]) << 8) | code[at + 1];
+        const int64_t here = at;
+        if (op == 0x000Bu || op == 0x002Bu || (op & 0xF0FFu) == 0x402Bu || (op & 0xF0FFu) == 0x0023u)
+        {
+            // rts, rte, jmp @Rn, braf Rn: only the delay slot still runs here.
+            if (here + 2 == static_cast<int64_t>(target)) return true;
+        }
+        else if ((op & 0xF000u) == 0xA000u)   // bra: delay slot, then the target
+        {
+            if (here + 2 == static_cast<int64_t>(target)) return true;
+            const int64_t disp = (op & 0x800u) ? static_cast<int64_t>(op & 0xFFFu) - 0x1000 : (op & 0xFFFu);
+            push(here + 4 + disp * 2);
+        }
+        else if ((op & 0xF900u) == 0x8900u)   // bt (89), bf (8B), bt/s (8D), bf/s (8F)
+        {
+            const int64_t disp = (op & 0x80u) ? static_cast<int64_t>(op & 0xFFu) - 0x100 : (op & 0xFFu);
+            push(here + 4 + disp * 2);
+            push(here + 2);   // fall-through (for bt/s and bf/s this is the delay slot, which runs on)
+        }
+        else
+            push(here + 2);   // everything else, calls included, comes back to the next instruction
+    }
+    return false;
+}
+}  // namespace
+
+void CallStack::ResolveCurrentFrame(int cpu, const FunctionNames& names, IMemoryBackend& mem)
+{
+    std::vector<CallStackFrame>& frames = mFrames[Idx(cpu)];
+    if (frames.empty()) return;
+    CallStackFrame& f0 = frames.front();
+    // Only the PC-only row: a recorded call already carries its entry, and a caller row is not the PC.
+    if (f0.functionKnown || f0.returnRecorded || f0.confidence != FrameConfidence::Confirmed) return;
+    uint32_t entry = 0;
+    if (!names.FunctionContaining(f0.currentAddress, entry)) return;
+    // Names carry no sizes, so the nearest name below the PC may belong to an EARLIER function: with a
+    // partial symbol map an unnamed function inherits its neighbour's name, and the frame's Decompile,
+    // Go to Function, Rename and breakpoint would all act on the wrong function. Accept the name only
+    // when the code at that entry can actually run into the PC. Anything unresolved leaves the frame
+    // unnamed ("at <PC>", which acts on the PC): the safe side.
+    const uint32_t pc = f0.currentAddress;
+    const uint32_t distance = (pc & 0x0FFFFFFFu) - (entry & 0x0FFFFFFFu);
+    if (distance != 0)
+    {
+        if (!mem.Connected()) return;
+        const std::vector<MemoryReadResult> code = mem.ReadMemoryBatch({{pc - distance, distance}});
+        if (code.size() != 1 || !code[0].success || code[0].bytes.size() < distance) return;
+        if (!FlowReaches(code[0].bytes, distance)) return;
+    }
+    f0.functionAddress = entry;
+    f0.functionKnown = true;
 }
 
 void CallStack::SetConfirmed(int cpu, std::vector<CallStackFrame> frames)

@@ -183,6 +183,269 @@ void TestFrameZeroDoesNotClaimAnEntryPoint()
     CHECK(frames[0].returnAddress == regs.pr);
 }
 
+// Frame #0 takes the function the name store says the PC is in -- a loaded symbol file or a user
+// rename -- so it is labelled, navigated and renamed like the caller frames (App::FrameLabel names a
+// frame NameOf(functionAddress) once functionKnown). Reported from the app: PC at a symbol's exact
+// address, frame #0 still read "at 06002000".
+std::string LabelOf(const sfe::CallStackFrame& f, const sfe::FunctionNames& names)
+{
+    return f.functionKnown ? names.NameOf(f.functionAddress) : std::string("unnamed");
+}
+
+void TestFrameZeroNamedWhenPcIsAtASymbol()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc, "Main_Loop");
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    cs.ResolveCurrentFrame(0, names, mem);
+    const sfe::CallStackFrame& f0 = cs.Frames(0).front();
+    CHECK(f0.functionKnown);
+    CHECK(f0.functionAddress == Regs().pc);
+    CHECK(LabelOf(f0, names) == "Main_Loop");
+    CHECK(f0.currentAddress == Regs().pc);        // still the PC the stack was built from
+    CHECK(f0.returnAddress == Regs().pr);
+    CHECK(!f0.returnRecorded);                    // naming it does not make PR a recorded return
+    CHECK(f0.confidence == sfe::FrameConfidence::Confirmed);
+}
+
+void TestFrameZeroNamedWhenPcIsInsideANamedFunction()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc - 0x120, "Update");    // entry below the PC
+    names.Rename(Regs().pc - 0x4000, "Far");      // an older symbol must not win
+    names.Rename(Regs().pc + 0x10, "Later");      // one above the PC is a different function
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    cs.ResolveCurrentFrame(0, names, mem);
+    const sfe::CallStackFrame& f0 = cs.Frames(0).front();
+    CHECK(f0.functionKnown);
+    CHECK(f0.functionAddress == Regs().pc - 0x120);
+    CHECK(LabelOf(f0, names) == "Update");
+    CHECK(f0.currentAddress == Regs().pc);        // "At" stays the PC, "Func" is the entry
+}
+
+// A name has no size. With a partial map, the nearest name below the PC may be an earlier
+// function's: its return lies between that entry and the PC. Frame #0 must then stay unnamed, so
+// its Decompile / Go to Function / Rename / breakpoint keep acting on the PC, not the neighbour.
+void TestFrameZeroDoesNotInheritAnEarlierFunctionsName()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc - 0x10, "count_loop");
+    {
+        FakeMemory mem;
+        mem.PutU16(Regs().pc - 0x08, 0x000B);   // rts
+        mem.PutU16(Regs().pc - 0x06, 0x0009);   // its delay slot; the PC is past both
+        sfe::CallStack cs;
+        cs.Reconstruct(0, Regs(), mem);
+        cs.ResolveCurrentFrame(0, names, mem);
+        CHECK(!cs.Frames(0).front().functionKnown);
+    }
+    {
+        FakeMemory mem;
+        mem.PutU16(Regs().pc - 0x06, 0x002B);   // rte ends it too
+        sfe::CallStack cs;
+        cs.Reconstruct(0, Regs(), mem);
+        cs.ResolveCurrentFrame(0, names, mem);
+        CHECK(!cs.Frames(0).front().functionKnown);
+    }
+    {
+        FakeMemory mem;
+        mem.PutU16(Regs().pc - 0x02, 0x000B);   // the PC is in the rts's delay slot: still this function
+        sfe::CallStack cs;
+        cs.Reconstruct(0, Regs(), mem);
+        cs.ResolveCurrentFrame(0, names, mem);
+        CHECK(cs.Frames(0).front().functionKnown);
+        CHECK(cs.Frames(0).front().functionAddress == Regs().pc - 0x10);
+    }
+    {
+        FakeMemory mem;
+        mem.PutU16(Regs().pc, 0x000B);          // the PC is ON the return
+        sfe::CallStack cs;
+        cs.Reconstruct(0, Regs(), mem);
+        cs.ResolveCurrentFrame(0, names, mem);
+        CHECK(cs.Frames(0).front().functionKnown);
+    }
+}
+
+// The same question for the ways a function ends without a return, and for the early return that
+// does NOT end it.
+void TestFrameZeroNamingFollowsControlFlow()
+{
+    const uint32_t pc = Regs().pc;
+    const uint32_t entry = pc - 0x10;
+    sfe::FunctionNames names;
+    names.Rename(entry, "wrapper");
+    auto known = [&](FakeMemory& mem) {
+        sfe::CallStack cs;
+        cs.Reconstruct(0, Regs(), mem);
+        cs.ResolveCurrentFrame(0, names, mem);
+        return cs.Frames(0).front().functionKnown;
+    };
+    {
+        FakeMemory mem;                      // a tail branch over the PC: bra pc+0x20
+        mem.PutU16(entry, 0xA016);           // entry + 4 + 0x16*2 = entry + 0x30
+        mem.PutU16(entry + 2, 0x0009);
+        CHECK(!known(mem));
+    }
+    {
+        FakeMemory mem;                      // a tail call through a register
+        mem.PutU16(entry + 4, 0x402B);       // jmp @r0
+        mem.PutU16(entry + 6, 0x0009);
+        CHECK(!known(mem));
+    }
+    {
+        FakeMemory mem;                      // a switch: braf r0
+        mem.PutU16(entry + 4, 0x0023);
+        CHECK(!known(mem));
+    }
+    {
+        FakeMemory mem;                      // bra straight to the PC: still this function
+        mem.PutU16(entry, 0xA006);           // entry + 4 + 6*2 = entry + 0x10 = pc
+        mem.PutU16(entry + 2, 0x0009);
+        mem.PutU16(entry + 4, 0x000B);       // skipped: a return the flow never runs
+        CHECK(known(mem));
+    }
+    {
+        FakeMemory mem;                      // an early return that a conditional branch skips
+        mem.PutU16(entry, 0x8901);           // bt entry + 4 + 2 = entry + 6
+        mem.PutU16(entry + 2, 0x000B);       // rts
+        mem.PutU16(entry + 4, 0x0009);
+        CHECK(known(mem));
+    }
+    for (unsigned branch : {0x8B01u, 0x8D02u, 0x8F02u})   // bf, bt/s, bf/s skip it the same way
+    {
+        FakeMemory mem;
+        mem.PutU16(entry, static_cast<uint16_t>(branch));   // to entry + 6 (bf) or entry + 8 (the /s forms)
+        mem.PutU16(entry + 2, branch == 0x8B01u ? 0x000B : 0x0009);
+        mem.PutU16(entry + 4, branch == 0x8B01u ? 0x0009 : 0x000B);
+        mem.PutU16(entry + 6, 0x0009);
+        CHECK(known(mem));
+    }
+    {
+        FakeMemory mem;                      // bf/s: its delay slot runs on, the return after it ends the rest
+        mem.PutU16(entry, 0x8F7E);           // bf/s far outside the span
+        mem.PutU16(entry + 2, 0x0009);
+        mem.PutU16(entry + 4, 0x000B);
+        mem.PutU16(entry + 6, 0x0009);
+        CHECK(!known(mem));
+    }
+    {
+        FakeMemory mem;                      // a backward loop does not hang, and falls through to the PC
+        mem.PutU16(entry + 4, 0x8BFC);       // bf entry + 4 + 4 - 8 = entry
+        CHECK(known(mem));
+    }
+    {
+        FakeMemory mem;                      // a call comes back
+        mem.PutU16(entry + 2, 0xB100);       // bsr
+        mem.PutU16(entry + 6, 0x400B);       // jsr @r0
+        CHECK(known(mem));
+    }
+}
+
+void TestFrameZeroAcceptsTheCacheThroughSpelling()
+{
+    sfe::FunctionNames names;
+    names.Rename(0x26002000u, "Mirror");          // a map written with the uncached address
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    cs.ResolveCurrentFrame(0, names, mem);
+    CHECK(cs.Frames(0).front().functionKnown);
+    CHECK(LabelOf(cs.Frames(0).front(), names) == "Mirror");
+}
+
+void TestFrameZeroUnchangedWithNoKnownFunction()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc + 0x10, "Later");               // only above the PC
+    names.Rename(Regs().pc - 0x20000, "TooFar");           // beyond any function's reach
+    names.Rename(0x00200000u, "OtherRegion");              // below, but in LWRAM
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    const sfe::CallStackFrame before = cs.Frames(0).front();
+    cs.ResolveCurrentFrame(0, names, mem);
+    const sfe::CallStackFrame& f0 = cs.Frames(0).front();
+    CHECK(!f0.functionKnown);
+    CHECK(f0.functionAddress == before.functionAddress);
+    CHECK(f0.currentAddress == before.currentAddress);
+
+    sfe::FunctionNames empty;
+    cs.ResolveCurrentFrame(0, empty, mem);
+    CHECK(!cs.Frames(0).front().functionKnown);
+}
+
+void TestUserRenameOutranksAnImportedSymbol()
+{
+    // One store, one entry per address: a rename replaces the symbol the map put there.
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc, "FromMap");
+    names.Rename(Regs().pc, "Mine");
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    cs.ResolveCurrentFrame(0, names, mem);
+    CHECK(LabelOf(cs.Frames(0).front(), names) == "Mine");
+}
+
+void TestFrameZeroNamingLeavesCallersAndRecordedFramesAlone()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc, "Cur");
+    FakeMemory mem;
+    mem.PutU32(kSp, kRet);
+    mem.PutU16(kRet - 4, 0xB010u);
+    sfe::CallStack cs;
+    cs.Reconstruct(0, Regs(), mem);
+    const sfe::CallStackFrame caller = cs.Frames(0)[1];
+    cs.ResolveCurrentFrame(0, names, mem);
+    CHECK(cs.Frames(0)[1].functionAddress == caller.functionAddress);
+    CHECK(cs.Frames(0)[1].functionKnown == caller.functionKnown);
+
+    // A recorded innermost frame already has its entry; one recorded without it is not the PC row.
+    sfe::CallStackFrame rec;
+    rec.cpu = 1;
+    rec.functionAddress = 0x06005000;
+    rec.functionKnown = true;
+    rec.currentAddress = rec.functionAddress;
+    rec.returnAddress = 0x06001000;
+    rec.returnRecorded = true;
+    rec.confidence = sfe::FrameConfidence::Confirmed;
+    sfe::CallStackFrame recNoEntry = rec;
+    recNoEntry.functionKnown = false;
+    recNoEntry.functionAddress = 0;
+    recNoEntry.currentAddress = Regs().pc;
+    names.Rename(0x06005000, "Rec");
+
+    sfe::CallStack s2;
+    s2.SetConfirmed(1, {rec});
+    s2.ResolveCurrentFrame(1, names, mem);
+    CHECK(s2.Frames(1).front().functionAddress == 0x06005000);
+    s2.SetConfirmed(1, {recNoEntry});
+    s2.ResolveCurrentFrame(1, names, mem);
+    CHECK(!s2.Frames(1).front().functionKnown);
+
+    sfe::CallStack none;
+    none.ResolveCurrentFrame(0, names, mem);           // an empty stack is not an error
+    CHECK(none.Empty(0));
+}
+
+// The slave's stack is the same code path: its PC frame resolves against the same store.
+void TestFrameZeroNamedOnTheSlave()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc - 0x40, "SlaveTask");
+    FakeMemory mem;
+    sfe::CallStack cs;
+    cs.Reconstruct(1, Regs(), mem);
+    cs.ResolveCurrentFrame(1, names, mem);
+    CHECK(cs.Frames(1).front().functionKnown);
+    CHECK(LabelOf(cs.Frames(1).front(), names) == "SlaveTask");
+}
+
 // A 3-deep walk: leaf (frame 0, PR = kPr) <- F (bsr, ret r1) <- G (bsr, ret r2). Each caller is at
 // the return address of the frame below it, not its own.
 void TestCallerFramesAreAtTheCalleesReturn()
@@ -432,6 +695,15 @@ int main()
     TestJsrLeavesEntryPointUnknown();
     TestBsrfLeavesEntryPointUnknown();
     TestFrameZeroDoesNotClaimAnEntryPoint();
+    TestFrameZeroNamedWhenPcIsAtASymbol();
+    TestFrameZeroNamedWhenPcIsInsideANamedFunction();
+    TestFrameZeroDoesNotInheritAnEarlierFunctionsName();
+    TestFrameZeroNamingFollowsControlFlow();
+    TestFrameZeroAcceptsTheCacheThroughSpelling();
+    TestFrameZeroUnchangedWithNoKnownFunction();
+    TestUserRenameOutranksAnImportedSymbol();
+    TestFrameZeroNamingLeavesCallersAndRecordedFramesAlone();
+    TestFrameZeroNamedOnTheSlave();
     TestCallerFramesAreAtTheCalleesReturn();
     TestDroppedCandidateIsSkippedInTheChain();
     TestUnreadableOpcodeFramesAreChained();

@@ -101,7 +101,7 @@ focus in the existing Registers window without altering its renderer or current-
 
 `App::BuildCallStack` uses live shadow frames from `se_live_poll_callstack` when available, then adds `ReconcileHeuristicTail` for callers predating recording. Static sources and scrubbed frames use `Reconstruct`; the current emulator's shadow stack must not be combined with old recorded memory.
 
-`CallStackFrame` distinguishes `Confirmed`, `Probable` and `Heuristic` confidence; `functionKnown` distinguishes an actual entry point from an address merely inside a caller. `returnRecorded` is separate from confidence: a known current PC does not prove PR is the function's return address. `GoToFrame` navigates to meaningful code even if the entry is unknown.
+`CallStackFrame` distinguishes `Confirmed`, `Probable` and `Heuristic` confidence; `functionKnown` distinguishes an actual entry point from an address merely inside a caller. `returnRecorded` is separate from confidence: a known current PC does not prove PR is the function's return address. `GoToFrame` navigates to meaningful code even if the entry is unknown. `CallStack::ResolveCurrentFrame` gives the PC-only frame #0 an entry from `FunctionNames::FunctionContaining` (nearest named entry at or below the PC) so symbols and renames name it; `App` marks the stack dirty on symbol import and rename.
 
 ## Interactions, state, and lifetime
 

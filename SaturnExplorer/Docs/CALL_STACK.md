@@ -57,6 +57,20 @@ after an address four bytes past a call instruction in the *caller's* body. "Go 
 and "Rename Function" are disabled for such a frame, because a rename is stored against an
 address and would otherwise file the user's label under a mid-function one.
 
+Frame #0 is the exception to "a bare stack walk recovers no entry": `CallStack::ResolveCurrentFrame`
+(called by `App::BuildCallStack` after both the shadow and heuristic paths) looks the PC up in
+`FunctionNames::FunctionContaining` -- the nearest *named* entry at or below the PC, within 64 KiB,
+cached or cache-through spelling -- and, when one exists, sets `FunctionAddress` to it so frame #0 is
+named, navigated and renamed like any other frame (`At` remains the PC). A PC with no named function
+nearby is unchanged ("at 06002000"); no `sub_` entry is invented. Names have no sizes, so the name
+is taken only when the code at that entry can run into the PC: a bounded walk follows fall-through
+and the branches whose target is in the opcode, and stops a path at a return or at a jump through a
+register. Past a function's last return or tail branch the PC is in a later, unnamed function and the
+frame stays "at <PC>" (with a partial symbol map that neighbour's name would send Decompile, Rename
+and breakpoints to the wrong function). Code reached only through a jump table is left unnamed too,
+the safe side. Loading symbols or renaming rebuilds
+the stack so frame #0 picks the name up. Recorded frames and caller rows are not touched.
+
 A frame's confidence reflects its source:
 
 | Source | Confidence |
