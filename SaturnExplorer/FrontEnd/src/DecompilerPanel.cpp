@@ -628,6 +628,24 @@ std::string DecompilerPanel::StaleTooltip() const
            "entry box or Refresh to replace it.";
 }
 
+std::string DecompilerPanel::EntryLabel(EntrySource source, int confidence)
+{
+    // Said as a reader would say it: who set the entry, or what the finder found it from, and how sure it is.
+    const char* phrase = nullptr;
+    switch (source)
+    {
+    case EntrySource::None: return std::string();
+    case EntrySource::User: return "(entry set by you)";   // full confidence, no figure
+    case EntrySource::Symbol: phrase = "entry from a symbol"; break;
+    case EntrySource::CallSite: phrase = "entry from a call in the call stack"; break;
+    case EntrySource::RtsScan: phrase = "entry guessed from the previous rts"; break;
+    case EntrySource::Callee: phrase = "entry from a call in another function's output"; break;
+    }
+    if (!phrase) return std::string();
+    if (confidence >= 100) return Fmt("(%s)", phrase);
+    return Fmt("(%s, %d%%)", phrase, confidence);
+}
+
 const char* const DecompilerPanel::kRefusedEntryMessage = "Type the function's entry as a hex address, e.g. 06004000.";
 
 FinderHints DecompilerPanel::FinderHintsFor(const DecompilerInputs& inputs) const
@@ -1018,16 +1036,7 @@ void DecompilerPanel::Install(DecompileResult& result, const ViewId& snapId, uin
     mShownNamesGeneration = namesGeneration;
     mShownVolatileHash = mVolatileHash;   // both callers install only answers asked under it
     mShownFunctions = mFunctions;         // ...and under the function set in force
-    char b[64];
-    if (mEntrySource == EntrySource::None)
-        mShownEntrySource.clear();
-    else if (mEntryConfidence >= 100)
-        mShownEntrySource = EntrySourceName(mEntrySource);
-    else
-    {
-        std::snprintf(b, sizeof b, "%s, %d%%", EntrySourceName(mEntrySource), mEntryConfidence);
-        mShownEntrySource = b;
-    }
+    mShownEntrySource = EntryLabel(mEntrySource, mEntryConfidence);
     mShownEntryDoubt = mEntryDoubt;
     // The target that asks for this answer again, with where its entry came from.
     if (mTarget.kind == TargetKind::Entry)
@@ -1662,7 +1671,7 @@ void DecompilerPanel::DrawStatus(const DecompilerView& view, const DecompilerRun
     {
         row.Piece(Fmt("\xc2\xb7 %s @ 0x%08X", mShown.name.empty() ? "?" : mShown.name.c_str(), mShown.entry));
         if (mShown.requestedEntry != mShown.entry) row.Piece(Fmt("(run at 0x%08X)", mShown.requestedEntry), nullptr, true);
-        if (!mShownEntrySource.empty()) row.Piece(Fmt("(entry from %s)", mShownEntrySource.c_str()), nullptr, true);
+        if (!mShownEntrySource.empty()) row.Piece(mShownEntrySource, nullptr, true);
     }
     if (RequestWanted())
         // Stop was pressed: the request is outstanding until the runner acknowledges the cancel (up to its deadline, when it

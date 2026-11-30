@@ -944,6 +944,8 @@ private:
     LaunchValidation mLaunchValidation;
     bool             mbLaunchedEmulator = false;  // SE started the current emulator (so a
                                                   // relaunch stops it first, then reconnects)
+    double           mLaunchStartedAt = -1.0;     // ImGui time of the last launch: a relaunch is in
+                                                  // flight until it connects (or kLaunchSettleSeconds)
     bool             mShowTooltips = true;        // hover help on field/register/header labels
     // Rewind capture (Settings). The emulator saves a full state every frame to feed the
     // rewind timeline, which costs real frame rate, so the user owns the switch. Pushed to the

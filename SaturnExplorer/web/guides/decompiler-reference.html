@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saturn Explorer — SH-2 Pseudocode panel reference</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Shared guide colours; a persistent contents panel beside the reading column. */
+  :root {
+    --bg: #e9edf1; --surface: #ffffff; --ink: #17212a; --muted: #4c5d6a; --rule: #d5dde3;
+    --accent: #0d7f8f; --accent-soft: #d8eef1; --warn: #8a5a00; --warn-soft: #f4e6cc;
+    --badge: #ffc43d; --badge-ink: #14161c; --shot-edge: #c3ccd3;
+    --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+body {
+  margin: 0; -webkit-font-smoothing: antialiased;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 1rem; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+main { max-width: 48rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2.75rem; }
+section { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 1.45rem; font-weight: 750; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.05rem; font-weight: 700; }
+p, ul, ol { margin: 0; }
+ul { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.lede { font-size: 1.13rem; color: var(--muted); }
+.kicker { font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+code, .num { font-family: var(--font-mono); font-size: 0.9em; font-variant-numeric: tabular-nums; }
+code { background: var(--accent-soft); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+/* Text quoted from the screen: exact case, set off by an outline rather than bold, so bold is only ever a label. */
+.ui { font-weight: 400; border: 1px solid var(--rule); border-radius: 4px; padding: 0 0.3em; white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+header { display: flex; flex-direction: column; gap: 0.9rem; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.back { font-size: 0.9rem; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.92rem; }
+
+/* Quick start and measurement caveat */
+.quick { background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--accent); border-radius: 6px; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.quick h2 { border: 0; padding: 0; font-size: 1.1rem; }
+.caveat { background: var(--warn-soft); border-radius: 6px; padding: 0.7rem 1rem; font-size: 0.93rem; }
+
+/* screenshots */
+figure.shot { margin: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+figure.shot img { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--shot-edge); background: #16181d; }
+figure.shot.narrow img { max-width: 32rem; }
+figcaption { font-size: 0.86rem; color: var(--muted); }
+figure.shot a.full { display: block; }
+
+/* numbered callouts that match the yellow badges in the images */
+ol.callouts { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.65rem; counter-reset: c; }
+ol.callouts > li { position: relative; padding-left: 2.1rem; counter-increment: c; }
+ol.callouts > li::before { content: counter(c); position: absolute; left: 0; top: 0.1rem; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: var(--badge); color: var(--badge-ink); font: 700 0.8rem/1.45rem var(--font-display); text-align: center; }
+ol.callouts b { font-weight: 650; }
+
+/* tables */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+th, td { text-align: left; padding: 0.55rem 0.75rem 0.55rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-mono); font-weight: 500; font-size: 0.74rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+dl { margin: 0; display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 0.6rem 1.25rem; }
+dt { font-weight: 600; }
+dd { margin: 0; color: var(--muted); }
+.note { font-size: 0.9rem; color: var(--muted); }
+@media (max-width: 34rem) {
+  h1 { font-size: 1.7rem; }
+  dl { grid-template-columns: 1fr; gap: 0.15rem; }
+  dd { margin-bottom: 0.6rem; }
+}
+footer { font-size: 0.86rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 1rem; }
+
+/* Persistent navigation keeps the reading column at its original width. */
+.page-layout { max-width: 68rem; margin-inline: auto; display: grid; grid-template-columns: 15rem minmax(0, 48rem); gap: 3rem; align-items: start; }
+main { width: 100%; min-width: 0; margin: 0; }
+.sidebar { position: sticky; top: 1.5rem; max-height: calc(100dvh - 3rem); overflow-y: auto; border-right: 1px solid var(--rule); padding-right: 1rem; }
+.sidebar summary { font-weight: 700; padding: 0.5rem; cursor: pointer; }
+nav.toc { display: block; }
+.toc ul { list-style: none; padding: 0; gap: 0.15rem; }
+.toc a { display: block; padding: 0.35rem 0.6rem; border-radius: 4px; text-decoration: none; }
+.toc a:hover { background: var(--accent-soft); }
+.toc a[aria-current="location"] { background: var(--accent-soft); font-weight: 700; box-shadow: inset 3px 0 var(--accent); }
+.toc .subsections { padding-left: 0.8rem; font-size: 0.86rem; }
+.js .toc .subsections { display: none; }
+.js .toc li.active > .subsections { display: flex; }
+section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 1.5rem; }
+.steps { padding-left: 1.4rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.extra { border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+.extra > summary { padding: 0.8rem 1rem; font-weight: 600; cursor: pointer; }
+.extra-body { padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: 1rem; }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.skip { position: fixed; left: 1rem; top: 0; transform: translateY(-120%); z-index: 10; padding: 0.6rem 1rem; background: var(--surface); }
+.skip:focus { transform: translateY(0); }
+#states table { table-layout: fixed; }
+#states th:nth-child(1) { width: 30%; }
+#states th:nth-child(2) { width: 14%; }
+#states th:nth-child(3) { width: 28%; }
+#states td { overflow-wrap: anywhere; }
+@media (min-width: 64rem) {
+  #contents > summary { list-style: none; cursor: default; pointer-events: none; }
+  #contents > summary::-webkit-details-marker { display: none; }
+}
+@media (max-width: 63.99rem) {
+  body { padding-top: 1rem; }
+  .page-layout { display: block; max-width: 48rem; }
+  .sidebar { top: 0; z-index: 5; max-height: 70dvh; padding: 0; border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 1.5rem; background: var(--surface); }
+  #contents > summary { padding: 0.7rem 1rem; }
+  nav.toc { padding: 0 0.5rem 0.75rem; }
+  section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 4.5rem; }
+  #states table { min-width: 44rem; }
+}
+@media print {
+  .sidebar, .skip { display: none; }
+  .page-layout { display: block; }
+}
+
+/* Added for the SH-2 Assembly page (reused here): multi-line file samples. */
+pre { margin: 0; padding: 0.8rem 1rem; overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; }
+pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre; }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="page-layout">
+<aside class="sidebar">
+  <details id="contents" open>
+    <summary>On this page</summary>
+    <nav class="toc" aria-label="On this page"><ul>
+      <li data-section="quick"><a href="#quick">Quick start</a></li>
+      <li data-section="open"><a href="#open">Open the panel</a></li>
+      <li data-section="tour"><a href="#tour">Panel tour</a></li>
+      <li data-section="toolbar"><a href="#toolbar">Toolbar</a><ul class="subsections"><li><a href="#entry">Choosing a function</a></li><li><a href="#bios">BIOS</a></li><li><a href="#volatile">Volatile</a></li></ul></li>
+      <li data-section="status"><a href="#status">Status lines</a><ul class="subsections"><li><a href="#stale">Stale output</a></li><li><a href="#warnings">Warnings</a></li></ul></li>
+      <li data-section="reading"><a href="#reading">Reading the output</a><ul class="subsections"><li><a href="#names">Names and types</a></li><li><a href="#hardware">Hardware registers</a></li><li><a href="#notes">Your notes</a></li></ul></li>
+      <li data-section="linking"><a href="#linking">Linking with SH-2 Assembly</a><ul class="subsections"><li><a href="#line-origin">Where a line came from</a></li><li><a href="#goto-line">Goto Decompiled Line</a></li><li><a href="#halt-hint">Calls at a halt</a></li></ul></li>
+      <li data-section="inspect"><a href="#inspect">Inspecting globals</a></li>
+      <li data-section="edits"><a href="#edits">Names and function starts</a></li>
+      <li data-section="exports"><a href="#exports">Exports</a></li>
+      <li data-section="limits"><a href="#limits">Limits</a></li>
+      <li data-section="menu"><a href="#menu">Right-click menu</a></li>
+      <li data-section="tasks"><a href="#tasks">Tasks</a><ul class="subsections"><li><a href="#task-pc">Read the function the game is in</a></li><li><a href="#task-names">Name functions from a map</a></li><li><a href="#task-entry">Fix a wrong function start</a></li><li><a href="#task-poll">Read a wait loop correctly</a></li></ul></li>
+      <li data-section="states"><a href="#states">Messages and troubleshooting</a></li>
+      <li data-section="terms"><a href="#terms">Glossary</a></li>
+    </ul></nav>
+  </details>
+</aside>
+<main id="content">
+<header>
+  <a class="back" href="index.html">← All guides</a>
+  <span class="kicker">Saturn Explorer · SH-2 Pseudocode · reference</span>
+  <h1>SH-2 Pseudocode panel reference</h1>
+  <p class="lede">Turn the SH-2 function you are looking at into C-like code, then click any line to see the instructions it came from.</p>
+  <p class="note">Click any screenshot to open it at full size. Screenshots use V1, a small validation program, with its function names loaded from a symbol map. Other Saturn Explorer documents call this panel the decompiler; it is the same thing.</p>
+</header>
+
+<section class="quick" id="quick">
+  <h2>Quick start</h2>
+  <ol class="steps">
+    <li>Connect to a running emulator with <span class="ui">Session → Source → Connect to Emulator (live)</span>, then open <span class="ui">Windows → Debugger → SH-2 Pseudocode</span>.</li>
+    <li>Tick <span class="ui">Follow PC</span> to see the function the master SH-2 is running. Or type a function's address in the entry box and press Enter.</li>
+    <li>Click a line to show the instruction it came from in <a href="sh2-reference.html">SH-2 Assembly</a>. Going the other way, right-click a row there and choose <span class="ui">Goto Decompiled Line</span>.</li>
+    <li>To give a function a name, right-click any of its lines and choose <span class="ui">Rename Function...</span>. Every call to it then shows the name.</li>
+  </ol>
+</section>
+
+<section id="open">
+  <h2>Open the panel</h2>
+  <p>Open <span class="ui">Windows → Debugger → SH-2 Pseudocode</span>. By default it docks beside SH-2 Assembly. Drag its tab out to use a separate window.</p>
+  <p>The panel reads the memory of whatever source is on screen: a live emulator (running or paused), a recorded frame you have scrubbed back to, or a savestate or dump. It works out the C-like code itself, inside Saturn Explorer; nothing is sent anywhere and nothing else needs installing.</p>
+  <ul>
+    <li><b>Paused, halted or a static source.</b> The output describes exactly the memory on screen. You can <a href="#inspect">inspect global values</a>, and at a halt the panel shows where an indirect call goes.</li>
+    <li><b>Running.</b> The output is for the moment it was made. As the game moves on it is marked <a href="#stale">stale</a> until you press <span class="ui">Refresh</span>, or <span class="ui">Auto-refresh</span> does it for you.</li>
+  </ul>
+  <p>Other ways to open a function here:</p>
+  <ul>
+    <li><b>SH-2 Assembly</b>: right-click a row and choose <span class="ui">Goto Decompiled Function</span> or <span class="ui">Goto Decompiled Line</span>.</li>
+    <li><b>Call Stack</b>: right-click a frame and choose <span class="ui">Decompile</span>.</li>
+    <li><b>Registers</b>: on the <span class="ui">SH-2</span> tab, right-click the PC value and choose <span class="ui">Decompile</span>.</li>
+  </ul>
+</section>
+
+<section id="tour">
+  <h2>Panel tour</h2>
+  <figure class="shot">
+    <a class="full" href="img/decompiler/tour.png" title="Open full size"><img src="img/decompiler/tour.png" width="1078" height="870" alt="The SH-2 Pseudocode panel showing V1's start function. Toolbar: Master SH-2 selector, Open Registers, Follow PC ticked, entry box 06010000, Refresh, Auto-refresh unticked, BIOS and Volatile. Status line: live, paused, frame 42182, start @ 0x06010000 (entry from a symbol, 90%). Under it: 1 note on instructions with no line of their own. The listing starts void start(void), sets SR and VBR, clears four globals, calls hw_init, writes SCU_IMS with a grey trailing comment explaining the register, calls phase_enter, then loops: a do-while around Sleep_Standby, and calls to phase_enter and phase_frame. The line iRam0600ff08 = iRam0600ff04 is highlighted. Fourteen yellow numbered boxes mark the parts."></a>
+    <figcaption>V1's <code>start</code> function, paused in its main loop, with each part numbered as in the list below.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>CPU selector.</b> <span class="ui">Master SH-2</span> or <span class="ui">Slave SH-2</span>. It decides only whose program counter <span class="ui">Follow PC</span> reads. Both CPUs share memory, so with Follow PC off, switching keeps the output.</li>
+    <li><b>Open Registers.</b> Opens the Registers panel on its SH-2 tab, for the CPU chosen here.</li>
+    <li><b>Follow PC.</b> Shows the function the chosen CPU is in, and selects the line the PC is at whenever the emulator is stopped. See <a href="#entry">Choosing a function</a>.</li>
+    <li><b>Entry box.</b> The start address of the function shown. Type another (hexadecimal, no <code>0x</code> needed) and press Enter to decompile the function starting there.</li>
+    <li><b>Refresh.</b> Decompile again. On a running emulator it first takes a fresh copy of memory.</li>
+    <li><b>Auto-refresh.</b> While the emulator runs with Follow PC on, refresh automatically once the PC has left the function shown, at most every 30 screen updates. Off by default.</li>
+    <li><b>BIOS.</b> Give the panel your own BIOS image so calls into the BIOS can be followed. See <a href="#bios">BIOS</a>.</li>
+    <li><b>Volatile.</b> Mark memory that something else changes, so reads of it are kept. See <a href="#volatile">Volatile</a>.</li>
+    <li><b>Status line.</b> The source and frame, the function's name and entry address, and how the entry was found. See <a href="#status">Status lines</a>.</li>
+    <li><b>Notes without a line.</b> Some of your SH-2 Assembly notes are on instructions that did not become a line of their own. Hover to read them. See <a href="#notes">Your notes</a>.</li>
+    <li><b>Signature.</b> The function's name, what it returns and the parameters it was found to take.</li>
+    <li><b>Hardware explanation.</b> A grey comment saying what a register access does that its name alone does not. See <a href="#hardware">Hardware registers</a>.</li>
+    <li><b>PC line.</b> With Follow PC on and the emulator stopped, the line the program counter is at is selected. Clicking any line selects it and shows its instruction in SH-2 Assembly.</li>
+    <li><b>Global.</b> A value in memory at a fixed address. Hover it while paused to see its current value. See <a href="#inspect">Inspecting globals</a>.</li>
+  </ol>
+</section>
+
+<section id="toolbar">
+  <h2>Toolbar</h2>
+  <p>The toolbar wraps onto more rows when the panel is narrow, so every control stays on screen.</p>
+  <h3 id="entry">Choosing a function</h3>
+  <p>There are two ways to choose, and the panel keeps track of which you used:</p>
+  <ul>
+    <li><b>Follow PC on.</b> The panel finds the function the chosen CPU's program counter is in. When the PC moves into another function, the panel follows it (on a running emulator, at the next <span class="ui">Refresh</span> or <span class="ui">Auto-refresh</span>).</li>
+    <li><b>An entry you type.</b> Type the address of the function's first instruction and press Enter. This turns Follow PC off. Any mirror of an address works: <code>26004000</code> decompiles the same bytes as <code>06004000</code>, run through the cache-through area. An odd address is refused, because SH-2 instructions start at even addresses.</li>
+  </ul>
+  <p>Turning Follow PC off keeps the function on screen. Pressing Enter always asks again, even for the function already shown, which is how you retry after <span class="ui">Stop</span> or a failure.</p>
+  <p>While a function is being decompiled, a <span class="ui">Stop</span> button appears after <span class="ui">Refresh</span>. It cancels the request; the old output stays.</p>
+  <h3 id="bios">BIOS</h3>
+  <figure class="shot">
+    <a class="full" href="img/decompiler/bios-menu.png" title="Open full size"><img src="img/decompiler/bios-menu.png" width="892" height="133" alt="The BIOS button, boxed and numbered 1, with its menu open, boxed and numbered 2: Choose BIOS Image..., and the greyed Reload BIOS Image and Stop Using BIOS Image."></a>
+    <figcaption>The BIOS menu with no image chosen yet: only <span class="ui">Choose BIOS Image...</span> is available.</figcaption>
+  </figure>
+  <p>Without a BIOS image, code that calls into the BIOS stops at the call, with an amber warning. To follow those calls, give the panel a BIOS image you dumped from your own console:</p>
+  <dl>
+    <dt>Choose BIOS Image...</dt><dd>Pick the file. It must be 512 KB or smaller. It is mapped at address 0, and its functions are named <code>bios_0x…</code> until you rename them. Saturn Explorer never ships or downloads a BIOS.</dd>
+    <dt>Reload BIOS Image</dt><dd>Read the same file again, for example after replacing it. If it no longer loads, the panel stops using it.</dd>
+    <dt>Stop Using BIOS Image</dt><dd>Forget the image.</dd>
+  </dl>
+  <p>The path is saved in <code>settings.ini</code>. Hover the button to see whether an image is in use.</p>
+  <h3 id="volatile">Volatile</h3>
+  <p>The decompiler assumes ordinary memory changes only when the function itself writes it. That is wrong for memory another processor or an interrupt changes, such as a mailbox shared with the slave SH-2 or a counter an interrupt handler increments. Click <span class="ui">Volatile</span> and list those addresses, so every read of them is kept.</p>
+  <figure class="shot">
+    <a class="full" href="img/decompiler/volatile-popup.png" title="Open full size"><img src="img/decompiler/volatile-popup.png" width="1140" height="152" alt="The Volatile button, boxed and numbered 1, with its popup open, boxed and numbered 2: Volatile memory: first-last or single addresses, hex, a text box holding 0x0600FF04-0x0600FF07, and an Apply button."></a>
+    <figcaption>Marking V1's interrupt counter, a 4-byte word at 0600FF04, as volatile.</figcaption>
+  </figure>
+  <p>Type ranges as <code>first-last</code> or single addresses, in hexadecimal, separated by commas, then press Enter or <span class="ui">Apply</span>. Every address that reaches the same memory is covered: both cache areas and the work RAM repeats. Hardware registers and sound RAM are always treated this way, with no need to list them. Clear the box and apply to remove all ranges. The list is saved in <code>settings.ini</code>.</p>
+  <p>In V1's main loop the interrupt handler increments the word at 0600FF04. Unmarked, the loop reads it once and compares that copy forever; marked, it reads the word on every pass, as the code really does:</p>
+    <figure class="shot">
+      <a class="full" href="img/decompiler/volatile-before.png" title="Open full size"><img src="img/decompiler/volatile-before.png" width="534" height="142" alt="Before: a do-while loop around Sleep_Standby whose condition, boxed, is iRam0600ff08 == iRam0600ff04."></a>
+      <figcaption>Before: the compare uses <code>iRam0600ff04</code> as if it never changed.</figcaption>
+    </figure>
+    <figure class="shot">
+      <a class="full" href="img/decompiler/volatile-after.png" title="Open full size"><img src="img/decompiler/volatile-after.png" width="542" height="162" alt="After: inside the do-while loop, a new line iVar1 = Ram0600ff04, boxed, then the condition iRam0600ff08 == iVar1."></a>
+      <figcaption>After: the word is read inside the loop each time.</figcaption>
+    </figure>
+</section>
+
+<section id="status">
+  <h2>Status lines</h2>
+  <p>The first line under the toolbar always reads, from left to right:</p>
+  <ul>
+    <li>the source and frame, such as <code>live, paused · frame 42182</code>;</li>
+    <li>the function's name and entry, such as <code>start @ 0x06010000</code>, and <code>(run at …)</code> when you asked for a mirror;</li>
+    <li>how the entry was found: <code>(entry set by you)</code> when you typed it or set a function start there; otherwise where the finder found it, and how sure it is: <code>(entry from a symbol, 90%)</code>, <code>(entry from a call in the call stack, 80%)</code>, <code>(entry from a call in another function's output, 70%)</code> or <code>(entry guessed from the previous rts, 60%)</code>, 20 lower when the finder has a doubt;</li>
+    <li><code>decompiling…</code> or <code>stopping…</code> while a request is out, and the <a href="#stale">stale badge</a>.</li>
+  </ul>
+  <p>Lines under it say what you should know before trusting the output: red for a failure, amber for a warning, grey for notes. They wrap at the panel's edge.</p>
+  <h3 id="stale">Stale output</h3>
+  <p>Output always belongs to one moment. When what is on screen changes, the panel marks the output instead of silently replacing it: an amber <code>[stale]</code> badge, and the code dimmed. Hover the badge to see why.</p>
+  <figure class="shot">
+    <a class="full" href="img/decompiler/stale.png" title="Open full size"><img src="img/decompiler/stale.png" width="1080" height="137" alt="The status line reads live, running · frame 42823 · start @ 0x06010000 (entry from a symbol, 90%) followed by an amber [stale: frame 42182] badge, boxed and numbered 1. Its tooltip, boxed and numbered 2, reads The emulator has moved on since this was decompiled. Press Refresh."></a>
+    <figcaption>The emulator kept running after the output was made at frame 42182.</figcaption>
+  </figure>
+  <ul>
+    <li><code>[stale: frame N]</code>: the live emulator has moved on; the output is from frame N. Press <span class="ui">Refresh</span>, or turn on <span class="ui">Auto-refresh</span>.</li>
+    <li><code>[stale]</code>: something the output depends on changed while the emulator did not move: a rename, a function start, the volatile list, a memory write, a scrub, a BIOS image, or a source that went away. A replacement usually follows by itself; the tooltip says when you need to press Refresh or Enter.</li>
+  </ul>
+  <p>Output from a source you then close stays on screen, stale, until there is something to replace it.</p>
+  <h3 id="warnings">Warnings</h3>
+  <figure class="shot">
+    <a class="full" href="img/decompiler/warnings.png" title="Open full size"><img src="img/decompiler/warnings.png" width="1078" height="587" alt="V1's hw_init function. Under the status line, boxed and numbered 1, an amber line: 0x06010754: flow runs into hw_init2 at 0x06010754, another function's entry: that code is shown as part of this function. Under it, boxed and numbered 2, a grey 1 warning, with its tooltip, boxed and numbered 3, repeating the same text. Boxed and numbered 4, fifteen register writes by name: VDP2_TVMD, VDP2_BKTAU, VDP2_BKTAL, VDP1_TVMR, VDP1_FBCR, VDP1_PTMR, VDP2_BGON, VDP2_PRISA to PRISD, VDP2_CCCTL, VDP2_LNCLEN, VDP2_CLOFEN and VDP2_TVMD again."></a>
+    <figcaption><code>hw_init</code> ends by jumping into <code>hw_init2</code>, so that code is shown as part of it.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Amber lines</b> are what the decompiler could not settle, each with the address it concerns. Up to four are shown; the rest are behind <code>N more warnings</code>.</li>
+    <li><b>N warnings</b> (grey) counts every note the decompiler made about the function.</li>
+    <li>Hover the count to read them all.</li>
+    <li>Hardware registers by name, in the order the code writes them.</li>
+  </ol>
+  <p>The <a href="#states">Messages</a> table lists the common warnings and what to do about each. The repository's <a href="https://github.com/NoahSteam/RomHackingTools/blob/master/SaturnExplorer/Docs/DECOMPILER_GUIDE.md">decompiler guide</a> lists every one.</p>
+</section>
+
+<section id="reading">
+  <h2>Reading the output</h2>
+  <p>The output is C-like pseudocode for reading. It is not source that compiles, and it is not the game's original source: names, types and structure are reconstructed from the machine code.</p>
+  <h3 id="names">Names and types</h3>
+  <ul>
+    <li><b>Functions</b> are named by your renames or imported symbols, or <code>func_0x06010138</code> when they have none.</li>
+    <li><b>Parameters</b> are <code>param_1</code>, <code>param_2</code> and on, in the order of registers r4 to r7.</li>
+    <li><b>Locals</b> are <code>iVar1</code>, <code>uVar1</code>, <code>pcVar1</code> and so on. The letters before <code>Var</code> are the type: <code>i</code> signed, <code>u</code> unsigned, <code>x</code> unknown sign, <code>p</code> pointer, <code>c</code> a code pointer or char, <code>b</code> bool.</li>
+    <li><b>Globals</b> at fixed addresses are named after the address, with the same type letter in front: <code>iRam0600ff00</code> is a signed value at 0x0600FF00. A global with no letter (<code>Ram0600ff04</code>) is one you marked <a href="#volatile">volatile</a>.</li>
+    <li><b>Types</b> carry their size: <code>int4</code> is 4 bytes, <code>uint1</code> 1 byte, <code>xunknown2</code> 2 bytes of unknown type, <code>code *</code> a pointer to code.</li>
+    <li><b>unaff_r14</b> and similar: a register the function used without setting, here r14. It usually means a value set up by the caller outside the normal calling convention.</li>
+    <li><b>Processor operations</b> with no C form are calls: <code>Write_SR(…)</code>, <code>Write_VBR(…)</code>, <code>Write_GBR(…)</code> for control registers, <code>Sleep_Standby()</code> for <code>sleep</code>, <code>Rte_PC(…)</code> for a return from an interrupt.</li>
+    <li><code>(*pcVar1)(param_1)</code> is a call through a pointer: the target is computed.</li>
+  </ul>
+  <p>A call to a function the panel has already decompiled uses that function's parameters and return, so decompile callees first for the best results.</p>
+  <h3 id="hardware">Hardware registers</h3>
+  <figure class="shot">
+    <a class="full" href="img/decompiler/hardware.png" title="Open full size"><img src="img/decompiler/hardware.png" width="1074" height="422" alt="V1's smpc_cmd function: a do-while loop reading SMPC_SF until bit 0 clears (the read boxed and numbered 1), SMPC_SF = 1, then SMPC_COMREG = param_1 with a trailing comment. Boxed and numbered 2, the start of the comment: send the command byte. Boxed and numbered 3, the rest: SMPC_COMREG: the byte written is the SMPC command it executes (INTBACK is 0x10, RESENAB 0x19 … The function ends with a second wait loop, whose read of SMPC_SF is selected, and return."></a>
+    <figcaption><code>smpc_cmd</code> waits for the SMPC, sends a command, and waits again.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Register names.</b> VDP1, VDP2, SCU, SMPC, SCSP, CD block and the SH-2's own registers have their manual names, at both cached and cache-through addresses. Every access to a register stays in the output, in order, at the width the code uses.</li>
+    <li><b>Your note</b> for the instruction, from SH-2 Assembly.</li>
+    <li><b>Hardware explanation.</b> What the access does that the name does not say: which command a write sends, a write that starts DMA or drawing, a read that clears a flag, a register reached through a mirror. Explanations end with the line, so widen the panel or scroll right to read long ones.</li>
+  </ol>
+  <h3 id="notes">Your notes</h3>
+  <p>Notes you add in <a href="sh2-reference.html#comments">SH-2 Assembly</a> appear as a trailing <code>// note</code> on the first line made from that instruction. Some instructions do not become a line of their own (a constant load folded into an expression, a <code>nop</code>); their notes are counted on the grey line <code>N notes on instructions with no line of their own</code> above the code. Hover it to read them. Adding a note never re-runs the decompiler.</p>
+</section>
+
+<section id="linking">
+  <h2>Linking with SH-2 Assembly</h2>
+  <h3 id="line-origin">Where a line came from</h3>
+  <p>Click a line to show its first instruction in <a href="sh2-reference.html">SH-2 Assembly</a>. Hover a line to see which instructions it was made from:</p>
+  <figure class="shot">
+    <a class="full" href="img/decompiler/line-tooltip.png" title="Open full size"><img src="img/decompiler/line-tooltip.png" width="1102" height="112" alt="The line } while (iRam0600ff08 == iRam0600ff04); highlighted, boxed and numbered 1. Its tooltip, boxed and numbered 2: Decompiled from 2 SH-2 instructions (an address is not a value in this line; a constant or a move folded into it may come from others): 0x06010030, 0x06010032. Click to show the first, 0x06010030, in SH-2 Assembly."></a>
+    <figcaption>The loop condition comes from a compare and the branch after it.</figcaption>
+  </figure>
+  <p>The addresses are where the instructions are, not values in the line. A line is often built from several instructions, not always next to each other; the click shows the lowest address, and right-click → <span class="ui">Show Other Instructions</span> reaches the rest. A line with no instruction behind it, such as a declaration or a brace, does nothing when clicked.</p>
+  <h3 id="goto-line">Goto Decompiled Line</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/decompiler/assembly-menu.png" title="Open full size"><img src="img/decompiler/assembly-menu.png" width="378" height="427" alt="SH-2 Assembly's right-click menu. Boxed and numbered 1: Goto Decompiled Function and Goto Decompiled Line. Boxed and numbered 2: Export SH-2 Function and Export Decompiled Code."></a>
+    <figcaption>The four items in SH-2 Assembly's row menu that use this panel.</figcaption>
+  </figure>
+  <p>In SH-2 Assembly, right-click a row:</p>
+  <ul>
+    <li><span class="ui">Goto Decompiled Function</span> shows the function containing that row here.</li>
+    <li><span class="ui">Goto Decompiled Line</span> does the same and selects the line the instruction became, scrolling it into view. When the instruction is on several lines, asking again moves to the next one.</li>
+  </ul>
+  <p>When no line names the instruction, the panel selects a nearby line and says so:</p>
+  <figure class="shot">
+    <a class="full" href="img/decompiler/goto-line.png" title="Open full size"><img src="img/decompiler/goto-line.png" width="1074" height="427" alt="phase_enter decompiled. Boxed and numbered 1, a grey line: No line names 0x0601015E; the nearby mapped line shown is 0x06010162's. Boxed and numbered 2, the selected line return;."></a>
+    <figcaption><span class="ui">Goto Decompiled Line</span> on the <code>nop</code> at 0601015E, a delay slot with no line of its own.</figcaption>
+  </figure>
+  <p>That note is only about where the panel took you; it does not mean the instruction was folded into that line. When the instruction is not part of the function at all (a literal pool, code never reached), the note says that instead.</p>
+  <h3 id="halt-hint">Calls at a halt</h3>
+  <p>When the CPU is halted on a call or jump through a register (<code>jsr @rN</code>, <code>jmp @rN</code>, <code>braf</code>, <code>bsrf</code>), the panel reads the register and shows where the call goes this time:</p>
+  <figure class="shot">
+    <a class="full" href="img/decompiler/halt-hint.png" title="Open full size"><img src="img/decompiler/halt-hint.png" width="1074" height="407" alt="phase_enter halted at its indirect call. Boxed and numbered 1, an amber status line: jsr 0x0601015C: r1 = 0x0601042C at the halt (e_m68k_off). Boxed and numbered 2, the trailing comment on the line (*pcVar1)(param_1);: // r1 = 0x0601042C at the halt (e_m68k_off)."></a>
+    <figcaption>Halted at a breakpoint on <code>phase_enter</code>'s <code>jsr @r1</code>: this time it calls <code>e_m68k_off</code>.</figcaption>
+  </figure>
+  <p>The target is computed, so the next call may go elsewhere. The hint appears only while the CPU is stopped and the output is not stale.</p>
+</section>
+
+<section id="inspect">
+  <h2>Inspecting globals</h2>
+  <p>When the emulator is paused or halted, or the source is a savestate, dump or recorded frame, hover a global to see its value in the memory the output was made from:</p>
+  <figure class="shot">
+    <a class="full" href="img/decompiler/inspect.png" title="Open full size"><img src="img/decompiler/inspect.png" width="1155" height="217" alt="Hovering iRam0600ff04, boxed and numbered 1. The tooltip's first block, boxed and numbered 2: Storage: 0x0600FF04, Type: int4, Size: 4 bytes, Captured memory: 0x000004F5 Signed: 1269, Source: live, paused / master SH-2 / frame 1949, Captured observation, not a recovered value of this occurrence. Its second block, boxed and numbered 3: Decompiled from the SH-2 instruction at 0x06010010 … Click to show it in SH-2 Assembly."></a>
+    <figcaption>V1's interrupt counter is 1269 at frame 1949.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li>The global under the mouse.</li>
+    <li>Its address, type, size and value now, and where that value was read. The value is what memory holds at that frame, not the value at the moment the line ran.</li>
+    <li>Where the line came from, as for any line.</li>
+  </ol>
+  <p>For a pointer, the tooltip also shows the address it points to and up to 16 bytes found there. Right-click a global for <span class="ui">View Object Storage in Memory</span>, <span class="ui">Copy Storage Address</span> and <span class="ui">Add Object Address to Watch</span>, or for a pointer <span class="ui">View Pointer Target in Memory</span>, <span class="ui">Copy Pointer Value</span> and <span class="ui">Watch Memory at Pointer Value</span>. A watch added this way is a fixed address in the Watch panel; it does not follow the pointer as it changes.</p>
+  <p>Values are hidden while the emulator runs and on stale output, because they would not match the code on screen. Locals, fields and array elements show where their line came from but no value.</p>
+</section>
+
+<section id="edits">
+  <h2>Names and function starts</h2>
+  <figure class="shot narrow">
+    <a class="full" href="img/decompiler/rename-dialog.png" title="Open full size"><img src="img/decompiler/rename-dialog.png" width="316" height="132" alt="The Rename Function dialog: Function at 06010190, a text box holding smpc_cmd, and OK and Cancel buttons."></a>
+    <figcaption><span class="ui">Rename Function...</span> on <code>smpc_cmd</code>.</figcaption>
+  </figure>
+  <dl>
+    <dt>Rename Function...</dt><dd>Name the function shown. Every caller then shows the name, here and in Call Stack. Leave the box empty to remove a name.</dd>
+    <dt>Rename Callee 0x…...</dt><dd>On a line that calls another function: name that function.</dd>
+    <dt>Set Function Start Here</dt><dd>Tell the panel a function starts at this line's instruction, and decompile from there. Use it when the panel guessed a function's start wrong.</dd>
+  </dl>
+  <p>Names are saved in <code>saturn_functions.txt</code>, notes in <code>assembly_comments.txt</code> and function starts in <code>saturn_function_bounds.txt</code>, all in the folder Saturn Explorer was started from. Each line is an address, then the name or note. To bring in many names at once, use <span class="ui">Load Symbols...</span> in the Call Stack panel (see <a href="#task-names">Name functions from a map</a>).</p>
+  <p>SH-2 Assembly has no label column, so names do not appear on its rows.</p>
+</section>
+
+<section id="exports">
+  <h2>Exports</h2>
+  <p><a href="sh2-reference.html#exports">SH-2 Assembly's</a> right-click menu has two exports. Each first opens the function here, because this panel decides which instructions belong to it; when the output arrives, a save dialog opens, named after the function:</p>
+  <ul>
+    <li><b>Export Decompiled Code</b> saves the pseudocode as a <code>.c</code> file, the same text <span class="ui">Copy Function</span> copies.</li>
+    <li><b>Export SH-2 Function</b> saves the instructions as a <code>.s</code> listing, with your notes.</li>
+  </ul>
+  <p>Both start with a comment naming the function, the CPU, the entry and the memory it came from:</p>
+<pre><code>/* smpc_cmd -- master SH-2, entry 06010190 */
+/* memory: live, paused, frame 4520 */
+void smpc_cmd(xunknown1 param_1)
+
+{
+  uint1 uVar1;
+
+  do {
+    uVar1 = SMPC_SF;
+  } while ((uVar1 &amp; 1) != 0);
+  SMPC_SF = 1;
+  SMPC_COMREG = param_1;
+  do {
+    uVar1 = SMPC_SF;
+  } while ((uVar1 &amp; 1) != 0);
+  return;
+}</code></pre>
+  <p>Warnings and a stale mark are written into the file as <code>/* … */</code> comments above the code, so a saved file never looks more certain than the panel did. Hardware explanations and your notes are not included. You can export while the game runs. If the function cannot be decompiled, or you press Stop first, nothing is saved, and the status bar and the Log say why.</p>
+</section>
+
+<section id="limits">
+  <h2>Limits</h2>
+  <p>Read the assembly beside the pseudocode when any of these matters:</p>
+  <ul>
+    <li><b>Function boundaries are guessed.</b> Without a symbol, the panel looks back for the previous <code>rts</code>. Expect to correct some starts with <span class="ui">Set Function Start Here</span>.</li>
+    <li><b>Indirect calls stay indirect</b> unless you are halted on them.</li>
+    <li><b>Structures are not recovered.</b> Field accesses appear as pointer arithmetic, and only one level of pointer type is worked out.</li>
+    <li><b>Return values are a guess</b> when r0 holds a value the caller may or may not use; such functions are shown returning nothing.</li>
+    <li><b>Interrupts, exceptions and locks are not shown.</b> An interrupt can run between any two lines. <code>tas.b</code> appears as a read, a test and a write, without saying the bus is locked between them. <code>Sleep_Standby()</code> does not say the CPU waits there for an interrupt.</li>
+    <li><b>Arithmetic on small types</b> is printed at the width the code uses, not widened to <code>int</code> as C would.</li>
+    <li><b>Time.</b> A function that takes more than 10 seconds to decompile is shown as too large. <span class="ui">Refresh</span> tries once more.</li>
+  </ul>
+</section>
+
+<section id="menu">
+  <h2>Right-click menu</h2>
+  <p>Right-click any line. The items above the first separator appear only on a global you can <a href="#inspect">inspect</a>.</p>
+    <figure class="shot narrow">
+      <a class="full" href="img/decompiler/context-menu.png" title="Open full size"><img src="img/decompiler/context-menu.png" width="280" height="237" alt="The menu on a global. Boxed and numbered 1: View Object Storage in Memory, Copy Storage Address, Add Object Address to Watch. Boxed and numbered 2: Show in SH-2 Assembly, Rename Function..., Set Function Start Here, View in Memory. Boxed and numbered 3: Copy Line, Copy Function."></a>
+      <figcaption>On a global, while paused.</figcaption>
+    </figure>
+    <figure class="shot narrow">
+      <a class="full" href="img/decompiler/other-instructions.png" title="Open full size"><img src="img/decompiler/other-instructions.png" width="550" height="182" alt="The menu on a line made from two instructions: Show in SH-2 Assembly, Show Other Instructions with its submenu open listing 0x06010032 (boxed), Rename Function..., Set Function Start Here, View in Memory, Copy Line, Copy Function."></a>
+      <figcaption>On a line made from two instructions.</figcaption>
+    </figure>
+  <figure class="shot narrow">
+    <a class="full" href="img/decompiler/rename-callee.png" title="Open full size"><img src="img/decompiler/rename-callee.png" width="450" height="212" alt="The menu on the line phase_enter(iVar1);: Show in SH-2 Assembly, Rename Function..., Rename Callee 0x06010138... (boxed and numbered 1), Set Function Start Here, View in Memory, Copy Line, Copy Function."></a>
+    <figcaption>On a line that calls another function.</figcaption>
+  </figure>
+  <dl>
+    <dt>View Object Storage in Memory / View Pointer Target in Memory</dt><dd>Open the Memory panel at the global, or at the address a pointer holds.</dd>
+    <dt>Copy Storage Address / Copy Pointer Value</dt><dd>Copy the address as <code>0x0600FF04</code>-style text.</dd>
+    <dt>Add Object Address to Watch / Watch Memory at Pointer Value</dt><dd>Add the address to the Watch panel.</dd>
+    <dt>Show in SH-2 Assembly</dt><dd>The same as clicking the line: show its first instruction. Greyed on a line with no instruction.</dd>
+    <dt>Show Other Instructions</dt><dd>Only on a line made from several instructions: a submenu of the others. Choose one to show it in SH-2 Assembly.</dd>
+    <dt>Rename Function...</dt><dd>Name the function shown.</dd>
+    <dt>Rename Callee 0x…...</dt><dd>Only on a line that calls another function: name that function.</dd>
+    <dt>Set Function Start Here</dt><dd>Start the function at this line's instruction instead. Greyed on the entry line itself.</dd>
+    <dt>View in Memory</dt><dd>Open the Memory panel at the line's first instruction.</dd>
+    <dt>Copy Line</dt><dd>Copy the line's text, with any warnings and stale mark as comments in front.</dd>
+    <dt>Copy Function</dt><dd>Copy the whole output, with any warnings and stale mark as comments in front.</dd>
+  </dl>
+</section>
+
+<section id="tasks">
+  <h2>Tasks</h2>
+  <h3 id="task-pc">Read the function the game is in</h3>
+  <ol class="steps">
+    <li>Pause the emulator (<span class="ui">Run → Pause</span>, F6), or stop it at a breakpoint in <a href="sh2-reference.html#breakpoints">SH-2 Assembly</a>.</li>
+    <li>Tick <span class="ui">Follow PC</span>. The line the program counter is at is selected.</li>
+    <li>Read the amber lines first. Then hover globals to see their values, and click lines to check them against the assembly.</li>
+    <li>To follow a call, type the callee's address in the entry box. To come back, type the first function's address, or tick Follow PC again.</li>
+  </ol>
+  <h3 id="task-names">Name functions from a map</h3>
+  <ol class="steps">
+    <li>Write a text file with one function per line: the address in hexadecimal, a space, the name. For example <code>06010190 smpc_cmd</code>.</li>
+    <li>In the Call Stack panel, click <span class="ui">Load Symbols...</span> and pick the file.</li>
+    <li>The names appear here at once, on the function shown and on every call. Follow PC also uses them to find function starts, which raises its confidence to 90%.</li>
+  </ol>
+  <h3 id="task-entry">Fix a wrong function start</h3>
+  <ol class="steps">
+    <li>Signs of a wrong start: an amber <code>Entry: …</code> line, <code>… is not reached from this entry</code>, or code that makes no sense near the top.</li>
+    <li>Find the real first instruction in SH-2 Assembly. A <code>sts.l pr,@-r15</code> after the previous function's <code>rts</code> and its delay slot is a common start.</li>
+    <li>If that instruction is a line here, right-click the line and choose <span class="ui">Set Function Start Here</span>. Otherwise type its address in the entry box and press Enter.</li>
+  </ol>
+  <h3 id="task-poll">Read a wait loop correctly</h3>
+  <ol class="steps">
+    <li>If a loop that waits on memory shows as <code>do {} while (true);</code>, or its compare never reads the memory again, the decompiler assumed nothing else changes that memory.</li>
+    <li>Click <span class="ui">Volatile</span>, enter the address the loop polls, and press Enter.</li>
+    <li>The output is decompiled again with a read inside the loop. See <a href="#volatile">Volatile</a>.</li>
+  </ol>
+</section>
+
+<section id="states">
+  <h2>Messages and troubleshooting</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Message</th><th>Colour</th><th>Meaning</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>Nothing decompiled yet. Follow PC, type an entry, or use "Decompile" in SH-2 Assembly, Call Stack or Registers.</td><td>Grey</td><td>Nothing has been asked yet.</td><td>Do one of those.</td></tr>
+      <tr><td>No source</td><td>Grey</td><td>No source is open. Any output stays, stale.</td><td>Connect to an emulator or open a savestate.</td></tr>
+      <tr><td>decompiling… / stopping…</td><td>Amber</td><td>A request is out. After <span class="ui">Stop</span> it says stopping until the request ends.</td><td>Wait, or press <span class="ui">Stop</span>.</td></tr>
+      <tr><td>Stopped.</td><td>Grey</td><td>You stopped the request for what is on screen.</td><td>Press Enter in the entry box or <span class="ui">Refresh</span> to ask again.</td></tr>
+      <tr><td>Type the function's entry as a hex address, e.g. 06004000.</td><td>Red</td><td>The entry box holds something that is not a hexadecimal address.</td><td>Correct it and press Enter.</td></tr>
+      <tr><td>no code at 0x…: an SH-2 instruction starts at an even address</td><td>Red</td><td>You typed an odd address.</td><td>Use the even address.</td></tr>
+      <tr><td>no code at 0x…: uncaptured memory at 0x… (…)</td><td>Red</td><td>The address is not memory the source holds code in, such as a register area.</td><td>Use a work RAM address, or a BIOS address with a BIOS image.</td></tr>
+      <tr><td>No function found containing 0x…: …</td><td>Red</td><td>Follow PC or <span class="ui">Decompile</span> could not find a function start before the address, for example when the code before it is data.</td><td>Type the start in the entry box, set a function start, or load symbols.</td></tr>
+      <tr><td>This source has no master SH-2 registers to follow.</td><td>Red</td><td>Follow PC needs registers, and this source has none for that CPU.</td><td>Turn Follow PC off and type an entry.</td></tr>
+      <tr><td>Flows into … at 0x…; the function is cut off there</td><td>Amber</td><td>The code calls or jumps into memory the source does not hold, usually the BIOS.</td><td>Give the panel a <a href="#bios">BIOS image</a>. If the code should not go there, the start is probably wrong.</td></tr>
+      <tr><td>Flow runs into bytes that do not decode at 0x…</td><td>Amber</td><td>The code reached data: a literal pool, a jump table, or code read from the wrong place.</td><td>Check the start in SH-2 Assembly.</td></tr>
+      <tr><td>0x…: flow runs into NAME at 0x…, another function's entry</td><td>Amber</td><td>A tail jump or fall-through into another known function, whose code is shown as part of this one.</td><td>Expected for a tail call.</td></tr>
+      <tr><td>0x… is not reached from this entry</td><td>Amber</td><td>The function found never reaches the address you asked about. The start is wrong.</td><td><a href="#task-entry">Fix the start</a>.</td></tr>
+      <tr><td>Entry: …</td><td>Amber</td><td>The finder is unsure of the start, and says why.</td><td>Check it; correct it if needed.</td></tr>
+      <tr><td>0x…: Treating indirect jump as call / Could not recover jumptable</td><td>Amber</td><td>A <code>switch</code> through a jump table could not be worked out; its cases are missing.</td><td>Read the cases in SH-2 Assembly.</td></tr>
+      <tr><td>Unimplemented instruction - Truncating control flow here</td><td>Amber</td><td>An instruction the decompiler cannot model; the function is cut off there.</td><td>Read the code from that address in SH-2 Assembly.</td></tr>
+      <tr><td>Warnings about a register's width, a write-only or read-only register, or the cache</td><td>Amber</td><td>The access does something other than it appears to on real hardware. The line says what.</td><td>Read the line.</td></tr>
+      <tr><td>N more warnings / N warnings</td><td>Amber / grey</td><td>More amber lines than fit, and the count of all the decompiler's notes.</td><td>Hover to read them.</td></tr>
+      <tr><td>too large to decompile within 10 s</td><td>Amber</td><td>The time budget ran out.</td><td><span class="ui">Refresh</span> retries once.</td></tr>
+      <tr><td>Decompilation failed. / out of memory</td><td>Red</td><td>The decompiler raised an error for this function.</td><td>Choose another function or <span class="ui">Refresh</span>.</td></tr>
+      <tr><td>Decompiler disabled for this session: …</td><td>Red</td><td>A cancelled request did not stop in time, or the decompiler failed badly. The rest of Saturn Explorer is unaffected.</td><td>Restart Saturn Explorer.</td></tr>
+      <tr><td>Decompiler unavailable: …</td><td>Red</td><td>The decompiler could not start or could not write its files to the configuration folder.</td><td>Fix what the message names (space, permissions) and press <span class="ui">Refresh</span>; if it says so, restart.</td></tr>
+    </tbody>
+  </table>
+  </div>
+    <figure class="shot">
+      <a class="full" href="img/decompiler/refused-entry.png" title="Open full size"><img src="img/decompiler/refused-entry.png" width="1114" height="147" alt="The entry box holding the word start, boxed and numbered 1. Under the status line, boxed and numbered 2, a red line: Type the function's entry as a hex address, e.g. 06004000. The stale badge, boxed and numbered 3, with its tooltip: This output is from an earlier state, and the entry box names no function to replace it (see the message below). Correct the entry and press Enter."></a>
+      <figcaption>A name typed in the entry box: it takes addresses only. The old output stays, stale.</figcaption>
+    </figure>
+    <figure class="shot">
+      <a class="full" href="img/decompiler/no-code.png" title="Open full size"><img src="img/decompiler/no-code.png" width="1078" height="124" alt="The entry box holding 25F80000. Status line: ? @ 0x05F80000 (run at 0x25F80000) (entry set by you). Boxed, a red line: no code at 0x25F80000: uncaptured memory at 0x05F80000 (VDP2)."></a>
+      <figcaption>A VDP2 register address: there is no code there.</figcaption>
+    </figure>
+</section>
+
+<section id="terms">
+  <h2>Glossary</h2>
+  <dl>
+    <dt>Pseudocode</dt><dd>C-like text describing what machine code does. It reads like C but is not compiled.</dd>
+    <dt>Decompiler</dt><dd>The part of Saturn Explorer that produces the pseudocode. It is Ghidra's decompiler, built in.</dd>
+    <dt>Entry</dt><dd>A function's first instruction, the address calls jump to.</dd>
+    <dt>Follow PC</dt><dd>Decompile whatever function the program counter is in, rather than a fixed one.</dd>
+    <dt>Stale</dt><dd>Output made from an earlier state of memory, symbols or settings than the one on screen.</dd>
+    <dt>Global</dt><dd>A variable at a fixed memory address, such as <code>iRam0600ff00</code>.</dd>
+    <dt>Volatile</dt><dd>Memory that can change without the function writing it, so every read of it matters.</dd>
+    <dt>Tail call</dt><dd>A function that ends by jumping, not calling, into another, which then returns straight to the first one's caller.</dd>
+    <dt>Signature</dt><dd>A function's parameters and return type. Callers use it once the function has been decompiled.</dd>
+    <dt>Mirror</dt><dd>Another address that reaches the same memory. On the Saturn, <code>0x2…</code> addresses reach the same RAM as <code>0x0…</code> but bypass the cache.</dd>
+  </dl>
+  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>4397a90</code> plus the fixes on <code>fix/pseudocode-issues</code>; the status-line shots were retaken on that build. V1's function names were loaded from a map written from its assembler's labels.</p>
+</section>
+
+<footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Pseudocode Reference (web).</footer>
+</main>
+</div>
+
+
+<script>
+(() => {
+  document.documentElement.classList.add('js');
+  const contents = document.getElementById('contents');
+  const mobile = window.matchMedia('(max-width: 63.99rem)');
+  const nav = document.querySelector('.toc');
+  const links = [...nav.querySelectorAll('a')];
+  const sections = [...document.querySelectorAll('main > section[id]')];
+  const syncMenu = () => { contents.open = !mobile.matches; };
+  syncMenu();
+  mobile.addEventListener('change', syncMenu);
+  // Open collapsed examples for direct links, including links from outside this page.
+  function revealHash() {
+    let target;
+    try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); }
+    catch { return; }
+    if (!target) return;
+    for (let el = target; el; el = el.parentElement) {
+      if (el.tagName === 'DETAILS') el.open = true;
+    }
+    requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+  }
+  window.addEventListener('hashchange', revealHash);
+  if (location.hash) revealHash();
+  nav.addEventListener('click', event => {
+    if (!event.target.closest('a')) return;
+    if (mobile.matches) contents.open = false;
+  });
+  function updateCurrent() {
+    const offset = mobile.matches ? 112 : 96;
+    let current = sections[0];
+    for (const section of sections) {
+      if (section.getBoundingClientRect().top <= offset) current = section;
+    }
+    const group = nav.querySelector('[data-section="' + current.id + '"]');
+    nav.querySelectorAll('[data-section]').forEach(li => li.classList.toggle('active', li === group));
+    let activeLink = group.querySelector('a');
+    for (const link of group.querySelectorAll('.subsections a')) {
+      const target = document.getElementById(link.hash.slice(1));
+      if (target && target.getClientRects().length && target.getBoundingClientRect().top <= offset) activeLink = link;
+    }
+    links.forEach(link => {
+      if (link === activeLink) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+  let queued = false;
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; updateCurrent(); });
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+  document.addEventListener('toggle', event => {
+    if (event.target === contents && !mobile.matches && !contents.open) contents.open = true;
+    schedule();
+  }, true);
+  updateCurrent();
+})();
+</script>
+</body>
+</html>

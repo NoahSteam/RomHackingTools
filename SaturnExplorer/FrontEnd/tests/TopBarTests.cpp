@@ -137,6 +137,53 @@ static void TestLiveOpenMayAttach()
     CHECK(!LiveOpenMayAttach(true, true, 5, 6));     // a file opened mid-attempt wins
 }
 
+// Launch replaces an emulator the app started (it closes it, then launches and connects to a new one), so it
+// stays enabled while connected to one. An emulator the app did not start cannot be closed by it, and a second
+// one beside it would be refused (Mednafen: one base directory, one instance): Launch is disabled then, with a
+// reason, until the connection is gone. While a launch waits for its emulator to connect, repeated presses are
+// not offered, so relaunches cannot stack.
+static void TestLaunchWhileConnected()
+{
+    TopBarViewModel state;
+    state.launchValid = true;
+    CHECK(TopBarCommandEnabled(TopBarCommandType::Launch, state));
+    CHECK(LaunchDisabledReason(state).empty());
+
+    state.connected = true;
+    state.source = SourceType::Live;
+    state.liveEmulatorNotOwned = true;   // connected to one the user started
+    CHECK(!TopBarCommandEnabled(TopBarCommandType::Launch, state));
+    CHECK(LaunchDisabledReason(state).find("did not start") != std::string::npos);
+
+    state.liveEmulatorNotOwned = false;  // the app started it: Launch relaunches
+    CHECK(TopBarCommandEnabled(TopBarCommandType::Launch, state));
+
+    // Just launched, not connected yet: settle first.
+    state.connected = false;
+    state.source = SourceType::None;
+    state.launchInFlight = true;
+    CHECK(!TopBarCommandEnabled(TopBarCommandType::Launch, state));
+    CHECK(LaunchDisabledReason(state).find("waiting") != std::string::npos);
+    state.launchInFlight = false;
+    CHECK(TopBarCommandEnabled(TopBarCommandType::Launch, state));
+    state.connected = true;
+    state.source = SourceType::Live;
+
+    // Disconnected, or the emulator exited: the connection is gone, and the flag with it (App derives it
+    // from the live connection every frame).
+    state.connected = false;
+    state.source = SourceType::None;
+    state.liveEmulatorNotOwned = false;
+    CHECK(TopBarCommandEnabled(TopBarCommandType::Launch, state));
+
+    // An invalid configuration still says its own reason first.
+    state.launchValid = false;
+    state.launchValidationMessage = "Choose an emulator.";
+    state.liveEmulatorNotOwned = true;
+    CHECK(!TopBarCommandEnabled(TopBarCommandType::Launch, state));
+    CHECK(LaunchDisabledReason(state) == "Choose an emulator.");
+}
+
 // Patch items are enabled through the same policy as everything else (finding #2): Apply / Manage
 // / Save need a recorded location, Build Disc Image needs a Data Directory, Open Project is always
 // available.
@@ -368,6 +415,7 @@ static void TestNativeMenuIdDecoding()
         CHECK(c.type == TopBarCommandType::OpenPanelReference && c.index == 1);
         CHECK(std::string(PanelGuideList()[0].page) == "profiler-reference.html");
         CHECK(std::string(PanelGuideList()[1].page) == "sh2-reference.html");
+        CHECK(std::string(PanelGuideList()[2].page) == "decompiler-reference.html");
     }
 
     // The list counts bound the variable-length groups, so an id past the end of a list
@@ -423,6 +471,7 @@ int main()
     TestDumpTextureLayerTable();
     TestLaunchModel();
     TestLiveOpenMayAttach();
+    TestLaunchWhileConnected();
     TestPatchEnablement();
     TestNativeMenuStructureKey();
     TestNativeMenuActionMapping();

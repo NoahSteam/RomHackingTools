@@ -84,6 +84,11 @@ that every shutdown ordering satisfies that lifetime contract.
   `SaveOutcome` distinguishes cancel from failure. Route exports through `App::ReportSave`.
 - Launch emulators via `LaunchEmulator`/`StopEmulator` and auxiliary tools via `LaunchTool`.
   These have different process ownership; use argument vectors, not assembled shell strings.
+- Launch while an emulator the app started is running replaces it (`App::LaunchSession`): disconnect,
+  `StopEmulator` (Windows: WM_CLOSE, 1.5 s grace, `TerminateProcess`, 1 s confirm), launch, auto-connect;
+  breakpoints and tracepoints are re-sent on the new connection. `LaunchedEmulatorRunning` drops ownership
+  when the user closes it by hand. Launch is refused, with `LaunchDisabledReason`, while an emulator the app
+  did not start is attached (`se_live_attached`), and while a launch waits to connect (`launchInFlight`, 15 s).
 - Reuse shared widget helpers, especially `RowSelectable` for editable table rows.
 - Add a demo operation to the parser/model and App's beat application together.
 

@@ -260,7 +260,7 @@ an entry correction replaces the request for that function.
   because every known entry is a function start: a nearer one, from any source, begins a later
   function, and an older user entry further back does not claim it. A user entry does win over
   the rts scan (an early return looks like an end). The panel shows the source ("entry guessed
-  from rts scan") and offers "Set function start here". User corrections persist in
+  from the previous rts") and offers "Set function start here". User corrections persist in
   `saturn_function_bounds.txt` next to `saturn_functions.txt`.
 - **Function end** is Ghidra's: flow following from the entry, so interleaved literal pools and
   shared tails are handled by the engine, not by us.

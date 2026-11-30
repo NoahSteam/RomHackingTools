@@ -42,6 +42,12 @@ uint32_t se_live_server_version(const se_data_source* ds);
  * state when it changes. 0 if 'ds' is not a live source. */
 uint32_t se_live_connection_generation(const se_data_source* ds);
 
+/* 1 while the poll thread holds a working connection to an emulator (it has completed an exchange on it
+ * and no read on it has failed since), 0 while it is waiting to reconnect -- the emulator exited, or has
+ * not started yet -- or if 'ds' is not a live source. The source itself stays open across that gap and
+ * reattaches on its own, so this, not the source being open, says whether an emulator is there now. */
+int se_live_attached(const se_data_source* ds);
+
 /* The connection generation of the snapshot the CALLING THREAD last captured -- the session the
  * display it is drawing belongs to -- or 0 before its first capture. Differs from
  * se_live_connection_generation while the connection has been replaced and the thread has not yet

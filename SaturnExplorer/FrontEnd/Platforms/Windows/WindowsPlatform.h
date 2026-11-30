@@ -47,6 +47,12 @@ public:
     bool LaunchTool(const char* path, const std::vector<std::string>& args, const char* workingDir,
                     std::string* error) override;
     void TerminateLaunchedProcess() override;
+    bool StopEmulator(std::string* error) override;
+    int  LaunchedEmulatorRunning() override
+    {
+        if (!mLaunchedProcess) return -1;
+        return ::WaitForSingleObject(mLaunchedProcess, 0) == WAIT_TIMEOUT ? 1 : 0;
+    }
     bool HttpsGet(const std::string& url, const std::string& userAgent,
                   HttpResponse& out) override;
 

@@ -35,8 +35,9 @@ const PanelGuide* PanelGuideList()
 {
     // The order the guides index lists them: the profiler first, then the panel pages.
     static const PanelGuide kGuides[kPanelGuideCount] = {
-        { "Profiler Reference (web)",      "profiler-reference.html" },
-        { "SH-2 Assembly Reference (web)", "sh2-reference.html" },
+        { "Profiler Reference (web)",        "profiler-reference.html" },
+        { "SH-2 Assembly Reference (web)",   "sh2-reference.html" },
+        { "SH-2 Pseudocode Reference (web)", "decompiler-reference.html" },
     };
     return kGuides;
 }
