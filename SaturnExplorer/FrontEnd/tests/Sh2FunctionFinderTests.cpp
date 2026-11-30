@@ -362,6 +362,155 @@ void TestPrologueNotLiteral()
     CHECK(!l.ok || l.entry != literal);
 }
 
+// The Shining Force III shape (slave command loop, 0600C0B8): a small function far back that returns
+// after a loop, a few functions, a function whose rts is followed by a literal pool holding words that
+// do not decode, then a function with no prologue that is only ever reached through a pointer, and the
+// address inside it. The far function used to be taken because the scan failed on the pool and the
+// nearest known entry was then accepted without asking whether its flow reaches the address.
+void TestDataBeforePointerOnlyFunction()
+{
+    std::vector<uint8_t> hw(0x80000, 0);
+    auto put = [&](uint32_t a, std::initializer_list<uint16_t> words) {
+        size_t off = a - 0x06000000u;
+        for (uint16_t w : words) { dts::Put16(hw, off, w); off += 2; }
+    };
+    const uint32_t S = 0x06050000u;   // the far function: a copy loop, then rts at S+0x16
+    put(S, { 0xC607, 0xE704, 0x6146, 0x6246, 0x6346, 0x1010, 0x1024, 0x1038, 0x4710, 0x8FF7, 0x7004, 0x000B, 0x0009 });
+    put(S + 0x1C, { 0x7001, 0x000B, 0x0009 });            // two more functions
+    put(S + 0x22, { 0x7002, 0x000B, 0x0009 });
+    put(S + 0x28, { 0xD001,                                // mov.l @(4,pc),r0   (the literal at S+0x30)
+                    0x6002,                                // mov.l @r0,r0
+                    0x000B, 0x0009 });                     // rts ; nop
+    dts::Put32(hw, S + 0x30 - 0x06000000u, 0x0601FC24u);   // the pool: a literal the load reads...
+    put(S + 0x34, { 0xFFFF, 0x0714, 0x25C0, 0x0020 });     // ...and words nothing loads: they do not decode,
+                                                           // or decode only for a word or two
+    const uint32_t E = S + 0x3C;                           // no prologue; only a pointer names it
+    put(E, { 0xE100,                                       // mov #0,r1
+             0x7101,                                       // add #1,r1        <- loop
+             0x3140,                                       // cmp/eq r4,r1
+             0x8BFC,                                       // bf E+2
+             0x000B, 0x0009 });
+    dts::Put32(hw, S + 0x100 - 0x06000000u, E);            // the pointer
+    const uint32_t T = E + 4;
+    auto s = dts::MakeSnapshot(hw);
+
+    uint32_t e = 0;
+    std::string why, doubt;
+    CHECK(RtsScanEntry(*s, T, e, &why, &doubt));
+    std::printf("  after the pool: %08X, %s\n", e, doubt.c_str());
+    CHECK(e == E && doubt.find("is data") != std::string::npos);
+
+    // Only the far entry hinted: it is not returned; the start after the pool is.
+    FinderHints farOnly;
+    farOnly.callSiteTargets.insert(S);
+    EntryGuess g = FindFunctionContaining(*s, T, farOnly);
+    std::printf("  far entry hinted: %s %08X from %s, %s\n", g.ok ? "entry" : "fail", g.entry, EntrySourceName(g.source),
+                g.doubt.c_str());
+    CHECK(g.ok && g.entry == E && g.entry != S && g.source == EntrySource::RtsScan && !g.doubt.empty() && g.confidence < 60);
+
+    // A hinted entry that does reach is still used.
+    FinderHints sym;
+    sym.symbols.insert(E);
+    g = FindFunctionContaining(*s, T, sym);
+    CHECK(g.ok && g.entry == E && g.source == EntrySource::Symbol);
+    // A user-set start still wins, even one whose flow does not reach: the user's correction is
+    // for exactly the cases the finder gets wrong.
+    FinderHints user;
+    user.userEntries.insert(S);
+    g = FindFunctionContaining(*s, T, user);
+    CHECK(g.ok && g.entry == S && g.source == EntrySource::User);
+
+    // In the pool itself: no start after it reaches a literal, and the far entry is still refused.
+    g = FindFunctionContaining(*s, S + 0x30, farOnly);
+    std::printf("  in the pool: %s %08X %s\n", g.ok ? "entry" : "fail", g.entry, g.why.c_str());
+    CHECK(!g.ok || g.entry != S);
+}
+
+// A long run of data after an rts (a table, cleared memory) must not cost a backward literal search per
+// word: the finder runs on the UI thread. 64 KiB of FF took about a second when it did.
+void TestLongDataAfterRtsIsCheap()
+{
+    std::vector<uint8_t> hw(0x10000, 0xFF);
+    hw[0] = 0x00; hw[1] = 0x0B; hw[2] = 0x00; hw[3] = 0x09;   // rts ; nop
+    auto s = dts::MakeSnapshot(hw);
+    uint32_t e = 0;
+    std::string why, doubt;
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK(!RtsScanEntry(*s, 0x0600FFFEu, e, &why, &doubt));
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("  64 KiB of data after an rts: %.1f ms\n", ms);
+    CHECK(ms < 250.0);   // a few ms even under a sanitizer; the per-word search took about 1000
+}
+
+// When the scan has no answer at all, a known entry whose flow stops short of the address is not
+// taken; one whose flow cannot be followed (Unknown) still is, as before.
+void TestScanFailsKnownMustReach()
+{
+    std::vector<uint8_t> hw(0x80000, 0);
+    auto put = [&](uint32_t a, std::initializer_list<uint16_t> words) {
+        size_t off = a - 0x06000000u;
+        for (uint16_t w : words) { dts::Put16(hw, off, w); off += 2; }
+    };
+    const uint32_t F = 0x06070000u;
+    put(F, { 0xE000, 0x000B, 0x0009 });                    // far: mov #0,r0 ; rts ; nop
+    put(F + 0x06, { 0x7001, 0x000B, 0x0009 });
+    put(F + 0x0C, { 0x000B, 0x0009, 0xFFFF, 0xFFFF });     // rts ; nop ; two words that do not decode
+    const uint32_t X = F + 0x14;
+    put(X, { 0x452B,                                       // jmp @r5 (a switch the finder cannot follow)
+             0x0009,
+             0x7001, 0x7001, 0x000B, 0x0009 });
+    const uint32_t T = X + 6;
+    auto s = dts::MakeSnapshot(hw);
+
+    uint32_t e = 0;
+    std::string why;
+    CHECK(!RtsScanEntry(*s, T, e, &why));                  // no start after the data provably reaches T
+    std::printf("  scan: %s\n", why.c_str());
+
+    FinderHints farOnly;
+    farOnly.callSiteTargets.insert(F);
+    EntryGuess g = FindFunctionContaining(*s, T, farOnly);
+    std::printf("  far entry, no scan: %s %s\n", g.ok ? "entry" : "fail", g.why.c_str());
+    CHECK(!g.ok && g.why.find("never reaches") != std::string::npos);
+
+    FinderHints nearHint;   // not "near": <windows.h> defines it away
+    nearHint.callSiteTargets.insert(X);
+    g = FindFunctionContaining(*s, T, nearHint);
+    CHECK(g.ok && g.entry == X && g.source == EntrySource::CallSite);
+}
+
+// A body with two entries, the outer one falling into the inner (Shining Force III 0600E868 / 0600E882):
+// the outer entry, known, still answers for an address past the inner one; with both known, the
+// nearer one does.
+void TestTwoEntryBody()
+{
+    std::vector<uint8_t> hw(0x80000, 0);
+    auto put = [&](uint32_t a, std::initializer_list<uint16_t> words) {
+        size_t off = a - 0x06000000u;
+        for (uint16_t w : words) { dts::Put16(hw, off, w); off += 2; }
+    };
+    const uint32_t O = 0x06060000u, I = O + 8;
+    put(O - 4, { 0x000B, 0x0009 });
+    put(O, { 0x6021,                                       // mov.w @r2,r0     <- wait
+             0xC802,                                       // tst #2,r0
+             0x89FC,                                       // bt O
+             0x7001,                                       // add #1,r0
+             0x4F22,                                       // I: sts.l pr,@-r15
+             0x7401, 0x7401, 0x4F26, 0x000B, 0x0009 });
+    auto s = dts::MakeSnapshot(hw);
+    FinderHints outer;
+    outer.callSiteTargets.insert(O);
+    EntryGuess g = FindFunctionContaining(*s, I + 4, outer);
+    CHECK(g.ok && g.entry == O && g.source == EntrySource::CallSite);
+    FinderHints both;
+    both.callSiteTargets.insert(O);
+    both.callSiteTargets.insert(I);
+    g = FindFunctionContaining(*s, I + 4, both);
+    CHECK(g.ok && g.entry == I && g.source == EntrySource::CallSite);
+    g = FindFunctionContaining(*s, I + 4, FinderHints());
+    CHECK(g.ok && g.entry == O && g.source == EntrySource::RtsScan);
+}
+
 void TestScanFloor()
 {
     std::vector<uint8_t> hw;
@@ -430,6 +579,10 @@ int main(int argc, char** argv)
     RUN(TestBoundaries());
     RUN(TestAfterEndlessLoop());
     RUN(TestPrologueNotLiteral());
+    RUN(TestDataBeforePointerOnlyFunction());
+    RUN(TestLongDataAfterRtsIsCheap());
+    RUN(TestScanFailsKnownMustReach());
+    RUN(TestTwoEntryBody());
     RUN(TestBoundsPersistence(scratch));
     dts::RemoveTree(scratch);
     return dts::Finish("Sh2FunctionFinderTests", start);

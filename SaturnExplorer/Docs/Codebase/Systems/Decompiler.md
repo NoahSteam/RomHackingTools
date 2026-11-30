@@ -4,6 +4,7 @@ Inspected revision: `ff6a3b1fb1c54e4c0344613094ea65292b0023c2` (2026-10-20); the
 Captured-inspection sections rechecked against `codex/decompiler-variable-inspection` (2026-10-20).
 The panel's status/trust drawing, Decompile-as-a-request and Copy marks rechecked against `5428fe6` plus the area 8 fixer branch (2026-10-30).
 Unless labelled otherwise, behavior below is verified from the cited implementation.
+The function-start finder (`FindFunctionContaining`, `RtsScanEntry`) rechecked on `fix/decompiler-start-finder` (2026-11-29).
 
 ## Purpose and responsibilities
 
@@ -403,7 +404,13 @@ CMake and their headers; a skipped test is not evidence that its behavior passed
 
 - Default captures contain low/high work RAM and optional user BIOS, not arbitrary cartridge,
   sound or video memory as executable regions. Absent regions stop flow or remain unknown.
-- Function starts can be heuristic. `EntryGuess::doubt`, panel `Uncertainties`, body ranges,
+- Function starts can be heuristic. `FindFunctionContaining` takes a user-set start on trust; any other
+  known entry (symbol, call-site target, callee) only when `Reaches(known, address)` is not `No`,
+  whether or not the rts scan answered. `RtsScanEntry` steps from the previous rts past literal pools,
+  `mova` tables and padding; when what follows does not decode it takes the first prologue whose flow
+  reaches the address, and failing that the first word right after data (a word that does not decode
+  or that a PC-relative load reads) whose flow reaches it (`CodeAfterDataReaching`: `Reach::Yes` only,
+  at most 64 walks), always with a doubt. `EntryGuess::doubt`, panel `Uncertainties`, body ranges,
   cut/bad-data/indirect-flow warnings preserve that uncertainty; no complete static function
   database or universal control-flow recovery is implied.
 - Some stack-walk cases print a raw `register0x...` stack name. The actual code retains useful
