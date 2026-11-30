@@ -8578,10 +8578,15 @@ void App::DrawToolbar(std::vector<TopBarCommand>& commands)
                 if (ImGui::BeginMenu("Help"))
                 {
                     if (ImGui::MenuItem("Help")) commands.emplace_back(TopBarCommandType::OpenHelp);
-                    if (ImGui::MenuItem("Hardware Guides (web)...")) commands.emplace_back(TopBarCommandType::OpenGuides);
-                    for (int g = 0; g < kPanelGuideCount; ++g)
-                        if (ImGui::MenuItem((std::string(PanelGuideList()[g].label) + "...").c_str()))
-                            commands.emplace_back(TopBarCommandType::OpenPanelReference, g);
+                    // The guides have their own submenu: one entry per web page made Help a long list.
+                    if (ImGui::BeginMenu("Guides"))
+                    {
+                        if (ImGui::MenuItem("Hardware Guides (web)...")) commands.emplace_back(TopBarCommandType::OpenGuides);
+                        for (int g = 0; g < kPanelGuideCount; ++g)
+                            if (ImGui::MenuItem((std::string(PanelGuideList()[g].label) + "...").c_str()))
+                                commands.emplace_back(TopBarCommandType::OpenPanelReference, g);
+                        ImGui::EndMenu();
+                    }
                     if (ImGui::MenuItem("Check for Updates...")) commands.emplace_back(TopBarCommandType::CheckForUpdates);
                     if (ImGui::MenuItem("About")) commands.emplace_back(TopBarCommandType::OpenAbout);
                     ImGui::EndMenu();
@@ -8629,10 +8634,14 @@ void App::DrawToolbar(std::vector<TopBarCommand>& commands)
             if (ImGui::BeginPopup("##help_menu"))
             {
                 if (ImGui::MenuItem("Help")) commands.emplace_back(TopBarCommandType::OpenHelp);
-                if (ImGui::MenuItem("Hardware Guides (web)...")) commands.emplace_back(TopBarCommandType::OpenGuides);
-                for (int g = 0; g < kPanelGuideCount; ++g)
-                    if (ImGui::MenuItem((std::string(PanelGuideList()[g].label) + "...").c_str()))
-                        commands.emplace_back(TopBarCommandType::OpenPanelReference, g);
+                if (ImGui::BeginMenu("Guides"))
+                {
+                    if (ImGui::MenuItem("Hardware Guides (web)...")) commands.emplace_back(TopBarCommandType::OpenGuides);
+                    for (int g = 0; g < kPanelGuideCount; ++g)
+                        if (ImGui::MenuItem((std::string(PanelGuideList()[g].label) + "...").c_str()))
+                            commands.emplace_back(TopBarCommandType::OpenPanelReference, g);
+                    ImGui::EndMenu();
+                }
                 ImGui::MenuItem("Check for Updates...", nullptr, false, false);
                 if (ImGui::MenuItem("About")) commands.emplace_back(TopBarCommandType::OpenAbout);
                 ImGui::EndPopup();

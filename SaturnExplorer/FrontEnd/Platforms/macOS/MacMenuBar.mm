@@ -523,10 +523,12 @@ struct MacMenuBarImpl
         {
             NSMenu* help = AddSub(bar, @"Help");
             AddItem(help, ID_HELP, @"Help");
-            AddItem(help, ID_GUIDES, @"Hardware Guides (web)…");
-            // One entry per panel reference page; the tag decodes back to its PanelGuideList index.
+            // The guides in their own submenu: the hardware guides, then one entry per panel reference page (the
+            // tag decodes back to its PanelGuideList index).
+            NSMenu* guides = AddSub(help, @"Guides");
+            AddItem(guides, ID_GUIDES, @"Hardware Guides (web)…");
             for (int g = 0; g < kPanelGuideCount; ++g)
-                AddItem(help, kMenuIdGuideBase + g, [Str(PanelGuideList()[g].label) stringByAppendingString:@"…"]);
+                AddItem(guides, kMenuIdGuideBase + g, [Str(PanelGuideList()[g].label) stringByAppendingString:@"…"]);
             AddItem(help, ID_UPDATES, @"Check for Updates…");
             AddItem(help, ID_ABOUT, @"About");
         }
