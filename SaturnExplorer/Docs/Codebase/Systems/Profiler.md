@@ -1,6 +1,7 @@
 # Profiler
 
 Scrubbed view (anchoring, capacity) added on `prof-scrub` on top of `f61913a`.
+Raw-PC folding (`Debug/RawPcFolder`, `Debug/CodeFlow.h`) added on `fix/profiler-fold-raw-pc` on top of `00e7afda`.
 Game FPS and Emulation Speed (front end only, protocol stays v27) re-inspected against `2876bad6`; the
 draw-start counter semantics were read from the Mednafen 1.32.1 `vdp1.cpp` and `apply.py`, not run.
 Inspected revision: the change that introduced it (protocol v26), on top of
@@ -43,6 +44,7 @@ transport (see [State sources](StateSources.md)).
 | Client | [LiveDriver.cpp](../../../Drivers/Live/src/LiveDriver.cpp): `LivePerf`, the v26 and v27 parse in `ReadSnapshot`, `IngestPerf` (ordering, gaps, eviction); [LiveDriver.h](../../../Drivers/Live/src/LiveDriver.h): `se_live_perf_frame`, `se_live_drain_perf`, `se_live_perf_status_get`, `se_live_set_profiler` |
 | Model (UI-free) | [ProfilerModel.h](../../../FrontEnd/src/Debug/ProfilerModel.h): `PerfFrame`, `ComputePerfShares`, `ComputeBusTotals`, `ProfilerModel` (ordering, `LostIn`, lost totals, `Shares` / `WindowShares` / `Coverage`, `Functions` / `FunctionWindow`, `LatestIdentity`, `FindIdentity`, the `end`-anchored window overloads), `SplitHistoryRuns`, `PerfFrameLabel`, `MemoryPoolTracker` (`SetSource`) |
 | Panel | [ProfilerPanel.cpp](../../../FrontEnd/src/ProfilerPanel.cpp): `ProfilerPanel::Draw`, `Host` |
+| Raw-PC folding | [RawPcFolder.h](../../../FrontEnd/src/Debug/RawPcFolder.h) (`BeginFrame`, `Resolve`, `Covers`), wired in `App::DrawProfiler`; the flow walk is [CodeFlow.h](../../../FrontEnd/src/Debug/CodeFlow.h) |
 | App glue | [App.cpp](../../../FrontEnd/src/App.cpp): `App::UpdateProfiler`, `App::DrawProfiler`; scrub identity from `FrameRecorder::FrameTimeline`; registered in `App::PanelList` (Windows → Debugger → Profiler, hidden by default) |
 
 ## Execution flow
@@ -275,6 +277,28 @@ instruction was in. The function is the innermost shadow-call-stack frame's entr
 profiling began, an interrupt handler, the body after a computed jump, a parent we never saw) the
 key is a 16-byte bucket of the raw PC, flagged `SE_PERF_FN_RAW_PC`. A per-frame hash table collects
 the keys; the 64 hottest go on the wire and the rest are summed into `fn_other_cycles`.
+
+### Folding raw-PC buckets into functions (front end)
+
+The Functions tab folds a raw-PC bucket into a function row only when it is **proven** to belong to it
+([RawPcFolder.h](../../../FrontEnd/src/Debug/RawPcFolder.h)). The candidate is the nearest declared entry at or
+below the bucket, within `decomp::kMaxFunctionSpan`: a name (`FunctionNames::FunctionContaining`, either
+mirror) or a start the user set (`FunctionBounds`, "Set Function Start Here"). The decompiler's function
+finder is not consulted: it needs a snapshot, and this runs in the draw path. The proof is one control-flow
+walk from the entry to the end of the bucket ([CodeFlow.h](../../../FrontEnd/src/Debug/CodeFlow.h)
+`ReachedWords`, the walk the Call Stack uses for frame 0), and **every** halfword of the 16 bytes must be in
+the reached set. Names carry no sizes, so anything weaker credits an unnamed neighbour's cycles to the named
+function: a bucket holding one function's `rts`, its delay slot and the next function's first instructions is
+reached by the first function's flow, but not all of it. A bucket with a function end, a literal pool or any
+unreached word stays "at ...". A folded bucket's cycles join the function's own recorded row (keyed by entry
+and CPU), so it is one row; master and slave never merge.
+
+The bytes are the memory the panels show (`mMemBackend`, which follows a scrubbed frame: the record shown is
+that frame's). Answers are cached per (CPU, bucket) and dropped when the names' or the starts' generation, the
+memory source or its connection, or the scrubbed frame changes, and when the profiler is cleared; while live
+an answer is re-judged after a second, so code a game loads over the same address is not misnamed for long.
+At most `RawPcFolder::kWalksPerFrame` (8) uncached buckets are proven per drawn frame; the rest stay "at ..."
+until a later frame reaches them, so a cold cache cannot stall the UI.
 
 ### Cost of attribution, and the device sync it does not need
 
@@ -867,8 +891,10 @@ the Windows named-pipe path (`SeWinJoinThread` etc.) and macOS.
   access to VDP1 memory during a draw, and what a software `ENDR` leaves unspent. The F4/F5
   component tests drive the real patched `vdp1.cpp`, `m68k.cpp` and `sound.cpp`, but the counter
   magnitudes on a real game are still unverified (V1 matched on one real run of a purpose-built guest; V2 needs a BIOS).
-- Function time is self time only, and the raw-PC buckets are not folded into functions
-  (`ProfilerPanel::Host::functionContaining` is an unfilled hook for the function finder).
+- Function time is self time only. A raw-PC bucket is folded only into a declared (named, or user-started)
+  function whose flow reaches all 16 bytes of it, so code in an unnamed function, and a bucket that holds a
+  function's end or data, stays "at ...". It has been checked with unit tests and headless drawing; see
+  "Folding raw-PC buckets into functions".
 - VDP2 has no time figure: its raster is fixed-length.
 - F2 + F6 + F9 are verified against the real `SetActive` / `Reset` and the glue with synthetic instruction streams, not on a game:
   that SMPC delivers power edges in the expected order during guest execution, the slave on-time of a real

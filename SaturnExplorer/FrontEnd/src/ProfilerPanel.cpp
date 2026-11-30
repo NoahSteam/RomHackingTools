@@ -954,7 +954,19 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
         ImGui::TableSetupColumn("Cycles/frame", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Share", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("##bar", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableHeadersRow();
+        // The header row by hand, so the Function header can say how to read the rows: a user read an
+        // "at" row and the "sub_" rows under it as a parent and its children.
+        ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+        for (int c = 0; c < 5; ++c)
+        {
+            if (!ImGui::TableSetColumnIndex(c)) continue;
+            ImGui::TableHeader(ImGui::TableGetColumnName(c));
+            if (c == 0)
+                ImGui::SetItemTooltip("Each row is a separate function or code range, sorted by its own time;\n"
+                                      "rows are not nested, and a row's time does not include the rows below it.\n"
+                                      "sub_XXXXXX: an unnamed function entered at that address.\n"
+                                      "at XXXXXXXX: a 16-byte range of code whose function the profiler does not know.");
+        }
         const double top = rows.empty() ? 1.0 : static_cast<double>(std::max<uint64_t>(rows[0].cycles, 1));
         for (size_t i = 0; i < rows.size(); ++i)
         {
@@ -977,7 +989,9 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
                 host.goToCode(r.slave ? 1 : 0, r.address);
             if (!r.known)
                 ImGui::SetItemTooltip("No recorded call names this code (it was already running when\n"
-                                      "profiling began), so it is listed by a 16-byte range of its PC.");
+                                      "profiling began), so it is listed by a 16-byte range of its PC.\n"
+                                      "It joins a named function only once that function's code is\n"
+                                      "proven to run through the whole range.");
             ImGui::TableNextColumn(); ImGui::TextUnformatted(r.slave ? "Slave" : "Master");
             ImGui::TableNextColumn(); ImGui::TextUnformatted(Count(static_cast<double>(r.cycles) * perFrame).c_str());
             ImGui::TableNextColumn();
