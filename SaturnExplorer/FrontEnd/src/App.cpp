@@ -2533,9 +2533,9 @@ std::string App::PlayFromHereTooltip(se_context* ctl, int target, bool canPlayHe
     {
         std::snprintf(buf, sizeof(buf),
                       "Play From Here\nRestore the game to frame #%llu and resume from it.\n"
-                      "The %d recorded frame(s) after it are discarded.",
+                      "The %d recorded frame%s after it %s discarded.",
                       static_cast<unsigned long long>(mRecorder.FrameNumber(static_cast<size_t>(target))),
-                      n - 1 - target);
+                      n - 1 - target, n - 1 - target == 1 ? "" : "s", n - 1 - target == 1 ? "is" : "are");
         std::string tip = buf;
         // Only when edits are involved: what this frame sends, and (the one thing here that throws edits
         // away) the later frames' edits that go with their frames. Counted by the store's own rule.
