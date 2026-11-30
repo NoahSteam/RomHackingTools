@@ -270,6 +270,81 @@ void TestFrameZeroDoesNotInheritAnEarlierFunctionsName()
     }
 }
 
+// The same question for the ways a function ends without a return, and for the early return that
+// does NOT end it.
+void TestFrameZeroNamingFollowsControlFlow()
+{
+    const uint32_t pc = Regs().pc;
+    const uint32_t entry = pc - 0x10;
+    sfe::FunctionNames names;
+    names.Rename(entry, "wrapper");
+    auto known = [&](FakeMemory& mem) {
+        sfe::CallStack cs;
+        cs.Reconstruct(0, Regs(), mem);
+        cs.ResolveCurrentFrame(0, names, mem);
+        return cs.Frames(0).front().functionKnown;
+    };
+    {
+        FakeMemory mem;                      // a tail branch over the PC: bra pc+0x20
+        mem.PutU16(entry, 0xA016);           // entry + 4 + 0x16*2 = entry + 0x30
+        mem.PutU16(entry + 2, 0x0009);
+        CHECK(!known(mem));
+    }
+    {
+        FakeMemory mem;                      // a tail call through a register
+        mem.PutU16(entry + 4, 0x402B);       // jmp @r0
+        mem.PutU16(entry + 6, 0x0009);
+        CHECK(!known(mem));
+    }
+    {
+        FakeMemory mem;                      // a switch: braf r0
+        mem.PutU16(entry + 4, 0x0023);
+        CHECK(!known(mem));
+    }
+    {
+        FakeMemory mem;                      // bra straight to the PC: still this function
+        mem.PutU16(entry, 0xA006);           // entry + 4 + 6*2 = entry + 0x10 = pc
+        mem.PutU16(entry + 2, 0x0009);
+        mem.PutU16(entry + 4, 0x000B);       // skipped: a return the flow never runs
+        CHECK(known(mem));
+    }
+    {
+        FakeMemory mem;                      // an early return that a conditional branch skips
+        mem.PutU16(entry, 0x8901);           // bt entry + 4 + 2 = entry + 6
+        mem.PutU16(entry + 2, 0x000B);       // rts
+        mem.PutU16(entry + 4, 0x0009);
+        CHECK(known(mem));
+    }
+    for (unsigned branch : {0x8B01u, 0x8D02u, 0x8F02u})   // bf, bt/s, bf/s skip it the same way
+    {
+        FakeMemory mem;
+        mem.PutU16(entry, static_cast<uint16_t>(branch));   // to entry + 6 (bf) or entry + 8 (the /s forms)
+        mem.PutU16(entry + 2, branch == 0x8B01u ? 0x000B : 0x0009);
+        mem.PutU16(entry + 4, branch == 0x8B01u ? 0x0009 : 0x000B);
+        mem.PutU16(entry + 6, 0x0009);
+        CHECK(known(mem));
+    }
+    {
+        FakeMemory mem;                      // bf/s: its delay slot runs on, the return after it ends the rest
+        mem.PutU16(entry, 0x8F7E);           // bf/s far outside the span
+        mem.PutU16(entry + 2, 0x0009);
+        mem.PutU16(entry + 4, 0x000B);
+        mem.PutU16(entry + 6, 0x0009);
+        CHECK(!known(mem));
+    }
+    {
+        FakeMemory mem;                      // a backward loop does not hang, and falls through to the PC
+        mem.PutU16(entry + 4, 0x8BFC);       // bf entry + 4 + 4 - 8 = entry
+        CHECK(known(mem));
+    }
+    {
+        FakeMemory mem;                      // a call comes back
+        mem.PutU16(entry + 2, 0xB100);       // bsr
+        mem.PutU16(entry + 6, 0x400B);       // jsr @r0
+        CHECK(known(mem));
+    }
+}
+
 void TestFrameZeroAcceptsTheCacheThroughSpelling()
 {
     sfe::FunctionNames names;
@@ -623,6 +698,7 @@ int main()
     TestFrameZeroNamedWhenPcIsAtASymbol();
     TestFrameZeroNamedWhenPcIsInsideANamedFunction();
     TestFrameZeroDoesNotInheritAnEarlierFunctionsName();
+    TestFrameZeroNamingFollowsControlFlow();
     TestFrameZeroAcceptsTheCacheThroughSpelling();
     TestFrameZeroUnchangedWithNoKnownFunction();
     TestUserRenameOutranksAnImportedSymbol();

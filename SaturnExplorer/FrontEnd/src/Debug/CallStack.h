@@ -136,8 +136,8 @@ public:
     // name store knows the function the PC is in (a loaded symbol file, a user rename), give the
     // frame that entry so it is labelled, navigated and renamed like every other frame. Leaves a
     // frame that already has an entry (a recorded call) and an unnamed function as they are. A name
-    // has no size, so it is taken only when no return (rts/rte) the PC is already past lies between
-    // the entry and the PC, read through 'mem': otherwise the PC is in a later, unnamed function.
+    // has no size, so it is taken only when the code at that entry (read through 'mem') can run into
+    // the PC: past the function's last return or tail branch the PC is in a later, unnamed function.
     void ResolveCurrentFrame(int cpu, const FunctionNames& names, IMemoryBackend& mem);
 
     void Clear(int cpu);
