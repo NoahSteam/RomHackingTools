@@ -5352,13 +5352,13 @@ void App::BuildCallStack(int cpu, const se_sh2_regs& regs, CallStack& out)
             // Graft a heuristic tail below the deepest recorded frame (recording may
             // have started mid-run), composing the reliable head with a best-effort tail.
             out.ReconcileHeuristicTail(cpu, regs, mMemBackend);
-            out.ResolveCurrentFrame(cpu, mFunctionNames);
+            out.ResolveCurrentFrame(cpu, mFunctionNames, mMemBackend);
             return;
         }
     }
 #endif
     out.Reconstruct(cpu, regs, mMemBackend);
-    out.ResolveCurrentFrame(cpu, mFunctionNames);
+    out.ResolveCurrentFrame(cpu, mFunctionNames, mMemBackend);
 }
 
 // Double-clicking a frame navigates the SH-2 Assembly panel to that frame's code — the

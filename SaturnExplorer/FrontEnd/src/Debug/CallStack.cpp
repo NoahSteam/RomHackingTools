@@ -375,7 +375,7 @@ void CallStack::ReconcileHeuristicTail(int cpu, const se_sh2_regs& regs, IMemory
         }
 }
 
-void CallStack::ResolveCurrentFrame(int cpu, const FunctionNames& names)
+void CallStack::ResolveCurrentFrame(int cpu, const FunctionNames& names, IMemoryBackend& mem)
 {
     std::vector<CallStackFrame>& frames = mFrames[Idx(cpu)];
     if (frames.empty()) return;
@@ -384,6 +384,25 @@ void CallStack::ResolveCurrentFrame(int cpu, const FunctionNames& names)
     if (f0.functionKnown || f0.returnRecorded || f0.confidence != FrameConfidence::Confirmed) return;
     uint32_t entry = 0;
     if (!names.FunctionContaining(f0.currentAddress, entry)) return;
+    // Names carry no sizes, so the nearest name below the PC may belong to an EARLIER function: with a
+    // partial symbol map an unnamed function inherits its neighbour's name, and the frame's Decompile,
+    // Go to Function, Rename and breakpoint would all act on the wrong function. Accept the name only
+    // when the code between the entry and the PC holds no return the PC is already past. A function
+    // with an early return is then left unnamed ("at <PC>", which acts on the PC), the safe side.
+    const uint32_t pc = f0.currentAddress;
+    const uint32_t distance = (pc & 0x0FFFFFFFu) - (entry & 0x0FFFFFFFu);
+    if (distance != 0)
+    {
+        if (!mem.Connected()) return;
+        const std::vector<MemoryReadResult> code = mem.ReadMemoryBatch({{pc - distance, distance}});
+        if (code.size() != 1 || !code[0].success || code[0].bytes.size() < distance) return;
+        const std::vector<uint8_t>& b = code[0].bytes;
+        for (uint32_t off = 0; off + 4 <= distance; off += 2)   // +4: the PC may still be in the return's delay slot
+        {
+            const unsigned word = (static_cast<unsigned>(b[off]) << 8) | b[off + 1];
+            if (word == 0x000Bu || word == 0x002Bu) return;     // rts / rte
+        }
+    }
     f0.functionAddress = entry;
     f0.functionKnown = true;
 }

@@ -199,7 +199,7 @@ void TestFrameZeroNamedWhenPcIsAtASymbol()
     FakeMemory mem;
     sfe::CallStack cs;
     cs.Reconstruct(0, Regs(), mem);
-    cs.ResolveCurrentFrame(0, names);
+    cs.ResolveCurrentFrame(0, names, mem);
     const sfe::CallStackFrame& f0 = cs.Frames(0).front();
     CHECK(f0.functionKnown);
     CHECK(f0.functionAddress == Regs().pc);
@@ -219,12 +219,55 @@ void TestFrameZeroNamedWhenPcIsInsideANamedFunction()
     FakeMemory mem;
     sfe::CallStack cs;
     cs.Reconstruct(0, Regs(), mem);
-    cs.ResolveCurrentFrame(0, names);
+    cs.ResolveCurrentFrame(0, names, mem);
     const sfe::CallStackFrame& f0 = cs.Frames(0).front();
     CHECK(f0.functionKnown);
     CHECK(f0.functionAddress == Regs().pc - 0x120);
     CHECK(LabelOf(f0, names) == "Update");
     CHECK(f0.currentAddress == Regs().pc);        // "At" stays the PC, "Func" is the entry
+}
+
+// A name has no size. With a partial map, the nearest name below the PC may be an earlier
+// function's: its return lies between that entry and the PC. Frame #0 must then stay unnamed, so
+// its Decompile / Go to Function / Rename / breakpoint keep acting on the PC, not the neighbour.
+void TestFrameZeroDoesNotInheritAnEarlierFunctionsName()
+{
+    sfe::FunctionNames names;
+    names.Rename(Regs().pc - 0x10, "count_loop");
+    {
+        FakeMemory mem;
+        mem.PutU16(Regs().pc - 0x08, 0x000B);   // rts
+        mem.PutU16(Regs().pc - 0x06, 0x0009);   // its delay slot; the PC is past both
+        sfe::CallStack cs;
+        cs.Reconstruct(0, Regs(), mem);
+        cs.ResolveCurrentFrame(0, names, mem);
+        CHECK(!cs.Frames(0).front().functionKnown);
+    }
+    {
+        FakeMemory mem;
+        mem.PutU16(Regs().pc - 0x06, 0x002B);   // rte ends it too
+        sfe::CallStack cs;
+        cs.Reconstruct(0, Regs(), mem);
+        cs.ResolveCurrentFrame(0, names, mem);
+        CHECK(!cs.Frames(0).front().functionKnown);
+    }
+    {
+        FakeMemory mem;
+        mem.PutU16(Regs().pc - 0x02, 0x000B);   // the PC is in the rts's delay slot: still this function
+        sfe::CallStack cs;
+        cs.Reconstruct(0, Regs(), mem);
+        cs.ResolveCurrentFrame(0, names, mem);
+        CHECK(cs.Frames(0).front().functionKnown);
+        CHECK(cs.Frames(0).front().functionAddress == Regs().pc - 0x10);
+    }
+    {
+        FakeMemory mem;
+        mem.PutU16(Regs().pc, 0x000B);          // the PC is ON the return
+        sfe::CallStack cs;
+        cs.Reconstruct(0, Regs(), mem);
+        cs.ResolveCurrentFrame(0, names, mem);
+        CHECK(cs.Frames(0).front().functionKnown);
+    }
 }
 
 void TestFrameZeroAcceptsTheCacheThroughSpelling()
@@ -234,7 +277,7 @@ void TestFrameZeroAcceptsTheCacheThroughSpelling()
     FakeMemory mem;
     sfe::CallStack cs;
     cs.Reconstruct(0, Regs(), mem);
-    cs.ResolveCurrentFrame(0, names);
+    cs.ResolveCurrentFrame(0, names, mem);
     CHECK(cs.Frames(0).front().functionKnown);
     CHECK(LabelOf(cs.Frames(0).front(), names) == "Mirror");
 }
@@ -249,14 +292,14 @@ void TestFrameZeroUnchangedWithNoKnownFunction()
     sfe::CallStack cs;
     cs.Reconstruct(0, Regs(), mem);
     const sfe::CallStackFrame before = cs.Frames(0).front();
-    cs.ResolveCurrentFrame(0, names);
+    cs.ResolveCurrentFrame(0, names, mem);
     const sfe::CallStackFrame& f0 = cs.Frames(0).front();
     CHECK(!f0.functionKnown);
     CHECK(f0.functionAddress == before.functionAddress);
     CHECK(f0.currentAddress == before.currentAddress);
 
     sfe::FunctionNames empty;
-    cs.ResolveCurrentFrame(0, empty);
+    cs.ResolveCurrentFrame(0, empty, mem);
     CHECK(!cs.Frames(0).front().functionKnown);
 }
 
@@ -269,7 +312,7 @@ void TestUserRenameOutranksAnImportedSymbol()
     FakeMemory mem;
     sfe::CallStack cs;
     cs.Reconstruct(0, Regs(), mem);
-    cs.ResolveCurrentFrame(0, names);
+    cs.ResolveCurrentFrame(0, names, mem);
     CHECK(LabelOf(cs.Frames(0).front(), names) == "Mine");
 }
 
@@ -283,7 +326,7 @@ void TestFrameZeroNamingLeavesCallersAndRecordedFramesAlone()
     sfe::CallStack cs;
     cs.Reconstruct(0, Regs(), mem);
     const sfe::CallStackFrame caller = cs.Frames(0)[1];
-    cs.ResolveCurrentFrame(0, names);
+    cs.ResolveCurrentFrame(0, names, mem);
     CHECK(cs.Frames(0)[1].functionAddress == caller.functionAddress);
     CHECK(cs.Frames(0)[1].functionKnown == caller.functionKnown);
 
@@ -304,14 +347,14 @@ void TestFrameZeroNamingLeavesCallersAndRecordedFramesAlone()
 
     sfe::CallStack s2;
     s2.SetConfirmed(1, {rec});
-    s2.ResolveCurrentFrame(1, names);
+    s2.ResolveCurrentFrame(1, names, mem);
     CHECK(s2.Frames(1).front().functionAddress == 0x06005000);
     s2.SetConfirmed(1, {recNoEntry});
-    s2.ResolveCurrentFrame(1, names);
+    s2.ResolveCurrentFrame(1, names, mem);
     CHECK(!s2.Frames(1).front().functionKnown);
 
     sfe::CallStack none;
-    none.ResolveCurrentFrame(0, names);           // an empty stack is not an error
+    none.ResolveCurrentFrame(0, names, mem);           // an empty stack is not an error
     CHECK(none.Empty(0));
 }
 
@@ -323,7 +366,7 @@ void TestFrameZeroNamedOnTheSlave()
     FakeMemory mem;
     sfe::CallStack cs;
     cs.Reconstruct(1, Regs(), mem);
-    cs.ResolveCurrentFrame(1, names);
+    cs.ResolveCurrentFrame(1, names, mem);
     CHECK(cs.Frames(1).front().functionKnown);
     CHECK(LabelOf(cs.Frames(1).front(), names) == "SlaveTask");
 }
@@ -579,6 +622,7 @@ int main()
     TestFrameZeroDoesNotClaimAnEntryPoint();
     TestFrameZeroNamedWhenPcIsAtASymbol();
     TestFrameZeroNamedWhenPcIsInsideANamedFunction();
+    TestFrameZeroDoesNotInheritAnEarlierFunctionsName();
     TestFrameZeroAcceptsTheCacheThroughSpelling();
     TestFrameZeroUnchangedWithNoKnownFunction();
     TestUserRenameOutranksAnImportedSymbol();
