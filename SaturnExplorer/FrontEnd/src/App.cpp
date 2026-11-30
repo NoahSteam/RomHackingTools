@@ -2447,7 +2447,9 @@ void App::DrawTransportBar()
     {
         int z = 0;
         ImGui::BeginDisabled();
-        ImGui::SliderInt("##tp_scrub", &z, 0, 0, n == 0 ? "buffering rewind..." : "pause to scrub");
+        // "buffering" only while frames are being recorded: after Stop Recording or a state load nothing is coming.
+        ImGui::SliderInt("##tp_scrub", &z, 0, 0, n != 0 ? "pause to scrub"
+                                                 : mbRecording ? "buffering rewind..." : "nothing recorded");
         ImGui::EndDisabled();
     }
     ImGui::SameLine();
