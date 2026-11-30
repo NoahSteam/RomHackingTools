@@ -1443,7 +1443,7 @@ void StructPanel::DrawDefinitions()
         if (ApplyDefinitions(mDefText))
             SetNotice("Applied " + Counted(mLib.Structs().size(), "struct definition", "struct definitions") + ".", false, 4.0f);
         else
-            SetNotice("Definitions not applied: " + std::to_string(mDefErrors.size()) + " error(s). The library is unchanged.", true);
+            SetNotice("Definitions not applied: " + Counted(mDefErrors.size(), "error", "errors") + ". The library is unchanged.", true);
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Replaces the struct definitions if the text parses; views are kept.\nView lines in the text are added as views.");
