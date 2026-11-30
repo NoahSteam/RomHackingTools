@@ -4596,9 +4596,10 @@ void App::DrawRamSearch()
     const bool usesOperand = kCmps[mRamSearchCmp].operand;
     ImGui::SameLine();
     ImGui::BeginDisabled(!usesOperand);
-    ImGui::SetNextItemWidth(140.0f);
-    ImGui::InputTextWithHint("##val", "value (e.g. 100 or 0x64)",
-                             mRamSearchValue, sizeof(mRamSearchValue));
+    // As wide as its hint: a fixed 140px cut it off at "0x6", hiding the one thing it says (hex needs 0x).
+    static const char* const kValueHint = "value (e.g. 100 or 0x64)";
+    ImGui::SetNextItemWidth(ImGui::CalcTextSize(kValueHint).x + ImGui::GetStyle().FramePadding.x * 2.0f);
+    ImGui::InputTextWithHint("##val", kValueHint, mRamSearchValue, sizeof(mRamSearchValue));
     ImGui::EndDisabled();
 
     // Parse the operand at scan time: decimal by default, or hex with a 0x prefix. We pick the
