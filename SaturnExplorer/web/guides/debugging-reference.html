@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saturn Explorer — Debugging panels reference</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Shared guide colours; a persistent contents panel beside the reading column. */
+  :root {
+    --bg: #e9edf1; --surface: #ffffff; --ink: #17212a; --muted: #4c5d6a; --rule: #d5dde3;
+    --accent: #0d7f8f; --accent-soft: #d8eef1; --warn: #8a5a00; --warn-soft: #f4e6cc;
+    --badge: #ffc43d; --badge-ink: #14161c; --shot-edge: #c3ccd3;
+    --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+body {
+  margin: 0; -webkit-font-smoothing: antialiased;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 1rem; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+main { max-width: 48rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2.75rem; }
+section { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 1.45rem; font-weight: 750; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.05rem; font-weight: 700; }
+p, ul, ol { margin: 0; }
+ul { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.lede { font-size: 1.13rem; color: var(--muted); }
+.kicker { font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+code, .num { font-family: var(--font-mono); font-size: 0.9em; font-variant-numeric: tabular-nums; }
+code { background: var(--accent-soft); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+/* Text quoted from the screen: exact case, set off by an outline rather than bold, so bold is only ever a label. */
+.ui { font-weight: 400; border: 1px solid var(--rule); border-radius: 4px; padding: 0 0.3em; white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+header { display: flex; flex-direction: column; gap: 0.9rem; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.back { font-size: 0.9rem; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.92rem; }
+
+/* Quick start and measurement caveat */
+.quick { background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--accent); border-radius: 6px; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.quick h2 { border: 0; padding: 0; font-size: 1.1rem; }
+.caveat { background: var(--warn-soft); border-radius: 6px; padding: 0.7rem 1rem; font-size: 0.93rem; }
+
+/* screenshots */
+figure.shot { margin: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+figure.shot img { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--shot-edge); background: #16181d; }
+figure.shot.narrow img { max-width: 32rem; }
+figcaption { font-size: 0.86rem; color: var(--muted); }
+figure.shot a.full { display: block; }
+
+/* numbered callouts that match the yellow badges in the images */
+ol.callouts { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.65rem; counter-reset: c; }
+ol.callouts > li { position: relative; padding-left: 2.1rem; counter-increment: c; }
+ol.callouts > li::before { content: counter(c); position: absolute; left: 0; top: 0.1rem; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: var(--badge); color: var(--badge-ink); font: 700 0.8rem/1.45rem var(--font-display); text-align: center; }
+ol.callouts b { font-weight: 650; }
+
+/* tables */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+th, td { text-align: left; padding: 0.55rem 0.75rem 0.55rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-mono); font-weight: 500; font-size: 0.74rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+dl { margin: 0; display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 0.6rem 1.25rem; }
+dt { font-weight: 600; }
+dd { margin: 0; color: var(--muted); }
+.note { font-size: 0.9rem; color: var(--muted); }
+@media (max-width: 34rem) {
+  h1 { font-size: 1.7rem; }
+  dl { grid-template-columns: 1fr; gap: 0.15rem; }
+  dd { margin-bottom: 0.6rem; }
+}
+footer { font-size: 0.86rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 1rem; }
+
+/* Persistent navigation keeps the reading column at its original width. */
+.page-layout { max-width: 68rem; margin-inline: auto; display: grid; grid-template-columns: 15rem minmax(0, 48rem); gap: 3rem; align-items: start; }
+main { width: 100%; min-width: 0; margin: 0; }
+.sidebar { position: sticky; top: 1.5rem; max-height: calc(100dvh - 3rem); overflow-y: auto; border-right: 1px solid var(--rule); padding-right: 1rem; }
+.sidebar summary { font-weight: 700; padding: 0.5rem; cursor: pointer; }
+nav.toc { display: block; }
+.toc ul { list-style: none; padding: 0; gap: 0.15rem; }
+.toc a { display: block; padding: 0.35rem 0.6rem; border-radius: 4px; text-decoration: none; }
+.toc a:hover { background: var(--accent-soft); }
+.toc a[aria-current="location"] { background: var(--accent-soft); font-weight: 700; box-shadow: inset 3px 0 var(--accent); }
+.toc .subsections { padding-left: 0.8rem; font-size: 0.86rem; }
+.js .toc .subsections { display: none; }
+.js .toc li.active > .subsections { display: flex; }
+section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 1.5rem; }
+.steps { padding-left: 1.4rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.extra { border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+.extra > summary { padding: 0.8rem 1rem; font-weight: 600; cursor: pointer; }
+.extra-body { padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: 1rem; }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.skip { position: fixed; left: 1rem; top: 0; transform: translateY(-120%); z-index: 10; padding: 0.6rem 1rem; background: var(--surface); }
+.skip:focus { transform: translateY(0); }
+#states table { table-layout: fixed; }
+#states th:nth-child(1) { width: 30%; }
+#states th:nth-child(2) { width: 14%; }
+#states th:nth-child(3) { width: 28%; }
+#states td { overflow-wrap: anywhere; }
+@media (min-width: 64rem) {
+  #contents > summary { list-style: none; cursor: default; pointer-events: none; }
+  #contents > summary::-webkit-details-marker { display: none; }
+}
+@media (max-width: 63.99rem) {
+  body { padding-top: 1rem; }
+  .page-layout { display: block; max-width: 48rem; }
+  .sidebar { top: 0; z-index: 5; max-height: 70dvh; padding: 0; border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 1.5rem; background: var(--surface); }
+  #contents > summary { padding: 0.7rem 1rem; }
+  nav.toc { padding: 0 0.5rem 0.75rem; }
+  section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 4.5rem; }
+  #states table { min-width: 44rem; }
+}
+@media print {
+  .sidebar, .skip { display: none; }
+  .page-layout { display: block; }
+}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="page-layout">
+<aside class="sidebar">
+  <details id="contents" open>
+    <summary>On this page</summary>
+    <nav class="toc" aria-label="On this page"><ul>
+      <li data-section="quick"><a href="#quick">Quick start</a></li>
+      <li data-section="open"><a href="#open">Open the panels</a></li>
+      <li data-section="breakpoints"><a href="#breakpoints">Breakpoints</a><ul class="subsections"><li><a href="#bp-rows">Reading a row</a></li><li><a href="#bp-guard">Guards</a></li><li><a href="#bp-edit">Editing a breakpoint</a></li><li><a href="#bp-hit">When one is hit</a></li></ul></li>
+      <li data-section="tracepoints"><a href="#tracepoints">Tracepoints</a><ul class="subsections"><li><a href="#tp-editor">The editor</a></li><li><a href="#tp-format">Output format</a></li></ul></li>
+      <li data-section="access"><a href="#access">Access Log</a></li>
+      <li data-section="callstack"><a href="#callstack">Call Stack</a><ul class="subsections"><li><a href="#cs-frames">Reading the frames</a></li><li><a href="#cs-detail">Frame Detail</a></li><li><a href="#cs-menu">Right-click menu</a></li><li><a href="#cs-symbols">Function names</a></li></ul></li>
+      <li data-section="registers"><a href="#registers">Registers</a></li>
+      <li data-section="watch"><a href="#watch">Watch</a><ul class="subsections"><li><a href="#watch-expr">Addresses and types</a></li><li><a href="#watch-menu">The … menu</a></li></ul></li>
+      <li data-section="log"><a href="#log">Log</a></li>
+      <li data-section="conditions"><a href="#conditions">Condition syntax</a></li>
+      <li data-section="tasks"><a href="#tasks">Tasks</a><ul class="subsections"><li><a href="#task-who-writes">Find every instruction that writes a value</a></li><li><a href="#task-trace">Log a value without stopping</a></li><li><a href="#task-stop-when">Stop only when a register holds a value</a></li><li><a href="#task-how-here">See how the code got here</a></li></ul></li>
+      <li data-section="states"><a href="#states">Messages and troubleshooting</a></li>
+      <li data-section="terms"><a href="#terms">Glossary</a></li>
+    </ul></nav>
+  </details>
+</aside>
+<main id="content">
+<header>
+  <a class="back" href="index.html">← All guides</a>
+  <span class="kicker">Saturn Explorer · Debugging · reference</span>
+  <h1>Debugging panels reference</h1>
+  <p class="lede">Stop the game on an instruction or a memory access, log values without stopping it, see which code touches an address, and read the call chain, registers and values at the stop.</p>
+  <p class="note">This page covers seven panels: Breakpoints, Tracepoints, Access Log, Call Stack, Registers, Watch and Log. Click any screenshot to open it at full size. Screenshots use V1, a small validation program, running live: its state block sits at 0600FF00, with a frame counter at 0600FF04, and its code at 06010000.</p>
+</header>
+
+<section class="quick" id="quick">
+  <h2>Quick start</h2>
+  <ol class="steps">
+    <li>Connect to a running emulator with <span class="ui">Session → Source → Connect to Emulator (live)</span>.</li>
+    <li>To stop on an instruction, click the gutter beside it in <a href="sh2-reference.html">SH-2 Assembly</a>. To stop when memory is written, select the bytes in <a href="memory-reference.html">Memory</a>, right-click, and choose <span class="ui">Add breakpoint → Break on Write</span>.</li>
+    <li>When the game stops, the <a href="#callstack">Call Stack</a> shows how the code got there, and <a href="#registers">Registers</a> shows the CPU's registers. Press <span class="ui">Continue</span> to run on.</li>
+    <li>To see what writes an address without stopping the game, use the <a href="#access">Access Log</a>. To print values each time an instruction runs, add a <a href="#tracepoints">tracepoint</a>; its lines appear in the <a href="#log">Log</a>.</li>
+  </ol>
+</section>
+
+<section id="open">
+  <h2>Open the panels</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Panel</th><th>Menu</th><th>Default place</th></tr></thead>
+    <tbody>
+      <tr><td>Breakpoints</td><td><span class="ui">Windows → Debugger → Breakpoints</span></td><td>Its own column at the bottom</td></tr>
+      <tr><td>Tracepoints</td><td><span class="ui">Windows → Debugger → Tracepoints</span></td><td>Tabbed with Watch, Log and Controller</td></tr>
+      <tr><td>Access Log</td><td><span class="ui">Windows → Debugger → Access Log</span></td><td>Same group</td></tr>
+      <tr><td>Call Stack</td><td><span class="ui">Windows → Debugger → Call Stack</span></td><td>Same group</td></tr>
+      <tr><td>Watch</td><td><span class="ui">Windows → Debugger → Watch</span></td><td>Same group</td></tr>
+      <tr><td>Registers</td><td><span class="ui">Windows → Memory &amp; Data → Registers</span></td><td>Top right, with the VDP tables</td></tr>
+      <tr><td>Log</td><td><span class="ui">Windows → Files &amp; Input → Log</span></td><td>Same group as Watch</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Drag a tab to move a panel, or out of the window to float it. <span class="ui">Windows → Reset Layout</span> puts every panel back. When a breakpoint stops the game, Saturn Explorer brings Call Stack, SH-2 Assembly, Breakpoints and the Registers panel's SH-2 tab to the front for you.</p>
+  <p>Breakpoints and tracepoints last until you close Saturn Explorer; they are not saved. They stay set when you connect to another emulator, and are sent to it. Watches are saved and come back next time.</p>
+</section>
+
+<section id="breakpoints">
+  <h2>Breakpoints</h2>
+  <p>Every breakpoint and memory watchpoint you have set, each written as the condition it stops on. Set them from the <a href="sh2-reference.html">SH-2 Assembly</a> gutter, from a <a href="memory-reference.html">Memory</a> selection, from a watch's <a href="#watch-menu">… menu</a>, or from a Call Stack frame. This panel shows them all in one place, and is where you turn them on and off, add guards, edit and delete them.</p>
+  <figure class="shot">
+    <a class="full" href="img/debugging/breakpoints.png" title="Open full size"><img src="img/debugging/breakpoints.png" width="1005" height="160" alt="The Breakpoints panel with 2 breakpoints and the buttons Enable All, Disable All and Clear All. Columns: On, Type, Breaks when…. Row 1, unticked: Read or Write, Short at 0600FF04-0600FF05 is read or written. Row 2, ticked: Execution, PC reaches 06010030, with a guard box below holding r0 == 0x200. Each row has Go and X buttons. Six yellow numbered boxes mark the parts."></a>
+    <figcaption>A memory watchpoint on V1's frame counter, turned off, and an execution breakpoint with a guard.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Enable All, Disable All, Clear All.</b> Enable All is available when some are off, Disable All when some are on. Clear All asks <code>Remove all breakpoints?</code> first.</li>
+    <li><b>On.</b> Untick to keep a breakpoint without it stopping anything.</li>
+    <li><b>Type.</b> <span class="ui">Execution</span> stops when an instruction is about to run. <span class="ui">Read</span>, <span class="ui">Write</span> and <span class="ui">Read or Write</span> stop when an instruction reads or writes the memory.</li>
+    <li><b>Breaks when….</b> The condition in words. See <a href="#bp-rows">Reading a row</a>.</li>
+    <li><b>Guard.</b> Execution breakpoints only: an optional condition, so the game stops only when it is true. See <a href="#bp-guard">Guards</a>.</li>
+    <li><b>Go and X.</b> <span class="ui">Go</span> shows an execution breakpoint in SH-2 Assembly and a memory one in Memory. <span class="ui">X</span> deletes it.</li>
+  </ol>
+  <p>With none set, the panel says <code>No breakpoints.</code> and where to set one.</p>
+
+  <h3 id="bp-rows">Reading a row</h3>
+  <ul>
+    <li><code>PC reaches 06010030</code>: an execution breakpoint. It stops whichever SH-2, Master or Slave, reaches the address.</li>
+    <li><code>Byte at …</code>, <code>Short at …-…</code>, <code>Long at …-…</code>: a memory watchpoint on 1, 2 or 4 bytes, then <code>is read</code>, <code>is written</code> or <code>is read or written</code>. Other sizes read <code>N bytes at …-… are …</code>.</li>
+  </ul>
+  <p>Right-click a row for <span class="ui">Edit...</span> and <span class="ui">Delete</span>.</p>
+
+  <h3 id="bp-guard">Guards</h3>
+  <p>Type a condition in the box under an execution breakpoint, for example <code>r4 == 0x1234</code> or <code>*0x0600FF04 &gt; 100</code>. The game stops only when it is true. The syntax is in <a href="#conditions">Condition syntax</a>; leave the box empty to stop every time.</p>
+  <figure class="shot">
+    <a class="full" href="img/debugging/guard-error.png" title="Open full size"><img src="img/debugging/guard-error.png" width="1005" height="184" alt="An Execution breakpoint at 06010030 whose guard box holds r16 == 0, boxed, with the red message unknown value 'r16' below it."></a>
+    <figcaption>The SH-2 has no r16. The message appears as you type.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Errors show as you type.</b> A mistake, such as an unknown register or a missing bracket, is named in red under the box.</li>
+    <li><b>A guard that cannot be checked stops every time.</b> A breakpoint is never silently skipped because of a broken guard. The change takes effect as you type, so while you type a guard into a breakpoint that is on, the half-typed text can stop the game. Untick <span class="ui">On</span> first, type the guard, then tick it again.</li>
+    <li><b>Guards cost time.</b> The emulator stops at the address every time, and Saturn Explorer checks the guard and resumes when it is false. On an instruction that runs thousands of times a frame, the game slows down.</li>
+  </ul>
+
+  <h3 id="bp-edit">Editing a breakpoint</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/debugging/edit-breakpoint.png" title="Open full size"><img src="img/debugging/edit-breakpoint.png" width="290" height="175" alt="The Edit Breakpoint dialog: Type set to Write, Address (hex) 0600FF04, Byte Count 4, and OK and Cancel buttons."></a>
+  </figure>
+  <p>Right-click a row and choose <span class="ui">Edit...</span> to change its type, address or size. <span class="ui">Byte Count</span> takes decimal, or hex with <code>0x</code>; it is greyed out for an execution breakpoint, which always covers one instruction. If something is wrong the dialog says so and stays open: see <a href="#states">Messages</a>.</p>
+  <p>The Access Log's watchpoint is listed here too, but belongs to that panel: <span class="ui">Edit...</span> is greyed out for it.</p>
+  <figure class="shot">
+    <a class="full" href="img/debugging/access-log-watchpoint.png" title="Open full size"><img src="img/debugging/access-log-watchpoint.png" width="1005" height="238" alt="The Breakpoints panel with a third row, ticked: Write, Long at 0600FF04-0600FF07 is written, boxed as 1. Its right-click menu shows Edit... greyed out and Delete, and a tooltip boxed as 2 reads: This watchpoint belongs to the Access Log panel; stop it there."></a>
+    <figcaption>The Access Log's watchpoint (1) and why it cannot be edited here (2).</figcaption>
+  </figure>
+  <p><span class="ui">Delete</span>, or <span class="ui">Clear All</span>, still removes it, and that stops the Access Log.</p>
+
+  <h3 id="bp-hit">When one is hit</h3>
+  <p>An execution breakpoint stops before its instruction runs; a memory watchpoint stops on the instruction that made the access. The <a href="#callstack">Call Stack</a> banner says <code>BREAKPOINT HIT</code> or <code>WATCHPOINT HIT</code> with the CPU and PC, and SH-2 Assembly shows the instruction with its row tinted red. Step or press <span class="ui">Continue</span> from either panel, or use <span class="ui">Run</span> in the menu bar.</p>
+</section>
+
+<section id="tracepoints">
+  <h2>Tracepoints</h2>
+  <p>A tracepoint writes a line to the <a href="#log">Log</a> each time an instruction runs, without stopping the game. Use one to follow a value over time, or to see how often some code runs.</p>
+  <p>To add one, right-click an instruction in <a href="sh2-reference.html">SH-2 Assembly</a>:</p>
+  <ul>
+    <li><span class="ui">Create Tracepoint...</span> opens <a href="#tp-editor">the editor</a>.</li>
+    <li><span class="ui">Toggle Tracepoint</span> adds one straight away that logs <code>PC={pc}</code>. On an instruction that has one, the item reads <span class="ui">Remove Tracepoint</span>.</li>
+  </ul>
+  <p>A tracepoint shows as a blue diamond in the Assembly gutter.</p>
+  <figure class="shot">
+    <a class="full" href="img/debugging/tracepoints.png" title="Open full size"><img src="img/debugging/tracepoints.png" width="1005" height="112" alt="The Tracepoints panel: 1 tracepoint and a Clear All button. Columns On, CPU, Address, Output and Hits. One ticked row: M, 06010030, Log frame {*0x0600FF04:u32} r0={r0:X8}, 13 hits, with Edit, Go and X buttons. Four yellow numbered boxes mark the parts."></a>
+    <figcaption>One tracepoint in V1's main loop, logging the frame counter and r0.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Clear All.</b> Asks <code>Remove all tracepoints?</code> first.</li>
+    <li><b>Output.</b> What it does (<code>Log</code>) and its output template, or <code>(no output)</code>.</li>
+    <li><b>Hits.</b> How many times it has fired since it was set, or since you connected to this emulator.</li>
+    <li><b>Edit, Go, X.</b> Open the editor, show the instruction in SH-2 Assembly, delete it.</li>
+  </ol>
+  <p><b>CPU</b> is <code>M</code> for the Master SH-2 or <code>S</code> for the Slave, from the Assembly view you set it in. Untick <b>On</b> to keep a tracepoint without it firing. With none set, the panel says how to add one.</p>
+  <p class="caveat">While any breakpoint or tracepoint is set, the emulator checks each instruction it runs, so the game can run more slowly. Untick or delete the ones you no longer need.</p>
+
+  <h3 id="tp-editor">The editor</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/debugging/tracepoint-editor.png" title="Open full size"><img src="img/debugging/tracepoint-editor.png" width="491" height="614" alt="The Tracepoint editor for Master SH-2 06010030, Enabled ticked. Output: frame {*0x0600FF04:u32} r0={r0:X8}; Preview: frame 895681 r0=00000008; a hint line {r0-r15,pc,frame,...} {r5:X8} {*0x6034F20:u16} {*r4:string}. Repeat: Every time selected, Once, Every N. Condition: r16 == 1, with the red message ! unknown value 'r16'. Actions: Write to Log ticked; Pause Emulator, Capture Screenshot, Save Memory Snapshot, Play Sound and Run Script greyed out; Only logging is implemented; the other actions are not available yet. Buttons Test Fire, OK, Cancel. Seven yellow numbered boxes mark the parts."></a>
+    <figcaption>Editing the tracepoint, with a mistake in its condition.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Output.</b> The line to log, with values in braces. See <a href="#tp-format">Output format</a>. While the cursor is inside braces, buttons below suggest names to finish it with.</li>
+    <li><b>Preview.</b> The output worked out from the CPU and memory as they are now, not at the tracepoint's instruction. A mistake in the template shows here in red instead.</li>
+    <li><b>Hint.</b> Examples of the format.</li>
+    <li><b>Repeat.</b> <span class="ui">Every time</span>; <span class="ui">Once</span>, then it stops firing; or <span class="ui">Every N</span> hits, with N in a box beside it.</li>
+    <li><b>Condition.</b> Optional; the tracepoint fires only when it is true. Same syntax as a guard (<a href="#conditions">Condition syntax</a>), and a mistake is named in red. A condition that cannot be checked lets the tracepoint fire every time.</li>
+    <li><b>Actions.</b> Only <span class="ui">Write to Log</span> works today. The others are greyed out until they are built.</li>
+    <li><b>Test Fire.</b> Writes one line to the Log now, from the current state, so you can check the output without waiting for the instruction to run.</li>
+  </ol>
+  <p><span class="ui">OK</span> saves the tracepoint even with a mistake in it, so read any red message first.</p>
+
+  <h3 id="tp-format">Output format</h3>
+  <p>Text in the output is logged as it is. Each <code>{value}</code> or <code>{value:spec}</code> is replaced with a value when the tracepoint fires. Write <code>{{</code> and <code>}}</code> for literal braces.</p>
+  <dl>
+    <dt>Registers</dt><dd><code>{r0}</code> to <code>{r15}</code>, <code>{pc}</code>, <code>{pr}</code>, <code>{sr}</code>, <code>{gbr}</code>, <code>{vbr}</code>, <code>{mach}</code>, <code>{macl}</code>.</dd>
+    <dt>Frame</dt><dd><code>{frame}</code>: the emulator's frame number. <code>{cycle}</code> is accepted but prints 0 for now.</dd>
+    <dt>Memory</dt><dd><code>{*0x06034F20}</code>, <code>{*r4}</code>, <code>{*r3+8}</code>: the value at an address, a register, or a register plus an offset.</dd>
+    <dt>Hex</dt><dd><code>:X8</code>, <code>:X4</code>, <code>:X2</code> for upper-case hex padded to 8, 4 or 2 digits; <code>:x8</code> and so on for lower case.</dd>
+    <dt>Decimal</dt><dd><code>:u8</code>, <code>:u16</code>, <code>:u32</code> unsigned; <code>:s8</code>, <code>:s16</code>, <code>:s32</code> signed.</dd>
+    <dt>Text</dt><dd><code>{*r4:string}</code>: the zero-terminated text at the address.</dd>
+  </dl>
+  <p>For memory, the spec's width is also how many bytes are read: <code>{*0x0600FF04:u16}</code> reads two. Without a spec, <code>pc</code>, <code>pr</code>, <code>gbr</code> and <code>vbr</code> print as 8 hex digits, other registers as decimal, and memory as a 32-bit decimal. A value that cannot be read prints <code>?</code>.</p>
+  <p>Example: <code>frame {*0x0600FF04:u32} r0={r0:X8}</code> logged <code>frame 894848 r0=000DA780</code> in V1.</p>
+  <p class="caveat">Registers are the values at the moment the instruction ran. Memory, in the output and in the condition, is read from Saturn Explorer's latest copy, which can be up to a frame later. So two hits close together can print the same memory value.</p>
+</section>
+
+<section id="access">
+  <h2>Access Log</h2>
+  <p>Find every instruction that reads or writes an address while the game keeps running. Each instruction is one row, with a count and the call stack of its latest access. It needs a live emulator.</p>
+  <figure class="shot">
+    <a class="full" href="img/debugging/access-log.png" title="Open full size"><img src="img/debugging/access-log.png" width="1005" height="562" alt="The Access Log watching 0600FF04: the address box, write and 4 bytes are greyed out; buttons Stop and Clear; status watching 0600FF04 (write). One selected row: 0601008A mov.l r0,@r1 x111 (Master). Below the list: Call stack at 0601008A, #0 at 0601008A, then an arrow and 06010060. Five yellow numbered boxes mark the parts."></a>
+    <figcaption>Only one instruction writes V1's frame counter: the <code>mov.l</code> in its vertical-blank handler.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Address, access, size.</b> The address in hex; <span class="ui">read+write</span>, <span class="ui">read</span> or <span class="ui">write</span>; and <span class="ui">1 byte</span>, <span class="ui">2 bytes</span> or <span class="ui">4 bytes</span>. Press <span class="ui">Find what accesses this</span> to start. They are locked while it watches.</li>
+    <li><b>Stop and Clear.</b> <span class="ui">Stop</span> ends the watch and keeps the rows; <span class="ui">Clear</span> empties the list and keeps watching.</li>
+    <li><b>Status.</b> What is being watched.</li>
+    <li><b>A row.</b> The instruction's address, the instruction, how many accesses it has made (<code>x111</code>), and the CPU. Click a row to see its call stack below. Right-click it to show the instruction in SH-2 Assembly.</li>
+    <li><b>Call stack.</b> For the row's latest access: each frame's function, or <code>at</code> an address, and where it returns to. See <a href="#callstack">Call Stack</a>.</li>
+  </ol>
+  <p>The watch is a memory watchpoint that logs instead of stopping, so it appears in <a href="#bp-edit">Breakpoints</a> while it runs. Only one address is watched at a time. A very long list stops growing and says <code>Log full</code>; press <span class="ui">Clear</span> to start over.</p>
+  <p>If Breakpoints already has a watchpoint with the same address, size and access, the Access Log cannot share it, because that one stops the game:</p>
+  <figure class="shot">
+    <a class="full" href="img/debugging/access-log-refused.png" title="Open full size"><img src="img/debugging/access-log-refused.png" width="1005" height="76" alt="The Access Log controls set to 0600FF04, read+write, 2 bytes, with the red message: A breakpoint with this address, size and access is already in Breakpoints, and it stops the game. Delete it there to log the accesses instead."></a>
+  </figure>
+  <p>Delete that breakpoint, or pick a different size or access.</p>
+</section>
+
+<section id="callstack">
+  <h2>Call Stack</h2>
+  <p>How the code reached the instruction where the game stopped: the function it is in, the function that called that one, and so on. It fills in when execution stops, and comes to the front.</p>
+  <figure class="shot">
+    <a class="full" href="img/debugging/call-stack.png" title="Open full size"><img src="img/debugging/call-stack.png" width="1005" height="458" alt="The Call Stack stopped on a breakpoint. A red banner reads BREAKPOINT HIT Master SH-2 · PC 06010468, with buttons Continue, Step Into, Step Over and a greyed-out Step Out. Below: Master SH-2, Reconstruct and Load Symbols…. Table columns #, Function / Label, Return, SP, Source. Rows: 0, green dot, at 06010468, return 06010454, SP 0600FDF8, Current; 1, yellow dot, at 06010454, return 06010186, SP 0600FDF8; 2, yellow dot, phase_frame, return 06010060, SP 0600FDFC, selected. Frame Detail: #2 phase_frame; Func 06010174 At 06010186 Return 06010060 SP 0600FDFC; Call site 0601005C; Registers for caller frames need per-frame captures. Six yellow numbered boxes mark the parts."></a>
+    <figcaption>Stopped at 06010468 in V1, three calls deep, with V1's symbol map loaded.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Banner.</b> Why execution stopped (<a href="#states">table below</a>), the CPU and the PC. <span class="ui">Continue</span> runs on. <span class="ui">Step Into</span> runs one instruction; <span class="ui">Step Over</span> runs one, but runs a whole call. <span class="ui">Step Out</span> runs to the current function's return address, and is available only when that address is known.</li>
+    <li><b>CPU, Reconstruct, Load Symbols….</b> Pick Master or Slave SH-2. <span class="ui">Reconstruct</span> rebuilds the stack, for example after you change memory. <span class="ui">Load Symbols…</span> loads function names: see <a href="#cs-symbols">Function names</a>.</li>
+    <li><b>Confidence.</b> Green: recorded by the emulator as the call happened. Yellow: a return address found on the stack, just after a call instruction. Grey ring: a stack word that looks like a code address but could not be checked. Hover a dot for its meaning.</li>
+    <li><b>Function / Label.</b> The function's name when its start is known; otherwise <code>at</code> and the address the frame is at.</li>
+    <li><b>Return and SP.</b> Where the frame returns to, and the stack address it was found at. <b>Source</b> says <code>Current</code> for frame 0, the stopped instruction.</li>
+    <li><b>Frame Detail.</b> The selected frame. See <a href="#cs-detail">Frame Detail</a>.</li>
+  </ol>
+  <p>When <span class="ui">Step Out</span> is greyed out, hover it to see why:</p>
+  <figure class="shot">
+    <a class="full" href="img/debugging/step-out-tooltip.png" title="Open full size"><img src="img/debugging/step-out-tooltip.png" width="1240" height="96" alt="The greyed-out Step Out button, boxed, with the tooltip: No recorded call covers this frame, and PR is overwritten by any call the function makes, so its return address cannot be told from the stack alone."></a>
+  </figure>
+  <p>When the game is running the panel says <code>Available when execution is paused.</code> Pause it, or wait for a breakpoint.</p>
+
+  <h3 id="cs-frames">Reading the frames</h3>
+  <ul>
+    <li><b>Frame 0</b> is where execution stopped. Its function's start is not known unless the emulator recorded the call, so it usually reads <code>at</code> the PC.</li>
+    <li><b>The frames below</b> are its callers, each at the point where it will resume. A caller reached with <code>bsr</code> shows the function's name or start; one reached through a register (<code>jsr</code>) cannot, so it reads <code>at</code> an address.</li>
+    <li>Click a frame to select it; double-click to show it in SH-2 Assembly.</li>
+    <li>Without recorded calls, the stack is worked out from stack memory and can be wrong, especially in code that does not keep a normal stack.</li>
+  </ul>
+
+  <h3 id="cs-detail">Frame Detail</h3>
+  <dl>
+    <dt>Func</dt><dd>Where the function starts, or <code>unknown</code>.</dd>
+    <dt>At</dt><dd>Where the frame is: the PC for frame 0, the resume address for the others.</dd>
+    <dt>Return, SP</dt><dd>As in the table.</dd>
+    <dt>Call site</dt><dd>The call instruction, when known.</dd>
+    <dt>recorded</dt><dd>For a green frame, the cycle and frame of the call.</dd>
+    <dt>Arguments</dt><dd>Frame 0 only: r4 to r7, where SH-2 code passes the first four arguments, and a <span class="ui">Registers</span> list with all of them. Other frames say <code>Registers for caller frames need per-frame captures.</code></dd>
+  </dl>
+
+  <h3 id="cs-menu">Right-click menu</h3>
+  <figure class="shot">
+    <a class="full" href="img/debugging/call-stack-menu.png" title="Open full size"><img src="img/debugging/call-stack-menu.png" width="1005" height="342" alt="The right-click menu of the phase_frame frame: Go to Call Site, Go to Function, Go to Return Address (boxed as 1); Decompile (2); View in Memory, View Stack Memory (3); Add Address to Watch, Set Execution Breakpoint, Rename Function... (4); Copy Stack (5)."></a>
+  </figure>
+  <ol class="callouts">
+    <li><b>Go to Call Site, Go to Function, Go to Return Address.</b> Show that address in SH-2 Assembly. The first two are greyed out when it is not known.</li>
+    <li><b>Decompile.</b> Open the function in <a href="decompiler-reference.html">SH-2 Pseudocode</a>.</li>
+    <li><b>View in Memory, View Stack Memory.</b> Open <a href="memory-reference.html">Memory</a> at the frame's code, or at its stack address.</li>
+    <li><b>Add Address to Watch, Set Execution Breakpoint, Rename Function....</b> Add a watch on the frame's stack address; set a breakpoint at the function's start (or the frame's address); name the function. Rename is greyed out when the start is not known.</li>
+    <li><b>Copy Stack.</b> Copies every frame as text: number, label, return address and stack address.</li>
+  </ol>
+
+  <h3 id="cs-symbols">Function names</h3>
+  <p>Names come from <span class="ui">Rename Function...</span> here or in SH-2 Pseudocode, and from symbol files. <span class="ui">Load Symbols…</span> reads a text file with one function per line: an address, then a name, such as <code>06010174 phase_frame</code>. Write the address as eight hex digits, or with <code>0x</code>. The Log says how many names were read and which lines were skipped. Names are saved and shared with the other panels.</p>
+</section>
+
+<section id="registers">
+  <h2>Registers</h2>
+  <p>What the hardware's registers hold, on three tabs: VDP2, VDP1 and SH-2. When a breakpoint stops the game, the panel comes forward on the SH-2 tab for the CPU that stopped.</p>
+  <figure class="shot">
+    <a class="full" href="img/debugging/registers.png" title="Open full size"><img src="img/debugging/registers.png" width="1005" height="642" alt="The Registers panel on its SH-2 tab for the Master SH-2. Columns Reg, Value, Notes. R0 0x00000008 note 8; R1 0x0601044C -> HWRAM; R2 0x06010468 -> HWRAM; R3 0x00000078 120; R4 2; R5 to R13 0; R14 0x0600FF00, R15 0x0600FDF8, PC 0x06010468 and PR 0x06010454 all -> HWRAM; SR 0x00000000 with T=0 S=0 I=0 M=0 Q=0; GBR 0; VBR 0x0601064C -> HWRAM; MACH and MACL 0. Five yellow numbered boxes mark the tabs, the CPU picker, a value, the region notes and the SR flags."></a>
+    <figcaption>The Master SH-2's registers at the breakpoint in the Call Stack picture above.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Tabs.</b> <span class="ui">VDP2</span> and <span class="ui">VDP1</span> list the video chips' registers; <span class="ui">SH-2</span> lists a CPU's.</li>
+    <li><b>CPU.</b> Master or Slave SH-2.</li>
+    <li><b>Value.</b> In hex. The values are read-only here.</li>
+    <li><b>Notes: a region.</b> A value that is an address in Saturn memory is marked with its region, such as <code>-&gt; HWRAM</code>. It is probably a pointer.</li>
+    <li><b>Notes: SR.</b> The status register's flags. Hover for what each means.</li>
+  </ol>
+  <p>Other values show as signed decimal. <code>SR</code>, <code>MACH</code> and <code>MACL</code> are never read as addresses. Hover a register's name for what it is for.</p>
+  <figure class="shot narrow">
+    <a class="full" href="img/debugging/registers-menu.png" title="Open full size"><img src="img/debugging/registers-menu.png" width="560" height="140" alt="The right-click menu of R1's value: View in Memory, Go to in Disassembly, Add to Watch."></a>
+  </figure>
+  <p>Right-click a value for <span class="ui">View in Memory</span>, <span class="ui">Go to in Disassembly</span> (SH-2 Assembly), and <span class="ui">Add to Watch</span>. On <code>PC</code> there is also <span class="ui">Decompile</span>. <span class="ui">Add to Watch</span> adds a watch at the address the register holds, named after the register, as a <code>Pointer</code>; change its <a href="#watch-expr">Type</a> to read what is there.</p>
+  <p>On the VDP tabs each row shows the register's name, its offset (<b>Addr</b>) and its value. Hover the value for what its bits currently do. A source without the registers says <code>This source doesn't provide VDP2 registers.</code> (or VDP1, or SH-2). The <a href="vdp2.html">VDP2</a> and <a href="vdp1.html">VDP1</a> guides explain the registers.</p>
+</section>
+
+<section id="watch">
+  <h2>Watch</h2>
+  <p>A list of memory values to keep an eye on while the game runs, each read as the type you choose. Values update ten times a second and flash when they change.</p>
+  <figure class="shot">
+    <a class="full" href="img/debugging/watch.png" title="Open full size"><img src="img/debugging/watch.png" width="1005" height="178" alt="The Watch panel: buttons + Add Watch, Import, Export, Clear All, and 3 watches. Columns Name, Address / Expression, Type, Value. Rows: frame_count 0x0600FF04 U32 000DD00A, highlighted green; back_colour 0x05E7FFFE RGB555 with a colour square and R7 G7 B7; vblank_vector 0x0601074C Pointer -> 0x06010080. Each row has a ... button. Seven yellow numbered boxes mark the parts."></a>
+    <figcaption>V1's frame counter, the VDP2 back-screen colour and the vertical-blank vector.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>+ Add Watch.</b> Adds a row at <code>0x06000000</code> as <code>U16</code>. Click its name and address to change them.</li>
+    <li><b>Import, Export.</b> Load or save the list as a JSON file. Import replaces the list.</li>
+    <li><b>Clear All.</b> Asks <code>Remove all watches?</code> first.</li>
+    <li><b>Address / Expression.</b> Where to read. See <a href="#watch-expr">Addresses and types</a>.</li>
+    <li><b>Type.</b> How to read the bytes there.</li>
+    <li><b>Value.</b> Green when the number went up, red when it went down, fading after a moment.</li>
+    <li><b>….</b> The row's menu: see <a href="#watch-menu">The … menu</a>.</li>
+  </ol>
+  <figure class="shot narrow">
+    <a class="full" href="img/debugging/watch-clear.png" title="Open full size"><img src="img/debugging/watch-clear.png" width="660" height="96" alt="The Clear All confirmation: Remove all watches? with Yes, clear and Cancel buttons."></a>
+  </figure>
+  <p>Untick a row's box to stop reading it; its value then shows <code>(disabled)</code>. The list is kept between runs of Saturn Explorer.</p>
+
+  <h3 id="watch-expr">Addresses and types</h3>
+  <p>An address is hex, with or without <code>0x</code>, and may have one offset after it: <code>0x06034F20+8</code>, <code>06034F20-0x10</code>. An offset is decimal unless it starts with <code>0x</code>. A plain address is tidied to <code>0x</code> and eight digits.</p>
+  <dl>
+    <dt>U8, U16, U32</dt><dd>Unsigned 1, 2 or 4 bytes, shown in hex.</dd>
+    <dt>S8, S16, S32</dt><dd>Signed 1, 2 or 4 bytes, shown in decimal.</dd>
+    <dt>RGB555</dt><dd>A 2-byte Saturn colour, with a colour square and its red, green and blue values (0 to 31).</dd>
+    <dt>Pointer</dt><dd>4 bytes holding an address, shown as <code>-&gt; 0x…</code>. Hover it if the address is outside Saturn memory, or not captured by this source.</dd>
+  </dl>
+  <p>All values are big-endian, as the SH-2 reads them. <code>Invalid address</code> means the expression cannot be read: hover it for why. <code>Unavailable</code> means the address is fine but this source has no bytes there.</p>
+
+  <h3 id="watch-menu">The … menu</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/debugging/watch-menu.png" title="Open full size"><img src="img/debugging/watch-menu.png" width="630" height="312" alt="A watch row's menu: Edit, Delete, Disable; Copy Address, Copy Value; Break on Read, Break on Write, Break on Read or Write (boxed as 1); View in Memory, View as Struct... (boxed as 2)."></a>
+  </figure>
+  <ul>
+    <li><span class="ui">Edit</span> puts the cursor in the name. <span class="ui">Delete</span> removes the row. <span class="ui">Disable</span> / <span class="ui">Enable</span> is the same as the box.</li>
+    <li><span class="ui">Copy Address</span>, <span class="ui">Copy Value</span>: copy the resolved address, or the value as shown.</li>
+    <li><span class="ui">Break on Read</span>, <span class="ui">Break on Write</span>, <span class="ui">Break on Read or Write</span> (1): add a memory watchpoint the size of the type to <a href="#breakpoints">Breakpoints</a>.</li>
+    <li><span class="ui">View in Memory</span> (2) opens <a href="memory-reference.html">Memory</a> at the address. <span class="ui">View as Struct...</span> lays out a structure there in the Structs panel.</li>
+  </ul>
+  <p>RAM Search's <span class="ui">Watch</span> button, Structs, Registers and Call Stack also add watches.</p>
+</section>
+
+<section id="log">
+  <h2>Log</h2>
+  <p>Messages from Saturn Explorer, tracepoint lines, and, when you ask for them, hardware events from the emulator, in time order.</p>
+  <figure class="shot">
+    <a class="full" href="img/debugging/log.png" title="Open full size"><img src="img/debugging/log.png" width="1005" height="702" alt="The Log panel. Chips: All, INFO, WARN, ERROR, CPU, DMA, VDP, CD, SMPC, SCRIPT, TRACE, INPUT. A search box holding frame, Auto-Scroll ticked, Clear. Table columns Time, Frame, Cat, Message, listing fourteen TRACE rows such as 16:15:50.710 922537 TRACE frame 921856 r0=000E1101, that one selected. The detail pane below: 16:15:50.710 [TRACE] frame 922537; Source: Master SH-2 PC=06010030 with Jump to Assembly and Jump to Memory buttons; frame 921856 r0=000E1101; Copy message; r0 = 000E1101. Five yellow numbered boxes mark the parts."></a>
+    <figcaption>The tracepoint from <a href="#tracepoints">Tracepoints</a>, firing every 64 frames, filtered with the search box.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Chips.</b> Show or hide each kind of entry; <span class="ui">All</span> shows them all. See below for the hardware chips.</li>
+    <li><b>Search.</b> Show only entries whose message contains the text. Upper and lower case must match.</li>
+    <li><b>Auto-Scroll and Clear.</b> Keep the newest entry in view while you are at the bottom of the list; empty the Log.</li>
+    <li><b>An entry.</b> The time, the emulator frame (<code>-</code> for none), the kind, and the message. Hover a long message to read all of it; right-click it to copy it. Double-click an entry that has an instruction to show it in SH-2 Assembly.</li>
+    <li><b>Detail.</b> The selected entry: its time, kind and frame; for an entry from an instruction, the CPU and PC with <span class="ui">Jump to Assembly</span> and <span class="ui">Jump to Memory</span>; the message with <span class="ui">Copy message</span>; and any values, such as a tracepoint's r0 to r15. The pane scrolls.</li>
+  </ol>
+  <dl>
+    <dt>INFO, WARN, ERROR</dt><dd>Saturn Explorer's own messages: what it did, and what went wrong.</dd>
+    <dt>TRACE</dt><dd>Tracepoint lines, in the tracepoint's colour.</dd>
+    <dt>SCRIPT</dt><dd>Messages from scripts.</dd>
+    <dt>INPUT</dt><dd>The emulator's controller trace: what the pad sent and how it was read. Hidden until you click the chip.</dd>
+    <dt>CPU, DMA, VDP, CD, SMPC</dt><dd>Hardware events: CPU exceptions and SCU interrupts; SCU and SH-2 DMA transfers; VDP1 and VDP2 events; CD block events; SMPC commands. These chips also start and stop the capture in the emulator: click to capture and show, click again to stop. Right-click a chip to pick its sources. They need a live emulator that supports them; hover a chip for its state, and <code>(pending)</code> or <code>(unavailable)</code> after its name.</dd>
+  </dl>
+  <p>Capturing hardware events costs the emulator a little time, and each source is capped per CPU per frame; the rest is summed up as <code>+N more</code>. The Log keeps up to 50,000 entries.</p>
+</section>
+
+<section id="conditions">
+  <h2>Condition syntax</h2>
+  <p>Breakpoint guards and tracepoint conditions use the same small language. A value that is not zero counts as true.</p>
+  <dl>
+    <dt>Registers</dt><dd><code>r0</code> to <code>r15</code>, <code>pc</code>, <code>pr</code>, <code>sr</code>, <code>gbr</code>, <code>vbr</code>, <code>mach</code>, <code>macl</code>, and <code>frame</code>, the frame number.</dd>
+    <dt>Numbers</dt><dd>Decimal (<code>100</code>) or hex with <code>0x</code> (<code>0x64</code>).</dd>
+    <dt>Memory</dt><dd><code>*0x0600FF04</code> reads 4 bytes. Add <code>:b</code>, <code>:w</code> or <code>:l</code> for 1, 2 or 4 bytes: <code>*r4:w</code>. The address can be any expression: <code>*(r4+8):b</code>.</dd>
+    <dt>Compare</dt><dd><code>==</code> <code>!=</code> <code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code>, unsigned.</dd>
+    <dt>Combine</dt><dd><code>&amp;&amp;</code>, <code>||</code>, and <code>!</code> for not.</dd>
+    <dt>Arithmetic and bits</dt><dd><code>+</code> <code>-</code> <code>&amp;</code> <code>|</code> <code>^</code> <code>~</code> <code>&lt;&lt;</code> <code>&gt;&gt;</code>, on 32-bit values.</dd>
+  </dl>
+  <p class="caveat">Unlike C, comparisons are worked out after the bit operators: <code>r0 &amp; 0x80 == 0x80</code> means <code>(r0 &amp; 0x80) == 0x80</code>. Use brackets when in doubt.</p>
+  <p>Examples: <code>r4 == 2</code>; <code>*0x0600FF04 &gt; 1000 &amp;&amp; r0 != 0</code>; <code>(*0x0600FF04 &amp; 0x3F) == 0</code>, true once every 64 frames of V1's counter.</p>
+</section>
+
+<section id="tasks">
+  <h2>Tasks</h2>
+  <h3 id="task-who-writes">Find every instruction that writes a value</h3>
+  <ol class="steps">
+    <li>Open the Access Log and type the value's address. Choose <span class="ui">write</span> and its size.</li>
+    <li>Press <span class="ui">Find what accesses this</span> and play the part of the game that changes it.</li>
+    <li>Each row is one instruction. Click it for the call stack; right-click it to read it in SH-2 Assembly.</li>
+    <li>Press <span class="ui">Stop</span> when you are done.</li>
+  </ol>
+  <p>To stop the game on the write instead, set a write breakpoint from <a href="memory-reference.html#task-writes">Memory</a> or a watch's <a href="#watch-menu">… menu</a>.</p>
+  <h3 id="task-trace">Log a value without stopping</h3>
+  <ol class="steps">
+    <li>In SH-2 Assembly, right-click an instruction that runs when the value is set, and choose <span class="ui">Create Tracepoint...</span>.</li>
+    <li>Write the output, such as <code>hp={*0x06034F20:u16} from {pr}</code>, and check the Preview.</li>
+    <li>Add a Condition if it fires too often, and press <span class="ui">OK</span>.</li>
+    <li>Watch the TRACE lines in the Log. Type part of the output in the search box to see only them.</li>
+  </ol>
+  <h3 id="task-stop-when">Stop only when a register holds a value</h3>
+  <ol class="steps">
+    <li>Set an execution breakpoint on the instruction in SH-2 Assembly.</li>
+    <li>In Breakpoints, untick it, type a guard such as <code>r4 == 0x1234</code> in the box under it, and check there is no red message.</li>
+    <li>Tick it again. The game now stops there only when the guard is true.</li>
+  </ol>
+  <h3 id="task-how-here">See how the code got here</h3>
+  <ol class="steps">
+    <li>Stop the game with a breakpoint in the code.</li>
+    <li>In Call Stack, read the frames from 0 down. Double-click one to read it in SH-2 Assembly, or right-click it and choose <span class="ui">Decompile</span>.</li>
+    <li>If you have a symbol file for the game, press <span class="ui">Load Symbols…</span> to name the frames.</li>
+  </ol>
+</section>
+
+<section id="states">
+  <h2>Messages and troubleshooting</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Message</th><th>Where</th><th>Meaning</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>BREAKPOINT HIT / WATCHPOINT HIT / DMA WATCH HIT</td><td>Call Stack banner</td><td>A breakpoint, memory watchpoint or DMA watch you set stopped the CPU.</td><td>Read the stack; Continue or step.</td></tr>
+      <tr><td>STEPPED</td><td>Call Stack banner</td><td>A step, or Run to Here, finished.</td><td>Step again or Continue.</td></tr>
+      <tr><td>PAUSED</td><td>Call Stack banner</td><td>The game was paused between frames, not on an instruction. Step Into and Step Over need a stop on an instruction.</td><td>Set a breakpoint to stop on an instruction.</td></tr>
+      <tr><td>HALTED</td><td>Call Stack banner</td><td>The CPU stopped and nothing Saturn Explorer set explains it.</td><td>Continue.</td></tr>
+      <tr><td>Available when execution is paused.</td><td>Call Stack</td><td>The game is running.</td><td>Pause, or wait for a breakpoint.</td></tr>
+      <tr><td>No stack could be recovered.</td><td>Call Stack</td><td>Nothing on the stack looked like a return address.</td><td>Try Reconstruct after a step.</td></tr>
+      <tr><td>unknown value 'r16' (or another name)</td><td>Under a guard or condition</td><td>The name is not a register the condition can read.</td><td>See <a href="#conditions">Condition syntax</a>.</td></tr>
+      <tr><td>Enter a hex address.</td><td>Edit Breakpoint, Access Log</td><td>The address is empty or not hex.</td><td>Type up to eight hex digits.</td></tr>
+      <tr><td>Address must be even for an execution breakpoint.</td><td>Edit Breakpoint</td><td>SH-2 instructions start on even addresses.</td><td>Use the instruction's address.</td></tr>
+      <tr><td>Enter a byte count (decimal, or hex with 0x). / Byte count must be at least 1. / Address plus byte count runs past 0xFFFFFFFF.</td><td>Edit Breakpoint</td><td>The size is not usable.</td><td>Fix the Byte Count.</td></tr>
+      <tr><td>Another breakpoint already has this type, address and size.</td><td>Edit Breakpoint</td><td>The edit would make a copy.</td><td>Change it, or delete one.</td></tr>
+      <tr><td>A breakpoint with this address, size and access is already in Breakpoints, and it stops the game. …</td><td>Access Log</td><td>That watchpoint already exists as a breakpoint.</td><td>Delete it in Breakpoints, or change the size or access.</td></tr>
+      <tr><td>The Access Log is already watching this address.</td><td>Access Log</td><td>The same watch is already running.</td><td>None.</td></tr>
+      <tr><td>Connect to a running emulator to capture accesses.</td><td>Access Log</td><td>The source is a savestate, dump or recorded frame.</td><td>Connect to a live emulator.</td></tr>
+      <tr><td>No accesses yet — let the game run.</td><td>Access Log</td><td>Watching; nothing has touched the address.</td><td>Play the part of the game that uses it.</td></tr>
+      <tr><td>Log full (N rows): …</td><td>Access Log</td><td>No more instructions can be added.</td><td>Clear, or watch a narrower access.</td></tr>
+      <tr><td>Invalid address / Unavailable</td><td>Watch</td><td>The expression cannot be read; or this source has no bytes there.</td><td>Hover for the reason; fix the expression.</td></tr>
+      <tr><td>(disconnected)</td><td>Watch</td><td>No source is open.</td><td>Connect or load a savestate.</td></tr>
+      <tr><td>Import failed: …</td><td>Watch</td><td>The file could not be read as a watch list.</td><td>Pick a file saved with Export.</td></tr>
+      <tr><td>No registers for this CPU. / This source doesn't provide … registers.</td><td>Registers</td><td>The source does not carry them.</td><td>Use a live emulator or a full savestate.</td></tr>
+      <tr><td>Imported N symbols from … / … line(s) are not "&lt;hex-address&gt; &lt;name&gt;" …</td><td>Log</td><td>The result of Load Symbols….</td><td>Fix the lines it names.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="terms">
+  <h2>Glossary</h2>
+  <dl>
+    <dt>Breakpoint</dt><dd>A place to stop. An execution breakpoint stops before an instruction runs.</dd>
+    <dt>Watchpoint</dt><dd>A breakpoint on memory: it stops when an instruction reads or writes an address.</dd>
+    <dt>Guard</dt><dd>A condition on an execution breakpoint; the game stops only when it is true.</dd>
+    <dt>Tracepoint</dt><dd>An instruction that writes a line to the Log each time it runs, without stopping.</dd>
+    <dt>Frame (call stack)</dt><dd>One function call that has not returned yet.</dd>
+    <dt>Frame (video)</dt><dd>One screen refresh, 60 a second on an NTSC Saturn. The Log's Frame column counts these.</dd>
+    <dt>PC, PR, SP</dt><dd>Program counter: the instruction being run. Procedure register: the return address of the latest call. Stack pointer: <code>r15</code>.</dd>
+    <dt>bsr, jsr</dt><dd>SH-2 call instructions: <code>bsr</code> to a fixed address, <code>jsr</code> to an address in a register.</dd>
+    <dt>Master and Slave SH-2</dt><dd>The Saturn's two main CPUs. Most game code runs on the Master.</dd>
+  </dl>
+  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>e929ed4</code> (<code>fix/debugging-panels</code>).</p>
+</section>
+
+<footer><a href="index.html">← All guides</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · <a href="decompiler-reference.html">SH-2 Pseudocode panel reference</a> · <a href="memory-reference.html">Memory panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → Debugging Reference (web).</footer>
+</main>
+</div>
+
+<script>
+(() => {
+  document.documentElement.classList.add('js');
+  const contents = document.getElementById('contents');
+  const mobile = window.matchMedia('(max-width: 63.99rem)');
+  const nav = document.querySelector('.toc');
+  const links = [...nav.querySelectorAll('a')];
+  const sections = [...document.querySelectorAll('main > section[id]')];
+  const syncMenu = () => { contents.open = !mobile.matches; };
+  syncMenu();
+  mobile.addEventListener('change', syncMenu);
+  // Open collapsed examples for direct links, including links from outside this page.
+  function revealHash() {
+    let target;
+    try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); }
+    catch { return; }
+    if (!target) return;
+    for (let el = target; el; el = el.parentElement) {
+      if (el.tagName === 'DETAILS') el.open = true;
+    }
+    requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+  }
+  window.addEventListener('hashchange', revealHash);
+  if (location.hash) revealHash();
+  nav.addEventListener('click', event => {
+    if (!event.target.closest('a')) return;
+    if (mobile.matches) contents.open = false;
+  });
+  function updateCurrent() {
+    const offset = mobile.matches ? 112 : 96;
+    let current = sections[0];
+    for (const section of sections) {
+      if (section.getBoundingClientRect().top <= offset) current = section;
+    }
+    const group = nav.querySelector('[data-section="' + current.id + '"]');
+    nav.querySelectorAll('[data-section]').forEach(li => li.classList.toggle('active', li === group));
+    let activeLink = group.querySelector('a');
+    for (const link of group.querySelectorAll('.subsections a')) {
+      const target = document.getElementById(link.hash.slice(1));
+      if (target && target.getClientRects().length && target.getBoundingClientRect().top <= offset) activeLink = link;
+    }
+    links.forEach(link => {
+      if (link === activeLink) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+  let queued = false;
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; updateCurrent(); });
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+  document.addEventListener('toggle', event => {
+    if (event.target === contents && !mobile.matches && !contents.open) contents.open = true;
+    schedule();
+  }, true);
+  updateCurrent();
+})();
+</script>
+</body>
+</html>

@@ -72,6 +72,27 @@ int main()
     chkValid("r0 == 5", false);   chkValid("r0 ==", true);
     chkValid("*0x1000:z", true);  chkValid("(r0+1", true);
     chkValid("r0 & 3 == 3", false);
+    // Names are checked as they are typed: a typo or a register that does not exist used to pass, and the guard then
+    // failed open at the halt (the breakpoint stopped every time, silently).
+    chkValid("r16 == 0", true);   chkValid("foo", true);   chkValid("r01 == 1", true);   chkValid("rx", true);
+    chkValid("R15 == 0 && PC == 0x06000000", false);   chkValid("mach | macl", false);
+    chkValid("frame > 3 && cycle >= 0", false);        chkValid("*(r4+8):b == 1", false);
+    chkValid("sr & 1 && gbr && vbr && pr", false);
+
+    // Format strings: a register name with a sign or a leading zero is refused when typed (it used to validate and
+    // print "?" when the tracepoint fired), and the case of a hex spec is the spec's even after a blank.
+    {
+        auto fmtErr = [](const char* tmpl) { return !FormatValidate(tmpl).empty(); };
+        if (!fmtErr("{r+5}") || !fmtErr("{r05}") || !fmtErr("{r16}") || fmtErr("{r15} {r0:X8} {*r4:u16}"))
+        { std::printf("FAIL: format name validation\n"); ++gFails; }
+        const std::string up = FormatEvaluate("{r1: X8}", m), low = FormatEvaluate("{r1: x8}", m);
+        if (up != "00000008" || low != "00000008")   // 8 has no letters: check with a value that does
+        { std::printf("FAIL: spaced spec '%s' '%s'\n", up.c_str(), low.c_str()); ++gFails; }
+        Mock h = m;
+        h.reg["r3"] = 0xABCDu;
+        if (FormatEvaluate("{r3: X4}", h) != "ABCD" || FormatEvaluate("{r3: x4}", h) != "abcd")
+        { std::printf("FAIL: spaced spec case '%s'\n", FormatEvaluate("{r3: X4}", h).c_str()); ++gFails; }
+    }
 
     std::printf(gFails ? "ConditionEval: %d FAILED\n" : "ConditionEval: all passed\n", gFails);
     return gFails ? 1 : 0;

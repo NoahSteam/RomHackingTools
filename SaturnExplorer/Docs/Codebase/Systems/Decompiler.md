@@ -265,7 +265,11 @@ flowchart TD
   identity/serial contract rather than being hashed afresh. `BiosImage::Make` hashes bytes
   at load, including replacement at the same path/size.
 - Static, paused and scrub views refresh on changed identity. Running views keep a capture
-  until explicit action or opt-in debounced follow-PC refresh (30 UI ticks, only when the
+  until explicit action -- every new target sets `mExplicit` in `SetTarget` (Enter, Decompile,
+  Goto Decompiled Function/Line, an export, Follow PC on or off), as Refresh does, so each
+  request decompiles a capture taken after it (`TestTypedEntryWhileRunningTakesAFreshCopy`) and
+  the answer is `[stale: frame N]` only because the emulator ran on while it was worked out --
+  or opt-in debounced follow-PC refresh (30 UI ticks, only when the
   followed PC has left the displayed function, with guards against repeated unanswered or
   over-budget requests). Source and BIOS changes force recapture when visible. Hidden
   panels still reject results for an obsolete source/BIOS.

@@ -582,6 +582,7 @@ if(BUILD_TESTING)
     add_executable(SaturnExplorerConditionEvalTests
         FrontEnd/tests/ConditionEvalTests.cpp
         FrontEnd/src/Debug/ConditionEval.cpp
+        FrontEnd/src/Debug/FormatString.cpp   # the tracepoint format strings share its name vocabulary
     )
     target_include_directories(SaturnExplorerConditionEvalTests PRIVATE FrontEnd/src)
     add_test(NAME SaturnExplorerConditionEvalTests COMMAND SaturnExplorerConditionEvalTests)

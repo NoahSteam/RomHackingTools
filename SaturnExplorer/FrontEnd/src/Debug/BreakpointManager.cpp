@@ -169,6 +169,22 @@ void BreakpointManager::SetCondition(uint64_t id, const std::string& cond)
     }
 }
 
+uint64_t BreakpointManager::StartAccessWatch(uint32_t addr, uint32_t size, BpKind rw, std::string* why)
+{
+    if (const Breakpoint* existing = Find(addr, rw, size))
+    {
+        if (why)
+            *why = existing->logAccess
+                ? "The Access Log is already watching this address."
+                : "A breakpoint with this address, size and access is already in Breakpoints, and it stops the game. "
+                  "Delete it there to log the accesses instead.";
+        return 0;
+    }
+    const uint64_t id = AddMemory(addr, size, rw);
+    SetLogAccess(id, true);
+    return id;
+}
+
 void BreakpointManager::SetLogAccess(uint64_t id, bool on)
 {
     // No generation bump: log mode only changes how the client reacts to the watchpoint's

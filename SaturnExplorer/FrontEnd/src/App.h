@@ -4,6 +4,7 @@
 // or GPU types — so it is identical across platforms.
 #pragma once
 
+#include <cctype>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -239,6 +240,14 @@ private:
         bool Ok() const { return canHalt && haveRegs && target.ok; }
         const char* Why() const
         { return !canHalt ? "This emulator build cannot halt at breakpoints" : target.why; }
+        // Why() to start a tooltip: the call-stack reasons are written to sit mid-sentence (the Log's "cannot tell where
+        // this function returns to -- <reason>."), so on their own they would start in lower case beside the others.
+        std::string WhyAsSentence() const
+        {
+            std::string s = Why() ? Why() : "";
+            if (!s.empty()) s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
+            return s;
+        }
     };
     StepOutDecision DecideStepOut();
     // The decision as the panels draw it: taken once per UI frame (it rebuilds a call stack).
@@ -248,6 +257,7 @@ private:
     uint32_t        mStepOutOfferPc = 0;
     bool            mStepOutOfferHalted = false;
     StepOutDecision mStepOutOffer;
+    std::string     mStepOutWhyTip;             // WhyAsSentence() of the offer, kept for the Assembly panel's pointer
     int  SteppedCpu() const;
     // Install the transient step breakpoint at 'addr' and resume — the shared "run to a
     // computed address, then halt" used by StepOver/StepOut. The breakpoint itself is shared across
@@ -487,6 +497,7 @@ private:
     int              mAccessSelected = -1;      // row whose call stack the panel shows
     uint32_t         mAccessWatchAddr = 0;      // address it watches (for the header)
     char             mAccessAddr[16] = "";      // address entry (hex)
+    std::string      mAccessError;              // why "Find what accesses this" did not start
     int              mAccessKind = 0;           // 0 read+write, 1 read, 2 write
     int              mAccessSizeIdx = 2;        // span combo index; bytes = 1u << idx (1/2/4)
 

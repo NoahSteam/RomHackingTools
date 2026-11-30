@@ -191,7 +191,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   <p>The panel reads the memory of whatever source is on screen: a live emulator (running or paused), a recorded frame you have scrubbed back to, or a savestate or dump. It works out the C-like code itself, inside Saturn Explorer; nothing is sent anywhere and nothing else needs installing.</p>
   <ul>
     <li><b>Paused, halted or a static source.</b> The output describes exactly the memory on screen. You can <a href="#inspect">inspect global values</a>, and at a halt the panel shows where an indirect call goes.</li>
-    <li><b>Running.</b> The output is for the moment it was made. As the game moves on it is marked <a href="#stale">stale</a> until you press <span class="ui">Refresh</span>, or <span class="ui">Auto-refresh</span> does it for you.</li>
+    <li><b>Running.</b> Each time you ask for a function (Enter in the entry box, <span class="ui">Refresh</span>, or <span class="ui">Decompile</span> and <span class="ui">Goto</span> from another panel), the panel first takes a fresh copy of memory, so the output is for the moment you asked. The game keeps running while the function is worked out, so the output is usually marked <a href="#stale">stale</a> a few frames after it appears, and stays marked until you ask again or <span class="ui">Auto-refresh</span> does.</li>
   </ul>
   <p>Other ways to open a function here:</p>
   <ul>
@@ -209,7 +209,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   </figure>
   <ol class="callouts">
     <li><b>CPU selector.</b> <span class="ui">Master SH-2</span> or <span class="ui">Slave SH-2</span>. It decides only whose program counter <span class="ui">Follow PC</span> reads. Both CPUs share memory, so with Follow PC off, switching keeps the output.</li>
-    <li><b>Open Registers.</b> Opens the Registers panel on its SH-2 tab, for the CPU chosen here.</li>
+    <li><b>Open Registers.</b> Opens the <a href="debugging-reference.html#registers">Registers panel</a> on its SH-2 tab, for the CPU chosen here.</li>
     <li><b>Follow PC.</b> Shows the function the chosen CPU is in, and selects the line the PC is at whenever the emulator is stopped. See <a href="#entry">Choosing a function</a>.</li>
     <li><b>Entry box.</b> The start address of the function shown. Type another (hexadecimal, no <code>0x</code> needed) and press Enter to decompile the function starting there.</li>
     <li><b>Refresh.</b> Decompile again. On a running emulator it first takes a fresh copy of memory.</li>
@@ -283,7 +283,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
     <figcaption>The emulator kept running after the output was made at frame 42182.</figcaption>
   </figure>
   <ul>
-    <li><code>[stale: frame N]</code>: the live emulator has moved on; the output is from frame N. Press <span class="ui">Refresh</span>, or turn on <span class="ui">Auto-refresh</span>.</li>
+    <li><code>[stale: frame N]</code>: the live emulator has moved on; the output is from frame N, the frame you asked at. On a running game this is expected: the code shown is what was in memory then. Press <span class="ui">Refresh</span> to read it again, or turn on <span class="ui">Auto-refresh</span>.</li>
     <li><code>[stale]</code>: something the output depends on changed while the emulator did not move: a rename, a function start, the volatile list, a memory write, a scrub, a BIOS image, or a source that went away. A replacement usually follows by itself; the tooltip says when you need to press Refresh or Enter.</li>
   </ul>
   <p>Output from a source you then close stays on screen, stale, until there is something to replace it.</p>
@@ -391,7 +391,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
     <dt>Rename Callee 0x…...</dt><dd>On a line that calls another function: name that function.</dd>
     <dt>Set Function Start Here</dt><dd>Tell the panel a function starts at this line's instruction, and decompile from there. Use it when the panel guessed a function's start wrong.</dd>
   </dl>
-  <p>Names are saved in <code>saturn_functions.txt</code>, notes in <code>assembly_comments.txt</code> and function starts in <code>saturn_function_bounds.txt</code>, all in the folder Saturn Explorer was started from. Each line is an address, then the name or note. To bring in many names at once, use <span class="ui">Load Symbols...</span> in the Call Stack panel (see <a href="#task-names">Name functions from a map</a>).</p>
+  <p>Names are saved in <code>saturn_functions.txt</code>, notes in <code>assembly_comments.txt</code> and function starts in <code>saturn_function_bounds.txt</code>, all in the folder Saturn Explorer was started from. Each line is an address, then the name or note. To bring in many names at once, use <span class="ui">Load Symbols...</span> in the <a href="debugging-reference.html#cs-symbols">Call Stack panel</a> (see <a href="#task-names">Name functions from a map</a>).</p>
   <p>SH-2 Assembly has no label column, so names do not appear on its rows.</p>
 </section>
 
@@ -453,7 +453,7 @@ void smpc_cmd(xunknown1 param_1)
     <figcaption>On a line that calls another function.</figcaption>
   </figure>
   <dl>
-    <dt>View Object Storage in Memory / View Pointer Target in Memory</dt><dd>Open the Memory panel at the global, or at the address a pointer holds.</dd>
+    <dt>View Object Storage in Memory / View Pointer Target in Memory</dt><dd>Open the <a href="memory-reference.html">Memory panel</a> at the global, or at the address a pointer holds.</dd>
     <dt>Copy Storage Address / Copy Pointer Value</dt><dd>Copy the address as <code>0x0600FF04</code>-style text.</dd>
     <dt>Add Object Address to Watch / Watch Memory at Pointer Value</dt><dd>Add the address to the Watch panel.</dd>
     <dt>Show in SH-2 Assembly</dt><dd>The same as clicking the line: show its first instruction. Greyed on a line with no instruction.</dd>
@@ -554,7 +554,7 @@ void smpc_cmd(xunknown1 param_1)
   <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>4397a90</code> plus the fixes on <code>fix/pseudocode-issues</code>; the status-line shots were retaken on that build. V1's function names were loaded from a map written from its assembler's labels.</p>
 </section>
 
-<footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Pseudocode Reference (web).</footer>
+<footer><a href="index.html">← All guides</a> · <a href="profiler-reference.html">Profiler panel reference</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · <a href="memory-reference.html">Memory panel reference</a> · <a href="debugging-reference.html">Debugging panels reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → SH-2 Pseudocode Reference (web).</footer>
 </main>
 </div>
 

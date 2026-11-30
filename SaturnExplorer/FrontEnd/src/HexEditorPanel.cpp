@@ -484,7 +484,31 @@ void HexEditorPanel::Draw(IMemoryBackend& backend, bool live, float dt)
 
     ImGuiTableFlags tflags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX |
                              ImGuiTableFlags_BordersOuter | ImGuiTableFlags_SizingFixedFit;
-    const ImVec2 outer(0.0f, -ImGui::GetFrameHeightWithSpacing());
+    // The footer's second line: why the selected byte was not written, or why it is read-only. Decided before
+    // the grid, so the grid can leave room for it.
+    std::string whyText;
+    bool whyIsError = false;
+    if (selLo >= 0 && !mWriteError.empty())
+    {
+        whyText = "Not written: " + mWriteError;
+        whyIsError = true;
+    }
+    else if (selLo >= 0 && selLo == selHi && !backend.CanWrite((uint32_t)selLo))
+    {
+        // Read-only here, and why -- the registers on a live emulator, a recorded frame the server cannot
+        // resume from -- instead of a grid that silently ignores typing.
+        const std::string why = backend.WriteRefusal((uint32_t)selLo);
+        if (!why.empty()) whyText = "Read-only: " + why;
+    }
+    // Room under the grid for the footer: the separator, the selection line, and the why line, wrapped at the
+    // window's width so a long reason is read in full rather than cut at the edge. One line is kept for it
+    // whether or not it is up, so the grid does not jump when a short reason comes and goes. (Reserving one
+    // line in all put the why line below the window's edge at every height: the grid grows with the window.)
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float whyH = whyText.empty() ? lineH
+                     : std::max(lineH, ImGui::CalcTextSize(whyText.c_str(), nullptr, false,
+                                                           std::max(1.0f, ImGui::GetContentRegionAvail().x)).y);
+    const ImVec2 outer(0.0f, -(1.0f + style.ItemSpacing.y * 2.0f + ImGui::GetTextLineHeightWithSpacing() + whyH));
     // Read the visible rows fresh when Auto Refresh is on (or the cache is empty); when
     // off, freeze the view by rendering the last-seen bytes from mPrevByte.
     const bool doRead = mAutoRefresh || mPrevByte.empty();
@@ -850,14 +874,13 @@ void HexEditorPanel::Draw(IMemoryBackend& backend, bool live, float dt)
             ImGui::TextColored(ui::Color(ImVec4(0.92f, 0.35f, 0.30f, 1.0f), ImVec4(0.647f,0.114f,0.141f,1.0f)),
                                "%s", WriteDestText(mModifiedDest, mModifiedFrame).c_str());
         }
-        if (!mWriteError.empty())
-            ImGui::TextColored(ui::Color(ImVec4(0.95f, 0.45f, 0.35f, 1.0f), ImVec4(0.647f,0.114f,0.141f,1.0f)), "Not written: %s", mWriteError.c_str());
-        else if (selLo == selHi && !backend.CanWrite((uint32_t)selLo))
+        if (!whyText.empty())
         {
-            // Read-only here, and why -- the registers on a live emulator, a recorded frame the
-            // server cannot resume from -- instead of a grid that silently ignores typing.
-            const std::string why = backend.WriteRefusal((uint32_t)selLo);
-            if (!why.empty()) ImGui::TextDisabled("Read-only: %s", why.c_str());
+            ImGui::PushStyleColor(ImGuiCol_Text, whyIsError
+                ? ui::Color(ImVec4(0.95f, 0.45f, 0.35f, 1.0f), ImVec4(0.647f,0.114f,0.141f,1.0f))
+                : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", whyText.c_str());
+            ImGui::PopStyleColor();
         }
     }
     else

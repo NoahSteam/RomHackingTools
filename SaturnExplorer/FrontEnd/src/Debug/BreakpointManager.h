@@ -85,6 +85,11 @@ public:
     // Add a memory breakpoint (dedup by address+kind+size). Returns its id.
     uint64_t AddMemory(uint32_t addr, uint32_t size, BpKind rw);
 
+    // The Access Log's logging watchpoint at addr/size/kind: a new memory breakpoint in log mode. Refused (0, with
+    // 'why') when the user already has a breakpoint of that address, kind and size: AddMemory would hand back
+    // THAT one, the watch would turn it from stopping the game into logging, and Stop would then delete it.
+    uint64_t StartAccessWatch(uint32_t addr, uint32_t size, BpKind rw, std::string* why = nullptr);
+
     // Change an existing breakpoint's type, address and size in place (id, enabled state and list
     // position are kept). Execution: size is forced to 2, the address must be even, and no other
     // execution BP may sit there. Memory: size >= 1, the range must not wrap, and no other BP may

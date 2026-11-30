@@ -52,6 +52,8 @@ public:
     {
         mList.Add(name, expr, type, true);
     }
+    // The watches, read-only (tests, and whatever needs to look without owning the list).
+    const WatchList& List() const { return mList; }
 
 private:
     struct Row

@@ -343,8 +343,8 @@ void LogPanel::Draw(Request& req)
     // routinely consume the panel's whole width, which pushed the search box, Auto-Scroll
     // and Clear past the right edge — invisible and unclickable. A measured wrap turned out
     // to be unreliable (the chips' true width is only known after layout), so give them a
-    // dedicated line unconditionally: one text row, and Clear is always reachable.
-    ImGui::NewLine();
+    // dedicated line unconditionally: one text row, and Clear is always reachable. The last chip already ended its
+    // line, so nothing is needed to start this one: a NewLine() here added an empty row between the two.
     ImGui::SetNextItemWidth(160.0f);
     ImGui::InputTextWithHint("##logsearch", "search", mSearch, sizeof(mSearch));
     ImGui::SameLine();
@@ -440,7 +440,9 @@ void LogPanel::Draw(Request& req)
         ImGui::Separator();
         if (ImGui::BeginChild("##logdetail", ImVec2(0, 0), false))
         {
-            ImGui::Text("%s  [%s]  frame %u", sel->time.c_str(), Style(sel->category).name, sel->frame);
+            // No frame is "-" in the table and nothing here: "frame 0" read as a real frame.
+            if (sel->frame) ImGui::Text("%s  [%s]  frame %u", sel->time.c_str(), Style(sel->category).name, sel->frame);
+            else            ImGui::Text("%s  [%s]", sel->time.c_str(), Style(sel->category).name);
             if (sel->hasSource)
             {
                 ImGui::Text("Source: %s SH-2  PC=%08X%s", sel->cpu ? "Slave" : "Master", sel->pc,

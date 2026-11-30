@@ -151,12 +151,53 @@ void TestNoHookNoCrash()
     CHECK(ClickViewAsStruct(f));
     CHECK(!f.req.pending);
 }
+// Where an item is, found by hovering: an item's rectangle is not exported, its id is.
+bool FindItem(Fixture& f, ImGuiWindow* w, const char* label, ImVec2* at)
+{
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const ImGuiID id = w->GetID(label);
+    for (float y = w->Pos.y + 4.0f; y < w->Pos.y + 90.0f; y += 3.0f)
+        for (float x = w->Pos.x + 4.0f; x < w->Pos.x + w->Size.x - 4.0f; x += 4.0f)
+        {
+            f.h.Hover(ImVec2(x, y));
+            if (g.HoveredId == id) { *at = ImVec2(x, y); return true; }
+        }
+    return false;
+}
+
+// Clear All asks first, as Breakpoints' and Tracepoints' do: it used to empty the list on the click, with no undo.
+void TestClearAllAsksFirst()
+{
+    Fixture f;
+    CHECK(f.panel.List().Entries().size() == 1);
+    ImVec2 at;
+    CHECK(FindItem(f, ImGui::FindWindowByName("Watch"), "Clear All", &at));
+    f.h.Click(at);
+    f.h.Settle();
+    CHECK(f.panel.List().Entries().size() == 1);   // nothing removed yet
+    ImGuiWindow* pop = OpenPopup();
+    CHECK(pop != nullptr);
+    if (!pop) return;
+    CHECK(FindItem(f, pop, "Cancel", &at));
+    f.h.Click(at);
+    f.h.Settle();
+    CHECK(f.panel.List().Entries().size() == 1 && OpenPopup() == nullptr);   // Cancel keeps it
+    CHECK(FindItem(f, ImGui::FindWindowByName("Watch"), "Clear All", &at));
+    f.h.Click(at);
+    f.h.Settle();
+    pop = OpenPopup();
+    CHECK(pop && FindItem(f, pop, "Yes, clear", &at));
+    f.h.Click(at);
+    f.h.Settle();
+    CHECK(f.panel.List().Entries().empty());
+}
 }  // namespace
 
 int main()
 {
     TestViewAsStructHandsOverAddressAndName();
     TestNoHookNoCrash();
+    TestClearAllAsksFirst();
     if (gFailures) { std::cerr << gFailures << " check(s) failed\n"; return 1; }
     std::cout << "WatchPanelTests passed\n";
     return 0;

@@ -3305,7 +3305,9 @@ void App::DrawWatch(IPlatform& platform)
     WatchPanel::ViewAsStructRequest viewAsStruct;
     mWatchPanel.Draw(mMemBackend, mExprResolver, platform, mBreakpoints,
                      ImGui::GetIO().DeltaTime, &hexJump, &viewAsStruct);
-    if (hexJump != 0) mHexEditor.GoTo(hexJump);   // "View in Hex Editor"
+    // "View in Memory": go there AND show the panel, as every other "View in Memory" does -- a closed Memory panel
+    // used to stay closed, so the item seemed to do nothing.
+    if (hexJump != 0) { mHexEditor.GoTo(hexJump); mPanels.hexEditor = true; }
     if (viewAsStruct.pending)
     {
         mStructPanel.RequestViewAt(viewAsStruct.address, viewAsStruct.label);
@@ -3321,7 +3323,7 @@ void App::DrawStructs(IPlatform& platform)
     StructPanel::WatchRequest watchReq;
     mStructPanel.Draw(mMemBackend, mExprResolver, platform, mBreakpoints,
                       ImGui::GetIO().DeltaTime, &hexJump, &watchReq);
-    if (hexJump != 0) mHexEditor.GoTo(hexJump);   // "View in Memory", as Watch's
+    if (hexJump != 0) { mHexEditor.GoTo(hexJump); mPanels.hexEditor = true; }   // "View in Memory", as Watch's
     if (watchReq.pending) mWatchPanel.AddWatch(watchReq.name, watchReq.expression, watchReq.type);
 
     // Autosave: the file is the user's only copy of their struct definitions, so a crash must not lose a session's
@@ -3357,7 +3359,8 @@ void App::DrawAssembly()
     if (mStepHalt.HaltActive())
     {
         const StepOutDecision& out = StepOutOffer();   // the same decision as the Call Stack strip's
-        mAssemblyPanel.SetStepOutOffer(out.Ok(), out.Ok() ? nullptr : out.Why(), out.Ok() ? out.target.returnAddress : 0u);
+        mStepOutWhyTip = out.Ok() ? std::string() : out.WhyAsSentence();
+        mAssemblyPanel.SetStepOutOffer(out.Ok(), out.Ok() ? nullptr : mStepOutWhyTip.c_str(), out.Ok() ? out.target.returnAddress : 0u);
     }
     mAssemblyPanel.SetRecordedFrame(sfe::RecordedFrameShown(ScrubViewUp() && Scrubbing(), ScrubShownFrame()));
     mAssemblyPanel.Draw(mContext, mMemBackend, mBreakpoints, mActions, mWatchPanel, mbLiveSource, req);
@@ -4047,6 +4050,13 @@ void App::DrawTracepointEditor()
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::InputTextWithHint("##cond", "optional, e.g. r0 == 5", cbuf, sizeof(cbuf)))
         mTpEdit.condition = cbuf;
+    // Said here, as the Breakpoints panel says a guard's: a condition that does not parse, or names a value that does
+    // not exist, fails open when the tracepoint fires (it logs every time), and nothing else would say so.
+    {
+        const std::string condErr = ConditionValidate(mTpEdit.condition);
+        if (!condErr.empty())
+            ImGui::TextColored(ui::Color(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), ImVec4(0.647f,0.114f,0.141f,1)), "! %s", condErr.c_str());
+    }
 
     ImGui::SeparatorText("Actions");
     ImGui::Checkbox("Write to Log", &mTpEdit.effects.writeToLog);
@@ -4223,7 +4233,7 @@ static const char* BpKindName(BpKind k)
         case BpKind::Execution:    return "Execution";
         case BpKind::MemRead:      return "Read";
         case BpKind::MemWrite:     return "Write";
-        case BpKind::MemReadWrite: return "Read/Write";
+        case BpKind::MemReadWrite: return "Read or Write";
     }
     return "?";
 }
@@ -4420,7 +4430,7 @@ void App::DrawBreakpoints()
                 if (ImGui::MenuItem("Edit...")) editRequest = b.id;
                 ImGui::EndDisabled();
                 if (b.logAccess && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                    ImGui::SetTooltip("This watchpoint belongs to the Find What Accesses panel.");
+                    ImGui::SetTooltip("This watchpoint belongs to the Access Log panel; stop it there.");
                 if (ImGui::MenuItem("Delete")) toRemove = b.id;
                 ImGui::EndPopup();
             }
@@ -4786,17 +4796,25 @@ void App::DrawAccessLog()
     {
         if (ImGui::Button("Find what accesses this"))
         {
-            const uint32_t addr = static_cast<uint32_t>(std::strtoul(mAccessAddr, nullptr, 16));
-            if (addr != 0)
+            // Said, not ignored: an address that does not parse used to do nothing at all, and 0 (the BIOS) was
+            // taken for "no address".
+            uint32_t addr = 0;
+            mAccessError.clear();
+            if (!ParseBpAddress(mAccessAddr, addr))
+                mAccessError = "Enter a hex address.";
+            else
             {
                 const BpKind kind = mAccessKind == 1 ? BpKind::MemRead
                                   : mAccessKind == 2 ? BpKind::MemWrite
                                                      : BpKind::MemReadWrite;
-                mAccessLog.Clear();
-                mAccessSelected = -1;
-                mAccessWatchId = mBreakpoints.AddMemory(addr, watchSize, kind);
-                mBreakpoints.SetLogAccess(mAccessWatchId, true);
-                mAccessWatchAddr = addr;
+                const uint64_t id = mBreakpoints.StartAccessWatch(addr, watchSize, kind, &mAccessError);
+                if (id != 0)
+                {
+                    mAccessLog.Clear();
+                    mAccessSelected = -1;
+                    mAccessWatchId = id;
+                    mAccessWatchAddr = addr;
+                }
             }
         }
     }
@@ -4813,6 +4831,8 @@ void App::DrawAccessLog()
         ImGui::Text("watching %08X (%s)", mAccessWatchAddr, kinds[mAccessKind]);
     }
 
+    if (!watching && !mAccessError.empty())
+        ImGui::TextColored(ui::Color(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), ImVec4(0.647f,0.114f,0.141f,1)), "%s", mAccessError.c_str());
     if (!se_supports_frame_control(ControlContext()))
         ImGui::TextDisabled("Connect to a running emulator to capture accesses.");
     ImGui::Separator();
@@ -5456,7 +5476,7 @@ void App::DrawCallStack(IPlatform& platform)
         if (out.Ok())
             ImGui::SetItemTooltip("Run to the current frame's return address (%08X)", out.target.returnAddress);
         else
-            ImGui::SetItemTooltip("%s", viewingHalted ? out.Why() : "Stepping applies to the CPU that halted");
+            ImGui::SetItemTooltip("%s", viewingHalted ? out.WhyAsSentence().c_str() : "Stepping applies to the CPU that halted");
         ImGui::EndDisabled();
         ImGui::EndChild();
         ImGui::PopStyleColor();

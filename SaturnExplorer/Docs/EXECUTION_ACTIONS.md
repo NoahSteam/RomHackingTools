@@ -1,7 +1,12 @@
 # Design: Execution Actions (Tracepoints, structured Log, and beyond)
 
-**Status:** proposal / not started. Captures the vision + architecture so it can be
-built in phases later. Nothing here is implemented yet.
+**Status:** phases 1–4 are built: Log-type tracepoints with a format string, a condition and a
+repeat policy, the Tracepoints panel and editor, and the structured Log panel. The other action
+types (pause, screenshot, snapshot, sound, script) are not; see [Phasing](#phasing). One departure
+from Phase 3: the emulator captures the registers on every hit, and the condition is evaluated in
+Saturn Explorer (`App::DrainTraceEvents`) against those registers and its latest memory copy, so
+memory in a condition or the output can be up to a frame later than the hit. How to use what
+is built: the [debugging panels reference](../web/guides/debugging-reference.html).
 
 ## The idea
 
@@ -71,9 +76,10 @@ and the wire sync iterate this one store. Existing execution breakpoints migrate
 ## The pieces
 
 ### Structured Log panel
-Not a scrolling text box — a filterable event table (see the mockup): columns
-**Frame · Category · Message**, filter chips (All / Info / Warnings / Errors / CPU / DMA /
-VDP / CD / Scripts / Tracepoints), "Pause Auto-Scroll", and a search box. Categories are
+Not a scrolling text box — a filterable event table: columns **Time · Frame · Cat ·
+Message**, filter chips (All, then INFO / WARN / ERROR / CPU / DMA / VDP / CD / SMPC / SCRIPT /
+TRACE / INPUT, with INPUT hidden by default), an "Auto-Scroll" checkbox, "Clear", and a
+case-sensitive search box. Categories are
 an enum; sources today are system events (Connected, Loaded, protocol mismatch, frame
 advance) and tracepoints; the DMA/VDP/CD/CPU/SMPC categories are fed by the hardware event log
 (opt-in chips, see [Hardware events](Codebase/Systems/HardwareEvents.md)), and Scripts ties into the Python proposal (SCRIPTING.md).
@@ -139,9 +145,12 @@ gbr,vbr,mach,macl,pr`) or a memory deref `*<addr-expr>` (addr-expr is a register
 constant, optionally `+off`); `spec` is a width/format (`X8`, `u16`, `s32`, `string`, …).
 Each `{…}` compiles to one capture in the spec above.
 
-**Autocomplete:** typing `{` pops the register list; typing `*0x` (or `*` then a value)
-suggests the memory regions (VDP1 RAM, VDP2 RAM, Color RAM, High/Low Work RAM). This
-makes the format box discoverable instead of a syntax users must memorize.
+**Autocomplete:** while the caret is inside `{…}`, chips under the box offer the value names
+(`r0`–`r15`, `pc`, `pr`, `sr`, `gbr`, `vbr`, `mach`, `macl`, `frame`, `cycle`) and, after `:`, the
+specs (`X8 X4 X2 x8 x4 x2 u8 u16 u32 s8 s16 s32 string`); at most 14 show, then `...`. There are
+no suggestions for addresses after `*` (the region list this plan proposed was not built). A
+reminder line under the box shows the forms: `{r0-r15,pc,frame,...}  {r5:X8}  {*0x6034F20:u16}
+{*r4:string}`.
 
 ## Phasing
 
