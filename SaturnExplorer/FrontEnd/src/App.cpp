@@ -4714,7 +4714,11 @@ void App::DrawRamSearch()
             ImGui::TableSetupScrollFreeze(0, 1);
             ImGui::TableSetupColumn("Address", ImGuiTableColumnFlags_WidthFixed, 90.0f);
             ImGui::TableSetupColumn("Value",   ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, 90.0f);
+            // Sized from the two buttons it holds, as the Breakpoints panel's: a fixed 90px cut "Watch" to "Watc".
+            const ImGuiStyle& st = ImGui::GetStyle();
+            const float buttonsW = ImGui::CalcTextSize("Hex").x + ImGui::CalcTextSize("Watch").x +
+                                   4.0f * st.FramePadding.x + st.ItemSpacing.x + 2.0f;
+            ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, buttonsW);
             ImGui::TableHeadersRow();
             ImGuiListClipper clip;
             clip.Begin(shown);
