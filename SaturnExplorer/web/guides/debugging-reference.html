@@ -331,8 +331,8 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   <h2>Call Stack</h2>
   <p>How the code reached the instruction where the game stopped: the function it is in, the function that called that one, and so on. It fills in when execution stops, and comes to the front.</p>
   <figure class="shot">
-    <a class="full" href="img/debugging/call-stack.png" title="Open full size"><img src="img/debugging/call-stack.png" width="1005" height="458" alt="The Call Stack stopped on a breakpoint. A red banner reads BREAKPOINT HIT Master SH-2 · PC 06010468, with buttons Continue, Step Into, Step Over and a greyed-out Step Out. Below: Master SH-2, Reconstruct and Load Symbols…. Table columns #, Function / Label, Return, SP, Source. Rows: 0, green dot, at 06010468, return 06010454, SP 0600FDF8, Current; 1, yellow dot, at 06010454, return 06010186, SP 0600FDF8; 2, yellow dot, phase_frame, return 06010060, SP 0600FDFC, selected. Frame Detail: #2 phase_frame; Func 06010174 At 06010186 Return 06010060 SP 0600FDFC; Call site 0601005C; Registers for caller frames need per-frame captures. Six yellow numbered boxes mark the parts."></a>
-    <figcaption>Stopped at 06010468 in V1, three calls deep, with V1's symbol map loaded.</figcaption>
+    <a class="full" href="img/debugging/call-stack.png" title="Open full size"><img src="img/debugging/call-stack.png" width="990" height="498" alt="The Call Stack stopped on a breakpoint. A red banner reads BREAKPOINT HIT Master SH-2 · PC 06010468, with buttons Continue, Step Into, Step Over and a greyed-out Step Out. Below: Master SH-2, Reconstruct and Load Symbols…. Table columns #, Function / Label, Return, SP, Source. Rows: 0, green dot, func_a, return 06010454, SP 0600FDF8, Current, selected; 1, yellow dot, at 06010454, return 06010186, SP 0600FDF8; 2, yellow dot, phase_frame, return 06010060, SP 0600FDFC. Frame Detail: #0 func_a; Func 06010468 At 06010468 Return 06010454 SP 0600FDF8; then Arguments (r4-r7, SH-2 ABI) r4 00000002 and the others 0, and a Registers list. Six yellow numbered boxes mark the parts."></a>
+    <figcaption>Stopped at the start of V1's <code>func_a</code>, three calls deep, with V1's symbol map loaded. Frame 1 reads <code>at</code> because it was reached through a register.</figcaption>
   </figure>
   <ol class="callouts">
     <li><b>Banner.</b> Why execution stopped (<a href="#states">table below</a>), the CPU and the PC. <span class="ui">Continue</span> runs on. <span class="ui">Step Into</span> runs one instruction; <span class="ui">Step Over</span> runs one, but runs a whole call. <span class="ui">Step Out</span> runs to the current function's return address, and is available only when that address is known.</li>
@@ -350,7 +350,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
   <h3 id="cs-frames">Reading the frames</h3>
   <ul>
-    <li><b>Frame 0</b> is where execution stopped. Its function's start is not known unless the emulator recorded the call, so it usually reads <code>at</code> the PC.</li>
+    <li><b>Frame 0</b> is where execution stopped. It shows a function's name when the emulator recorded the call, or when a named function starts at or before the PC and its code can run on to the PC without returning first. Otherwise it reads <code>at</code> the PC. So with a symbol map loaded, frame 0 is usually named; in an unnamed function just after a named one, it stays <code>at</code> the PC rather than borrow the wrong name.</li>
     <li><b>The frames below</b> are its callers, each at the point where it will resume. A caller reached with <code>bsr</code> shows the function's name or start; one reached through a register (<code>jsr</code>) cannot, so it reads <code>at</code> an address.</li>
     <li>Click a frame to select it; double-click to show it in SH-2 Assembly.</li>
     <li>Without recorded calls, the stack is worked out from stack memory and can be wrong, especially in code that does not keep a normal stack.</li>
@@ -358,7 +358,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
   <h3 id="cs-detail">Frame Detail</h3>
   <dl>
-    <dt>Func</dt><dd>Where the function starts, or <code>unknown</code>.</dd>
+    <dt>Func</dt><dd>Where the function starts, or <code>unknown</code>. For a named frame 0 this is the named function's start, and <span class="ui">Go to Function</span>, <span class="ui">Decompile</span>, <span class="ui">Rename Function...</span> and <span class="ui">Set Execution Breakpoint</span> act on it.</dd>
     <dt>At</dt><dd>Where the frame is: the PC for frame 0, the resume address for the others.</dd>
     <dt>Return, SP</dt><dd>As in the table.</dd>
     <dt>Call site</dt><dd>The call instruction, when known.</dd>
@@ -379,7 +379,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   </ol>
 
   <h3 id="cs-symbols">Function names</h3>
-  <p>Names come from <span class="ui">Rename Function...</span> here or in SH-2 Pseudocode, and from symbol files. <span class="ui">Load Symbols…</span> reads a text file with one function per line: an address, then a name, such as <code>06010174 phase_frame</code>. Write the address as eight hex digits, or with <code>0x</code>. The Log says how many names were read and which lines were skipped. Names are saved and shared with the other panels.</p>
+  <p>Names come from <span class="ui">Rename Function...</span> here or in SH-2 Pseudocode, and from symbol files. <span class="ui">Load Symbols…</span> reads a text file with one function per line: an address, then a name, such as <code>06010174 phase_frame</code>. Write the address as eight hex digits, or with <code>0x</code>. The Log says how many names were read and which lines were skipped. Names are saved and shared with the other panels. Frame 0 picks up a new name or rename straight away, without another stop.</p>
 </section>
 
 <section id="registers">
@@ -563,7 +563,7 @@ summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     <dt>bsr, jsr</dt><dd>SH-2 call instructions: <code>bsr</code> to a fixed address, <code>jsr</code> to an address in a register.</dd>
     <dt>Master and Slave SH-2</dt><dd>The Saturn's two main CPUs. Most game code runs on the Master.</dd>
   </dl>
-  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>e929ed4</code> (<code>fix/debugging-panels</code>).</p>
+  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>e929ed4</code> (<code>fix/debugging-panels</code>); the Call Stack tour from <code>b75dd1b</code>, after frame 0 learned to show names.</p>
 </section>
 
 <footer><a href="index.html">← All guides</a> · <a href="sh2-reference.html">SH-2 Assembly panel reference</a> · <a href="decompiler-reference.html">SH-2 Pseudocode panel reference</a> · <a href="memory-reference.html">Memory panel reference</a> · <a href="memory-tools-reference.html">Memory tools reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → Debugging Reference (web).</footer>
