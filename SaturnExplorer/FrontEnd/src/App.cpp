@@ -4683,7 +4683,15 @@ void App::DrawRamSearch()
         ImGui::EndDisabled();
         if (!valueOk) { ImGui::SameLine(); ImGui::TextDisabled("(enter a value)"); }
         ImGui::SameLine();
-        if (ImGui::Button("New Search")) { mRamSearch.Reset(); mRamSearchStatus.clear(); }
+        if (ImGui::Button("New Search"))
+        {
+            mRamSearch.Reset();
+            mRamSearchStatus.clear();
+            // "increased" and the other relative compares mean nothing on a first scan (they are greyed out
+            // there); left selected, the next First Scan ran with one and quietly kept every address.
+            const SearchCompare c = kCmps[mRamSearchCmp].cmp;
+            if (MemorySearch::IsRelative(c) && c != SearchCompare::Unknown) mRamSearchCmp = 0;
+        }
     }
     ImGui::EndDisabled();
     if (scanning) { ImGui::SameLine(); ImGui::TextDisabled("Scanning..."); }
