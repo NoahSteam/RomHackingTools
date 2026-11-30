@@ -29,16 +29,22 @@ bool BreakpointManager::ToggleExecution(uint32_t addr)
             return false;
         }
     }
+    Append(BpKind::Execution, addr, 2);
+    return true;
+}
+
+uint64_t BreakpointManager::Append(BpKind kind, uint32_t address, uint32_t size)
+{
     Breakpoint b;
     b.id = mNextId++;
-    b.kind = BpKind::Execution;
-    b.cpu = 0;   // unused for Execution — shared across both SH-2s (see the header)
-    b.address = addr;
-    b.size = 2;
+    b.kind = kind;
+    b.cpu = 0;   // unused: execution is shared across both SH-2s (see the header), memory has no per-CPU arm yet
+    b.address = address;
+    b.size = size;
     b.enabled = true;
     mBps.push_back(b);
     ++mGeneration;
-    return true;
+    return b.id;
 }
 
 void BreakpointManager::EnableExecution(uint32_t addr)
@@ -92,15 +98,39 @@ uint64_t BreakpointManager::AddMemory(uint32_t addr, uint32_t size, BpKind rw)
     {
         return existing->id;   // dedup
     }
-    Breakpoint b;
-    b.id = mNextId++;
-    b.kind = rw;
-    b.address = addr;
-    b.size = size;
-    b.enabled = true;
-    mBps.push_back(b);
-    ++mGeneration;
-    return b.id;
+    return Append(rw, addr, size);
+}
+
+EditResult BreakpointManager::CheckPlacement(uint64_t self, BpKind kind, uint32_t address, uint32_t size) const
+{
+    const bool exec = kind == BpKind::Execution;
+    if (exec)
+    {
+        if (address & 1u) return EditResult::Invalid;
+    }
+    else
+    {
+        if (size == 0) return EditResult::Invalid;
+        if (static_cast<uint64_t>(address) + size > 0x100000000ull) return EditResult::Invalid;
+    }
+    for (const Breakpoint& o : mBps)
+    {
+        if (o.id == self) continue;
+        if (exec ? (o.kind == BpKind::Execution && o.address == address)
+                 : (o.kind == kind && o.address == address && o.size == size))
+            return EditResult::Duplicate;
+    }
+    return EditResult::Ok;
+}
+
+EditResult BreakpointManager::Add(BpKind kind, uint32_t address, uint32_t size, uint64_t* id)
+{
+    if (kind == BpKind::Execution) size = 2;   // an execution breakpoint is one instruction
+    const EditResult placement = CheckPlacement(0, kind, address, size);
+    if (placement != EditResult::Ok) return placement;
+    const uint64_t added = Append(kind, address, size);
+    if (id) *id = added;
+    return EditResult::Ok;
 }
 
 EditResult BreakpointManager::Edit(uint64_t id, BpKind kind, uint32_t address, uint32_t size)
@@ -111,24 +141,9 @@ EditResult BreakpointManager::Edit(uint64_t id, BpKind kind, uint32_t address, u
     if (!self) return EditResult::NotFound;
 
     const bool exec = kind == BpKind::Execution;
-    if (exec)
-    {
-        size = 2;
-        if (address & 1u) return EditResult::Invalid;
-    }
-    else
-    {
-        if (size == 0) return EditResult::Invalid;
-        if (static_cast<uint64_t>(address) + size > 0x100000000ull) return EditResult::Invalid;
-    }
-
-    for (const Breakpoint& o : mBps)
-    {
-        if (o.id == id) continue;
-        if (exec ? (o.kind == BpKind::Execution && o.address == address)
-                 : (o.kind == kind && o.address == address && o.size == size))
-            return EditResult::Duplicate;
-    }
+    if (exec) size = 2;   // an execution breakpoint is one instruction
+    const EditResult placement = CheckPlacement(id, kind, address, size);
+    if (placement != EditResult::Ok) return placement;
 
     const bool changed = self->kind != kind || self->address != address || self->size != size;
     if (!changed) return EditResult::Ok;
