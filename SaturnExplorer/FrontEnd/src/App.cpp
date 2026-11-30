@@ -2724,7 +2724,24 @@ uint64_t App::CompareDiffSideFrame(CompareMarkers::Slot slot) const
 #ifdef SE_ENABLE_LIVE
 bool App::MarkCompareFrame(CompareMarkers::Slot slot)
 {
-    auto fail = [this](const std::string& why) { mCompareStatus = why; return false; };
+    std::shared_ptr<const MemSnapshot> snap = CaptureShownFrame();
+    if (!snap) return false;
+    if (!mCompare.Set(slot, std::move(snap)))
+    {
+        mCompareStatus = "The memory source changed while capturing.";
+        return false;
+    }
+    mCompareStatus.clear();
+    return true;
+}
+
+std::shared_ptr<const MemSnapshot> App::CaptureShownFrame()
+{
+    auto fail = [this](const std::string& why) -> std::shared_ptr<const MemSnapshot>
+    {
+        mCompareStatus = why;
+        return nullptr;
+    };
     if (!mbHasData || !mMemBackend.Connected()) return fail("No memory source is loaded.");
     if (mRestoreOutstanding > 0 || mRestoreUnconfirmable) return fail("A restore is still in progress.");
 
@@ -2754,9 +2771,7 @@ bool App::MarkCompareFrame(CompareMarkers::Slot slot)
     std::shared_ptr<const MemSnapshot> snap =
         CaptureSnapshot(mMemBackend, mCompare.Origin(frameNo, !showingScrub), guard, &error);
     if (!snap) return fail("Could not capture the frame: " + error + ".");
-    if (!mCompare.Set(slot, std::move(snap))) return fail("The memory source changed while capturing.");
-    mCompareStatus.clear();
-    return true;
+    return snap;
 }
 #endif
 
@@ -2814,15 +2829,25 @@ bool App::DiffPrevFrameReady(uint32_t address)
     if (!mCompareStatus.empty()) return false;
     const uint64_t shown = mScrubShownFrame;
     const uint64_t before = mRecorder.PreviousFrameOf(shown, mScrubShownTimeline);
-    if (!MarkCompareFrame(CompareMarkers::B)) return false;
-
+    // Both frames are captured before either marker is set: a refusal (the frame before has edits, say)
+    // must leave the user's markers, and the comparison they describe, as they were.
+    std::shared_ptr<const MemSnapshot> b = CaptureShownFrame();
+    if (!b) return false;
     mScrubTargetFrame = before;
-    bool marked = RefreshScrubContext() && mScrubShownFrame == before;
-    if (!marked) mCompareStatus = "Frame " + std::to_string(before) + " could not be shown.";
-    marked = marked && MarkCompareFrame(CompareMarkers::A);
+    std::shared_ptr<const MemSnapshot> a;
+    if (!RefreshScrubContext() || mScrubShownFrame != before)
+        mCompareStatus = "Frame " + std::to_string(before) + " could not be shown.";
+    else
+        a = CaptureShownFrame();
     mScrubTargetFrame = shown;   // back to the frame the user was on, whatever happened
     RefreshScrubContext();
-    if (!marked) return false;
+    if (!a) return false;
+    // Both were stamped in this session and epoch moments ago, so Set takes both or neither.
+    if (!mCompare.Set(CompareMarkers::A, std::move(a)) || !mCompare.Set(CompareMarkers::B, std::move(b)))
+    {
+        mCompareStatus = "The memory source changed while capturing.";
+        return false;
+    }
 
     OpenCompare();
     if (!mCompareStatus.empty()) return false;
@@ -5174,11 +5199,13 @@ void App::UpdateProfiler()
     }
     if (ScrubViewUp() && mScrubShownFrame != 0)
     {
-        if (mPoolPrevOf != mScrubShownFrame || mPoolPrevTimeline != mScrubShownTimeline)
+        if (mPoolPrevOf != mScrubShownFrame || mPoolPrevTimeline != mScrubShownTimeline ||
+            mPoolPrevGeneration != mRecorder.Generation())
         {
             // Decoded once per shown frame; the resample every few frames reuses it.
             mPoolPrevOf = mScrubShownFrame;
             mPoolPrevTimeline = mScrubShownTimeline;
+            mPoolPrevGeneration = mRecorder.Generation();
             mPoolPrevFrame = 0;
             if (!mRecorder.DecompressPrevious(mScrubShownFrame, mScrubShownTimeline, mPoolPrev, &mPoolPrevFrame))
                 mPoolPrevFrame = 0;

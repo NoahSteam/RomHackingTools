@@ -485,6 +485,17 @@ int main()
         Check(!r4.DecompressPrevious(20, 7, prev, &prevNo), "the oldest frame has none before it");
         Check(!r4.DecompressPrevious(22, 7, prev, &prevNo), "a frame not in the ring has none");
         Check(!r4.DecompressPrevious(21, 8, prev, &prevNo), "nor one on another timeline");
+        Check(r4.PreviousFrameOf(23, 7) == 21 && r4.PreviousFrameOf(20, 7) == 0,
+              "PreviousFrameOf follows the same rules");
+
+        // A cache of a decoded frame is keyed by the generation too: a reconnect or a new run records
+        // the same frame numbers on the same timeline again, with other bytes.
+        const uint64_t gen = r4.Generation();
+        r4.TruncateAfter(1);
+        Check(r4.Generation() != gen, "TruncateAfter moves the generation");
+        const uint64_t gen2 = r4.Generation();
+        r4.Clear();
+        Check(r4.Generation() != gen2, "Clear moves the generation");
         se_destroy(vctx);
     }
 

@@ -130,6 +130,9 @@ public:
     bool DecompressPrevious(uint64_t frameNo, uint32_t timeline, Scratch& out, uint64_t* prevFrame) const;
     // The number of that same frame before, or 0 when there is none (the rules of DecompressPrevious).
     uint64_t PreviousFrameOf(uint64_t frameNo, uint32_t timeline) const;
+    // Moves on every Clear() and TruncateAfter(): a frame number and timeline name the same recorded
+    // bytes only within one generation (a reconnect or a new run reuses both). For caches of decoded frames.
+    uint64_t Generation() const { return mGeneration.load(std::memory_order_acquire); }
 
     // Index of the frame numbered exactly 'frameNo', or -1 when it is not (or no longer) in the ring.
     // An answer is only as fresh as the call: to act on a frame, name it with SelectFrame.

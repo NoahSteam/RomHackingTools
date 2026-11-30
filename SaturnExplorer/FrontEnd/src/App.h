@@ -386,6 +386,8 @@ private:
     void DrawVdp2Table();
     void DrawTransportBar();   // prev/play/scrub/next, at the bottom of the VDP Output view
     bool MarkCompareFrame(CompareMarkers::Slot slot);   // snapshot the shown frame as marker A or B
+    // The snapshot MarkCompareFrame takes, without setting a marker; null with the reason in mCompareStatus.
+    std::shared_ptr<const MemSnapshot> CaptureShownFrame();
     // Profiler Memory tab > Diff Prev Frame: why the scrubbed frame cannot be diffed against the frame
     // recorded before it ("" when it can), and the request itself, run at the next frame's pump.
     std::string DiffPrevFrameRefusal() const;
@@ -499,11 +501,13 @@ private:
     int               mPoolSampleCountdown = 0;
 #ifdef SE_ENABLE_LIVE
     // The recorded frame before the scrubbed one, decoded for the Memory tab's frame-to-frame changes:
-    // mPoolPrevOf / mPoolPrevTimeline name the scrubbed frame it was decoded for, mPoolPrevFrame the
-    // frame it holds (0 = there was none).
+    // mPoolPrevOf / mPoolPrevTimeline / mPoolPrevGeneration name the scrubbed frame it was decoded for
+    // (the recorder's generation, since a reconnect or a new run reuses frame numbers and timelines),
+    // mPoolPrevFrame the frame it holds (0 = there was none).
     FrameRecorder::Scratch mPoolPrev;
     uint64_t          mPoolPrevOf = 0;
     uint32_t          mPoolPrevTimeline = 0;
+    uint64_t          mPoolPrevGeneration = 0;
     uint64_t          mPoolPrevFrame = 0;
 #endif
 

@@ -659,10 +659,13 @@ History strips' marker at the record with exactly that identity.
   frames. The previous frame is compared as recorded, without its edits. The oldest frame in the ring,
   or one whose predecessor is on another timeline, is `ChangeBasis::NoPreviousFrame`: nothing is marked.
   A block's right-click menu offers **Diff Prev Frame** (`Host::diffPrevFrame` / `diffPrevFrameRefusal`):
-  `App::PumpDiffPrevFrame`, run at the next frame before the panels draw, marks the shown frame as Memory
-  Compare's B, moves the scrub context to the frame before (`mScrubTargetFrame` + `RefreshScrubContext`),
-  marks it as A, moves back, and calls `OpenCompare` (which also starts a configured diff tool), with the
-  panel at the clicked block. Both markers are replaced. Refused on the live view, the oldest frame, a
+  `App::PumpDiffPrevFrame`, run at the next frame before the panels draw, captures the shown frame
+  (`CaptureShownFrame`, the snapshot Mark A/B takes), moves the scrub context to the frame before
+  (`mScrubTargetFrame` + `RefreshScrubContext`), captures it, moves back, and only then sets both
+  markers and calls `OpenCompare` (which also starts a configured diff tool), with the panel at the
+  clicked block. Both markers are replaced on success; a refusal leaves them as they were. The decoded
+  frame before (`mPoolPrev`) is keyed by frame, timeline and `FrameRecorder::Generation()`, so a
+  reconnect or new run that reuses frame numbers never compares against the old run's bytes. Refused on the live view, the oldest frame, a
   frame whose predecessor is on another timeline, and (MarkCompareFrame's rule) a frame with edits.
 - **Capacity.** The scrub history is `mRecordSeconds` (5..30, `kMaxRecordSeconds`) x 60 = up to 1,800
   frames (also bounded by the recorder's byte cap). The frame recorder drops frames while its
