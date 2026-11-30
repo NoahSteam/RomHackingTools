@@ -8062,9 +8062,13 @@ void App::DrawDataSearchResults(IPlatform& platform)
         ImGui::Separator();
         if (mSearchResults.empty())
         {
-            ImGui::TextDisabled("No matches. The texture may be stored compressed (try Search "
-                                "Options... with Compression Type = PRS) or in a different form, "
-                                "or the search location is wrong.");
+            // Every search kind lands here (a texture, Memory bytes, SH-2 code), so the advice is not the texture's alone,
+            // and it wraps: one long disabled line ran off the window's edge.
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("No matches. The bytes may be stored compressed or in a different form in the game "
+                               "files, or the search location is wrong. For a texture, Search Options... in the "
+                               "Texture Viewer's right-click menu can also search PRS-compressed files.");
+            ImGui::PopStyleColor();
         }
         for (const DataSearchHit& hit : mSearchResults)
         {
