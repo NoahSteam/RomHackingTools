@@ -905,8 +905,9 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
         return;
     }
 
-    // Fold raw-PC buckets into the function that contains them, when the host can find it, so a
-    // function is one row however its time was recorded.
+    // Fold raw-PC buckets into the function that contains them, when the host can prove it, so a
+    // function is one row however its time was recorded: a folded bucket's cycles join the row of
+    // the function's own recorded calls, keyed by entry and CPU.
     struct Row { uint32_t address; bool slave; bool known; uint64_t cycles; };
     std::vector<Row> rows;
     std::unordered_map<uint64_t, size_t> index;
@@ -918,7 +919,7 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
         {
             uint32_t entry = 0;
             // Work RAM code is addressed through the cached mirror everywhere else in the tool.
-            if (host.functionContaining(address, &entry)) { address = entry & SE_PERF_FN_ADDR_MASK; known = true; }
+            if (host.functionContaining(f.Slave() ? 1 : 0, address, &entry)) { address = entry & SE_PERF_FN_ADDR_MASK; known = true; }
         }
         const uint64_t k = (static_cast<uint64_t>(address) << 2) | (f.Slave() ? 2u : 0u) | (known ? 1u : 0u);
         auto it = index.find(k);

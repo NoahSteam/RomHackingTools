@@ -97,6 +97,9 @@ public:
     const std::set<uint32_t>& Entries() const { return mEntries; }
     void SetEntry(uint32_t address);           // canonicalised
     void ClearEntry(uint32_t address);
+    // Moves whenever the starts may have changed (set, clear, load), so a reader that caches what
+    // they imply (the Profiler's raw-PC folding) knows to drop it without diffing the set.
+    uint64_t Generation() const { return mGeneration; }
 
     // Replaces the set from 'path'; a missing file is an empty set. A line is an address (the rule of AddressNameLine.h: a word of the letters a-f alone is not one;
     // then anything after white space) or a comment (; # // or blank); any other line is skipped
@@ -116,6 +119,7 @@ private:
     mutable std::set<uint32_t> mBase;   // the starts the file held at Load (or the last Save), for 'path' below
     std::string mBasePath, mRefusedWhy;
     size_t mSkipped = 0, mFirstSkipped = 0;
+    uint64_t mGeneration = 0;
 };
 
 }  // namespace decomp

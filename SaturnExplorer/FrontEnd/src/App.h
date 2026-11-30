@@ -52,6 +52,7 @@
 #include "Debug/AccessLog.h"      // "find what accesses this address" record
 #include "Debug/ProfilerModel.h"  // per-frame hardware counters + memory-pool occupancy
 #include "ProfilerPanel.h"
+#include "Debug/RawPcFolder.h"   // proves which function a raw-PC profiler range is in
 #include "Disc/DiscImage.h"       // disc-image reader + ISO 9660 browser (sector -> file)
 #include "Debug/WatchList.h"
 #include "Debug/BreakpointManager.h"
@@ -486,6 +487,7 @@ private:
     // RAMs (any source). mPoolSampledSerial / mPoolSampleCountdown pace the pool sampling, which
     // hashes every captured region.
     ProfilerModel     mProfiler{ kProfilerScrubCapacity };
+    RawPcFolder       mRawPcFolder;   // its answers are about mProfiler's ranges: cleared with it
     MemoryPoolTracker mPoolTracker;
     ProfilerPanel     mProfilerPanel;
     uint64_t          mPoolSampledSource = 0;

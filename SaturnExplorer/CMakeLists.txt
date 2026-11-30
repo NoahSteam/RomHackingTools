@@ -2332,6 +2332,7 @@ if(WIN32)
         FrontEnd/src/Debug/AccessLog.cpp
         FrontEnd/src/Debug/ProfilerModel.cpp
         FrontEnd/src/ProfilerPanel.cpp
+        FrontEnd/src/Debug/RawPcFolder.cpp
         FrontEnd/src/Debug/M68kDisasm.cpp
         FrontEnd/src/Disc/IsoFs.cpp
         FrontEnd/src/Disc/DiscImage.cpp
@@ -2431,6 +2432,7 @@ elseif(EMSCRIPTEN)
         FrontEnd/src/Debug/AccessLog.cpp
         FrontEnd/src/Debug/ProfilerModel.cpp
         FrontEnd/src/ProfilerPanel.cpp
+        FrontEnd/src/Debug/RawPcFolder.cpp
         FrontEnd/src/Debug/M68kDisasm.cpp
         FrontEnd/src/Disc/IsoFs.cpp
         FrontEnd/src/Disc/DiscImage.cpp
@@ -2556,6 +2558,7 @@ else()
             FrontEnd/src/Debug/AccessLog.cpp
             FrontEnd/src/Debug/ProfilerModel.cpp
             FrontEnd/src/ProfilerPanel.cpp
+            FrontEnd/src/Debug/RawPcFolder.cpp
             FrontEnd/src/Debug/M68kDisasm.cpp
             FrontEnd/src/Disc/IsoFs.cpp
             FrontEnd/src/Disc/DiscImage.cpp
