@@ -61,11 +61,6 @@ Open pull requests
    was not clean (A3-286 open), and the trust test's out-of-memory sweep was narrowed to skip
    allocations that already fail on master (A7-347).
 
-Naming
--Function names print two ways: "sub_00E754" (FunctionNames::NameOf: six digits, the leading 06 dropped)
- beside "at 0600E700" (eight digits). They read as unrelated addresses when they are 0x54 apart. The
- format is shared by the Call Stack, the decompiler and saved names, so change it everywhere at once.
-
 Decompiler: function start finder
 -A function with two entry points (0600E868 falls into 0600E882, both called) decompiles as the outer
  one; the Profiler row is named after the entry that was called. Both are correct, but they read as a

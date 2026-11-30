@@ -2,6 +2,7 @@
 
 Inspected revision: `ff6a3b1fb1c54e4c0344613094ea65292b0023c2` (2026-10-20); scrubbed-command rule rechecked against 935f13e (2026-11-27).
 Pseudocode navigation/Watch integration rechecked against `codex/decompiler-variable-inspection` (2026-10-20).
+Function naming (default names, alias families, the assembler's symbol lookup, the Rename dialog's check) rechecked on `feature/func-default-names` (2026-11-30).
 Evidence status: behavior below is verified from source unless explicitly qualified. This is a navigation map; source remains authoritative.
 
 ## Purpose and responsibilities
@@ -78,7 +79,7 @@ Persistence: `LoadSession` runs at startup and `SaveSession` at shutdown, like W
 
 The Assembly row menu (Assemble..., F2, double-click on the Instr or Bytes cell) opens a one-line editor seeded with the row's own text. `Sh2Assemble` turns one line into one 16-bit opcode, using the same spelling `Sh2Decode` prints plus a few aliases, and decodes the result back and compares it before returning bytes. The panel then commits the opcode as a single two-byte `IMemoryBackend::WriteMemory`, so it is one poke or one staged record, and it drops its page cache because a backend write does not move `SourceId`. Rows holding an unambiguous PC-relative load also offer Edit Literal Value..., which writes the 2 or 4 bytes at the effective address through the same path.
 
-`App::Initialize` gives the panel a symbol resolver (`ResolveFunctionSymbol` over `FunctionNames::All()` plus the default `sub_XXXXXX` spelling; a name held by several addresses is refused with the addresses listed). `App::DrawAssembly` copies `Request::asmNote` into the Log when `Request::assembled` is set.
+`App::Initialize` gives the panel a symbol resolver (`ResolveFunctionSymbol` over `FunctionNames::Visible()`, one name per function). Its order: a reserved default spelling (`func_0x`/`bios_0x` and eight hex digits, any case) always means that address, and is refused with both addresses listed when a user name of that text (any case) belongs to another function; then user names, exact and case-sensitive (a name held by several addresses is refused with the addresses listed); then the old `sub_XXXXXX` / `sub_XXXXXXXX` spellings. `App::DrawAssembly` copies `Request::asmNote` into the Log when `Request::assembled` is set.
 
 Constraints:
 - The notice line under the Assembly header is a fixed, always-reserved single line (`FixedStatusLine` in `PanelWidgets.h`: ellipsis, full text in a tooltip) so a notice appearing or expiring never moves the rows; the Structs panel's load-error, editing and notice texts share one such line.
@@ -100,6 +101,8 @@ focus in the existing Registers window without altering its renderer or current-
 ### Call stacks
 
 `App::BuildCallStack` uses live shadow frames from `se_live_poll_callstack` when available, then adds `ReconcileHeuristicTail` for callers predating recording. Static sources and scrubbed frames use `Reconstruct`; the current emulator's shadow stack must not be combined with old recorded memory.
+
+Function names (`FunctionNames`, `Debug/CallStack.h`) are keyed by the address as written, but every key with the same `CanonicalAddress` (cached, cache-through, the high work RAM repeats; `FunctionFamily` in `Debug/DefaultFunctionName.h`) is one alias family. `NameOf`, `HasName`, `FunctionContaining` and `Visible` see the family's name, the one under its highest key (the engine registers names in key order, so a later key wins there too and decompiled C agrees); `Rename` erases every key of the family and then stores at the address given, so an older alias never overrides an edit and a clear brings the default back at every spelling. Load and Import keep keys as the file has them. An unnamed function is `DefaultFunctionName(address)`: `func_0x%08x` of the canonical address, `bios_0x%08x` below 0x00080000 (an address policy: no BIOS image is needed), and an address `CanonicalAddress` refuses as given. It is the only front-end formatter of a default name (`FunctionSymbolTests` greps `FrontEnd/src`); the engine's `BiosFunctionName` is separate. The Rename Function dialog starts from `FunctionNames::UserName` (blank when unnamed) and refuses, through `NameDialogBody`'s `refuse` callback and `ReservedNameConflict`, another function's reserved spelling.
 
 `CallStackFrame` distinguishes `Confirmed`, `Probable` and `Heuristic` confidence; `functionKnown` distinguishes an actual entry point from an address merely inside a caller. `returnRecorded` is separate from confidence: a known current PC does not prove PR is the function's return address. `GoToFrame` navigates to meaningful code even if the entry is unknown. `CallStack::ResolveCurrentFrame` gives the PC-only frame #0 an entry from `FunctionNames::FunctionContaining` (nearest named entry at or below the PC) so symbols and renames name it; `App` marks the stack dirty on symbol import and rename.
 

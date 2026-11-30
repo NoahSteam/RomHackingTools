@@ -31,7 +31,7 @@ struct CallStackFrame
     uint64_t  Cycle;               // when the call happened (shadow stack only)
     uint32_t  FrameNumber;         // emulated frame of the call (shadow stack only)
     FrameConfidence Confidence;
-    // display: resolved function name (user rename / symbol / sub_XXXXXX)
+    // display: resolved function name (user rename / symbol / func_0x0600xxxx)
 };
 ```
 
@@ -52,7 +52,7 @@ address when none) and are unchanged.
 The shadow stack records it. A `bsr disp` at the call site encodes it (site + 4 + disp*2). A
 `jsr @Rn` or `bsrf Rn` does not -- the target was in a register, and a stack image taken later
 has no record of it -- and a bare stack walk does not either. Where it is unknown, the UI shows
-`CurrentAddress` for what it is ("at 06001000") instead of naming the frame `sub_06001000`
+`CurrentAddress` for what it is ("at 06001000") instead of naming the frame `func_0x06001000`
 after an address four bytes past a call instruction in the *caller's* body. "Go to Function"
 and "Rename Function" are disabled for such a frame, because a rename is stored against an
 address and would otherwise file the user's label under a mid-function one.
@@ -60,9 +60,9 @@ address and would otherwise file the user's label under a mid-function one.
 Frame #0 is the exception to "a bare stack walk recovers no entry": `CallStack::ResolveCurrentFrame`
 (called by `App::BuildCallStack` after both the shadow and heuristic paths) looks the PC up in
 `FunctionNames::FunctionContaining` -- the nearest *named* entry at or below the PC, within 64 KiB,
-cached or cache-through spelling -- and, when one exists, sets `FunctionAddress` to it so frame #0 is
+compared by canonical address, so a name stored at any mirror counts -- and, when one exists, sets `FunctionAddress` to it so frame #0 is
 named, navigated and renamed like any other frame (`At` remains the PC). A PC with no named function
-nearby is unchanged ("at 06002000"); no `sub_` entry is invented. Names have no sizes, so the name
+nearby is unchanged ("at 06002000"); no `func_0x` entry is invented. Names have no sizes, so the name
 is taken only when the code at that entry can run into the PC: a bounded walk follows fall-through
 and the branches whose target is in the opcode, and stops a path at a return or at a jump through a
 register. Past a function's last return or tail branch the PC is in a later, unnamed function and the
@@ -147,7 +147,10 @@ Call Stack — Master SH-2                                   [Reconstruct]
   View Stack Memory · Add Address to Watch · Set Execution Breakpoint · Rename Function ·
   Copy Stack.
 - Function names come from a persisted address→name store (Rename Function), falling
-  back to a user comment or `sub_XXXXXX`.
+  back to `DefaultFunctionName` (`func_0x0600xxxx`, `bios_0x000xxxxx` in the BIOS ROM), the
+  decompiler's spelling. A name belongs to the function's alias family (every key with the same
+  `CanonicalAddress`): lookup takes the name under the family's highest key, and a rename or clear
+  erases every key of the family first.
 
 ### Breakpoint-hit strip
 

@@ -28,6 +28,7 @@ static inline int se_getpid() { return getpid(); }
 #include "imgui_internal.h"   // ImGuiTable::RowPosY1/2 -- the row rect being asserted on
 #include "ImGuiHarness.h"
 #include "PanelWidgets.h"
+#include "Debug/FunctionSymbol.h"   // ReservedNameConflict, the Rename Function dialog's check
 #include "Vdp1SpriteMove.h"
 #include "Settings.h"         // the split height's persistence, round-tripped through an INI
 
@@ -602,6 +603,49 @@ void TestNameDialogEscapeCancels()
     CHECK(RunNameDialog(buf, sizeof buf, ImGuiKey_Escape, "get") == NameDialogResult::Cancel);
 }
 
+// Rename Function with another function's default spelling (App::DrawRenameFunctionModal hands the dialog
+// ReservedNameConflict): Enter neither applies nor closes, and the reason is on screen. Corrected, it applies.
+void TestNameDialogRefusesAnotherFunctionsDefaultName()
+{
+    char buf[32] = "";   // an unnamed function: the field starts blank
+    bool open = true;
+    bool shown = false;
+    NameDialogResult result = NameDialogResult::None;
+    const auto refuse = [](const char* text) { return ReservedNameConflict(text, 0x06001000u); };
+    ImGuiHarness h([&] {
+        if (open) { ImGui::OpenPopup("Rename"); open = false; }
+        shown = false;
+        if (ImGui::BeginPopupModal("Rename", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            shown = true;
+            const NameDialogResult r = NameDialogBody(buf, sizeof buf, 280.0f, refuse);
+            if (r != NameDialogResult::None) result = r;
+            ImGui::EndPopup();
+        }
+    });
+    auto press = [&](ImGuiKey key) {
+        ImGui::GetIO().AddKeyEvent(key, true);
+        h.Frame(ImVec2(1270.0f, 710.0f), false);
+        ImGui::GetIO().AddKeyEvent(key, false);
+        h.Settle();
+    };
+    h.Settle();
+    ImGui::GetIO().AddInputCharactersUTF8("FUNC_0x0600E882");
+    h.Settle();
+    press(ImGuiKey_Enter);
+    CHECK(shown);                                  // still open
+    CHECK(result == NameDialogResult::None);       // and nothing to apply
+    CHECK(std::string(buf) == "FUNC_0x0600E882");  // the text is kept for the user to change
+    // The function's own default spelling is not a collision, and an ordinary name is not either.
+    for (int i = 0; i < 20; ++i) press(ImGuiKey_Backspace);
+    ImGui::GetIO().AddInputCharactersUTF8("get_flag");
+    h.Settle();
+    press(ImGuiKey_Enter);
+    CHECK(!shown);
+    CHECK(result == NameDialogResult::Ok);
+    CHECK(std::string(buf) == "get_flag");
+}
+
 void TestPanelTooShortToSplitDrawsNoSeparator()
 {
     // Shorter than the separator itself: SplitTopHeight returns 0, the caller reads that
@@ -1002,6 +1046,7 @@ int main()
     TestBottomDockFraction();
     TestNameDialogEnterAppliesTypedName();
     TestNameDialogEscapeCancels();
+    TestNameDialogRefusesAnotherFunctionsDefaultName();
     TestCommandRowKeyboardSelection();
     TestShiftMoveOverImage();
     TestSpritePreviewRowLayoutAndSelection();

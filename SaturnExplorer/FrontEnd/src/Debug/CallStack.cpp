@@ -8,6 +8,7 @@
 
 #include "AddressNameLine.h"
 #include "Debug/CodeFlow.h"
+#include "Debug/DefaultFunctionName.h"
 #include "Decompiler/Sh2FunctionFinder.h"
 #include "FileRead.h"
 #include "FileWrite.h"
@@ -78,55 +79,52 @@ bool DecodeCallTarget(uint16_t op, uint32_t site, uint32_t& target)
 
 std::string FunctionNames::NameOf(uint32_t address) const
 {
-    auto it = mNames.find(address);
-    if (it != mNames.end() && !it->second.empty()) return it->second;
-    char buf[16];
-    std::snprintf(buf, sizeof(buf), "sub_%06X", address & 0x00FFFFFFu);
-    return buf;
+    auto it = mFamilyKey.find(FunctionFamily(address));
+    return it != mFamilyKey.end() ? mNames.at(it->second) : DefaultFunctionName(address);
 }
 
 bool FunctionNames::HasName(uint32_t address) const
 {
-    auto it = mNames.find(address);
-    return it != mNames.end() && !it->second.empty();
+    return mFamilyKey.count(FunctionFamily(address)) != 0;
 }
 
 bool FunctionNames::FunctionContaining(uint32_t address, uint32_t& entry) const
 {
-    // Names are keyed by the address as the user or map wrote it, which may be the cached or the
-    // cache-through spelling of the same location; look at both and keep the nearer entry.
-    const uint32_t low = address & 0x0FFFFFFFu;
-    bool found = false;
-    uint32_t bestDistance = 0;
-    for (uint32_t region : {0x00000000u, 0x20000000u})
-    {
-        const uint32_t at = low | region;
-        auto it = mNames.upper_bound(at);
-        while (it != mNames.begin())
-        {
-            --it;
-            if (it->first < region || at - it->first > decomp::kMaxFunctionSpan) break;   // another mirror, or too far
-            if (it->second.empty()) continue;
-            const uint32_t distance = at - it->first;
-            if (!found || distance < bestDistance)
-            {
-                found = true;
-                bestDistance = distance;
-                entry = it->first;
-            }
-            break;
-        }
-    }
-    return found;
+    // By family, so a name stored at any spelling (the cache-through mirror, a high work RAM repeat)
+    // names the address through every other one. Families of different partitions are far apart.
+    const uint32_t at = FunctionFamily(address);
+    auto it = mFamilyKey.upper_bound(at);
+    if (it == mFamilyKey.begin()) return false;
+    --it;
+    if (at - it->first > decomp::kMaxFunctionSpan) return false;
+    entry = it->first;
+    return true;
 }
 
 void FunctionNames::Rename(uint32_t address, const std::string& name)
 {
+    // A name belongs to the function, not to one spelling of its address: every alias key goes, so an
+    // older one can never override the edit, and a clear brings the default back at every spelling.
+    const uint32_t family = FunctionFamily(address);
+    for (auto it = mNames.begin(); it != mNames.end();)
+        it = FunctionFamily(it->first) == family ? mNames.erase(it) : std::next(it);
     // The text as the file holds it: no line end, no white space at either end; all white space is no name (A9-31, A9-36).
     const std::string clean = CleanEntryText(name);
-    if (clean.empty()) mNames.erase(address);
-    else               mNames[address] = clean;
+    if (!clean.empty()) mNames[address] = clean;
+    Reindex();
     ++mGeneration;
+}
+
+void FunctionNames::Reindex()
+{
+    // In key order, so the highest key of a family wins: the engine registers the names the same way
+    // (Sh2Decompiler.cpp, "Names first"), and the panels and decompiled C then agree on a file that holds
+    // two names for one function.
+    mFamilyKey.clear();
+    mVisible.clear();
+    for (const auto& kv : mNames)
+        if (!kv.second.empty()) mFamilyKey[FunctionFamily(kv.first)] = kv.first;
+    for (const auto& kv : mFamilyKey) mVisible[kv.second] = mNames.at(kv.second);
 }
 
 namespace
@@ -181,6 +179,7 @@ bool FunctionNames::Load(std::string* error)
     if (missing) { mBase.clear(); return true; }
     mBase = names;
     mNames = std::move(names);
+    Reindex();
     ++mGeneration;
     return true;
 }
@@ -230,6 +229,7 @@ size_t FunctionNames::Import(const char* path, std::string* error)
         }
     }
     for (auto& kv : names) mNames[kv.first] = std::move(kv.second);
+    Reindex();
     if (entries) ++mGeneration;
     return entries;
 }
@@ -391,7 +391,7 @@ void CallStack::ResolveCurrentFrame(int cpu, const FunctionNames& names, IMemory
     // when the code at that entry can actually run into the PC. Anything unresolved leaves the frame
     // unnamed ("at <PC>", which acts on the PC): the safe side.
     const uint32_t pc = f0.currentAddress;
-    const uint32_t distance = (pc & 0x0FFFFFFFu) - (entry & 0x0FFFFFFFu);
+    const uint32_t distance = FunctionFamily(pc) - entry;   // both canonical: entry is a family
     if (distance != 0)
     {
         if (!mem.Connected()) return;

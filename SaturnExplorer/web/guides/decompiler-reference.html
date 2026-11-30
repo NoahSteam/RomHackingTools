@@ -306,7 +306,7 @@ pre code { background: none; padding: 0; overflow-wrap: normal; white-space: pre
   <p>The output is C-like pseudocode for reading. It is not source that compiles, and it is not the game's original source: names, types and structure are reconstructed from the machine code.</p>
   <h3 id="names">Names and types</h3>
   <ul>
-    <li><b>Functions</b> are named by your renames or imported symbols, or <code>func_0x06010138</code> when they have none.</li>
+    <li><b>Functions</b> are named by your renames or imported symbols, or <code>func_0x06010138</code> when they have none (<code>bios_0x…</code> in the BIOS). The Call Stack, the Profiler and the exports use the same name.</li>
     <li><b>Parameters</b> are <code>param_1</code>, <code>param_2</code> and on, in the order of registers r4 to r7.</li>
     <li><b>Locals</b> are <code>iVar1</code>, <code>uVar1</code>, <code>pcVar1</code> and so on. The letters before <code>Var</code> are the type: <code>i</code> signed, <code>u</code> unsigned, <code>x</code> unknown sign, <code>p</code> pointer, <code>c</code> a code pointer or char, <code>b</code> bool.</li>
     <li><b>Globals</b> at fixed addresses are named after the address, with the same type letter in front: <code>iRam0600ff00</code> is a signed value at 0x0600FF00. A global with no letter (<code>Ram0600ff04</code>) is one you marked <a href="#volatile">volatile</a>.</li>

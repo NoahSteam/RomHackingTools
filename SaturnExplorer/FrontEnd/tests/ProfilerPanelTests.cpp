@@ -12,6 +12,9 @@
 #include "DrawnText.h"
 #include "ImGuiHarness.h"
 #include "ProfilerPanel.h"
+#include "Debug/CallStack.h"
+#include "Debug/DefaultFunctionName.h"
+#include "WorkFiles.h"
 #include "SeLiveProtocol.h"
 
 using namespace sfe;
@@ -117,9 +120,7 @@ struct Rig
         host.functionName = [](uint32_t a)
         {
             if (a == 0x06004000u) return std::string("UpdatePlayer");
-            char b[24];
-            std::snprintf(b, sizeof(b), "sub_%08X", a);
-            return std::string(b);
+            return DefaultFunctionName(a);
         };
         host.goToCode = [this](int cpu, uint32_t a) { goCpu = cpu; goAddr = a; };
 
@@ -285,7 +286,7 @@ void TestFunctionsTab()
     harness.Settle();
     if (!Drawn("UpdatePlayer")) std::printf("drawn: %s\n", Dump().c_str());
     CHECK(Drawn("UpdatePlayer"));            // the host's name for a recorded entry
-    CHECK(Drawn("sub_06010000"));
+    CHECK(Drawn("func_0x06010000"));
     CHECK(Drawn("at 06020040"));             // a raw-PC bucket is not passed off as a function
     CHECK(Drawn("Slave"));
 
@@ -296,7 +297,7 @@ void TestFunctionsTab()
     harness.Click(row);
     harness.Click(row);
     CHECK(rig.goCpu == 0 && rig.goAddr == 0x06004000u);
-    const ImVec2 slaveRow = Where("sub_06010000");
+    const ImVec2 slaveRow = Where("func_0x06010000");
     harness.Hover(slaveRow);
     harness.Click(slaveRow);
     harness.Click(slaveRow);
@@ -621,8 +622,8 @@ void TestFunctionsOtherAndDenominators()
         ClickAt(harness, Where("Functions"));
         harness.Settle();
         if (filter == 0) { CHECK(Drawn("55%")); CHECK(Drawn("18%")); CHECK(Drawn("27%")); }   // of 55,000: 30k, 10k, Other 15k
-        if (filter == 1) { CHECK(Drawn("75%")); CHECK(Drawn("25%")); CHECK(!Drawn("sub_06010000")); }   // of 40,000
-        if (filter == 2) { CHECK(Drawn("67%")); CHECK(Drawn("33%")); CHECK(!Drawn("sub_06004000")); }   // of 15,000
+        if (filter == 1) { CHECK(Drawn("75%")); CHECK(Drawn("25%")); CHECK(!Drawn("func_0x06010000")); }   // of 40,000
+        if (filter == 2) { CHECK(Drawn("67%")); CHECK(Drawn("33%")); CHECK(!Drawn("func_0x06004000")); }   // of 15,000
     }
     // A CPU filter over frames with no split says so rather than inventing a split.
     Rig old;   // v26 frames: functions on, no per-CPU Other
@@ -692,7 +693,7 @@ void TestScrubbedAnchorsFigures()
     ClickAt(harness, Where("Functions"));
     harness.Settle();
     CHECK(Drawn("UpdatePlayer"));                // the function of frames up to 105
-    CHECK(!Drawn("sub_06008000"));
+    CHECK(!Drawn("func_0x06008000"));
 }
 
 void TestScrubbedNewestHasNoNote()
@@ -735,7 +736,7 @@ void TestScrubbedMissingRecord()
         CHECK(Drawn(want) && Drawn("No Profiling Data") && !Drawn("1000") && !Drawn("9000"));
         ClickAt(harness, Where("Functions"));
         harness.Settle();
-        CHECK(Drawn(want) && Drawn("No Profiling Data") && !Drawn("UpdatePlayer") && !Drawn("sub_06008000"));
+        CHECK(Drawn(want) && Drawn("No Profiling Data") && !Drawn("UpdatePlayer") && !Drawn("func_0x06008000"));
     }
     // The message names the limit it can be (the ring's capacity).
     Rig rig;
@@ -1090,20 +1091,65 @@ void TestFunctionsFoldRawPc()
     CHECK(Drawn("at 06020040"));
     CHECK(Drawn("90.0 k"));
 
-    // The Function header says how to read the rows: independent, and what "sub_" and "at" mean.
+    // The Function header says how to read the rows: independent, and what "func_0x" and "at" mean.
     const ImVec2 head = Where("Function");
     CHECK(head.x >= 0.0f);
     // A tooltip on an item waits for the pointer to rest (ImGuiHoveredFlags_ForTooltip): hover a while.
     for (int i = 0; i < 10; ++i) harness.Hover(head);
     if (!Tip("rows are not nested")) std::printf("tips: %s\n", TipDump().c_str());
     CHECK(Tip("rows are not nested"));
-    CHECK(Tip("sub_XXXXXX: an unnamed function entered at that address."));
+    CHECK(Tip("func_0x0600xxxx (bios_0x... in the BIOS): an unnamed function entered at that address."));
     CHECK(Tip("whose function the profiler does not know"));
+    }
+}
+
+// The Function rows print the names App gives them, FunctionNames::NameOf, which is the default spelling
+// for an unnamed function and a name stored at any mirror for a named one; with no name lookup at all the
+// panel's own fallback is that same default spelling (FunctionNamingPlan items 1-3).
+void TestFunctionRowsUseTheSharedNames()
+{
+    {
+        Rig rig;
+        rig.host.functionName = nullptr;
+        ImGuiHarness harness([&] { rig.Draw(); });
+        harness.Settle();
+        ClickAt(harness, Where("Functions"));
+        harness.Settle();
+        CHECK(Drawn("func_0x06004000"));   // the fallback is the shared spelling, not a second one
+        CHECK(Drawn("func_0x06010000"));
+        CHECK(Drawn("at 06020040"));
+    }
+    {
+        // A name stored under the cache-through spelling, through a save and reload of saturn_functions.txt,
+        // shows on the row the profiler reports at the cached address.
+        SetWorkFolder(".");
+        const std::string file = WorkFilePath("saturn_functions.txt");
+        std::remove(file.c_str());
+        {
+            FunctionNames fn;
+            fn.Load();
+            fn.Rename(0x26010000u, "SlaveMain");
+            CHECK(fn.Save());
+        }
+        FunctionNames names;
+        CHECK(names.Load());
+        Rig rig;
+        rig.host.functionName = [&](uint32_t a) { return names.NameOf(a); };
+        ImGuiHarness harness([&] { rig.Draw(); });
+        harness.Settle();
+        ClickAt(harness, Where("Functions"));
+        harness.Settle();
+        CHECK(Drawn("SlaveMain"));
+        CHECK(!Drawn("func_0x06010000"));
+        CHECK(Drawn("func_0x06004000"));   // the unnamed one
+        std::remove(file.c_str());
+        SetWorkFolder("");
     }
 }
 
 int main()
 {
+    TestFunctionRowsUseTheSharedNames();
     TestGameFpsAndSpeedRows();
     TestGameFpsAndSpeedScrubbed();
     TestGameFpsAndSpeedScrubbedNewest();

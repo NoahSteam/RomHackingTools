@@ -16,7 +16,10 @@
 #include "imgui_internal.h"
 
 #include "DecompilerPanel.h"
+#include "Debug/CallStack.h"
+#include "Debug/DefaultFunctionName.h"
 #include "Debug/MemoryBackend.h"
+#include "DrawnText.h"
 #include "HexEditorPanel.h"
 #include "ImGuiHarness.h"
 #include "Theme.h"
@@ -3293,6 +3296,28 @@ void TestRunnerStartFailure()
 }
 }  // namespace
 
+// One unnamed function reads the same in every place (FunctionNamingPlan): the Pseudocode header prints the
+// engine's name for it, and that is the text FunctionNames::NameOf gives the Call Stack frame (App::FrameLabel)
+// and the Profiler row (App::DrawProfiler's functionName), the shared DefaultFunctionName.
+void TestUnnamedFunctionHeaderMatchesPanels()
+{
+    Fixture f;
+    f.panel.ShowFunctionContaining(0, dts::kFixture1Callee);
+    CHECK(f.WaitShown());
+    const std::string expect = DefaultFunctionName(dts::kFixture1Callee);
+    CHECK(expect == "func_0x06005000");
+    CHECK(f.Shown().name == expect);
+    FunctionNames names;
+    CHECK(names.NameOf(dts::kFixture1Callee) == expect);
+    CHECK(names.NameOf(dts::kFixture1Callee | 0x20000000u) == expect);
+    f.Idle(2);
+    std::string all;
+    for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
+        if (w && w->Active)
+            for (const drawn::Run& r : drawn::Runs(w->DrawList)) all += drawn::Squash(r.text);
+    CHECK(all.find(drawn::Squash(expect + " @ 0x06005000")) != std::string::npos);
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2)
@@ -3373,6 +3398,7 @@ int main(int argc, char** argv)
         RUN(TestRefreshOfCurrentOutputIsNotStale());
         RUN(TestRefusedEntryStandsUntilChanged());
         RUN(TestRunnerStartFailure());
+        RUN(TestUnnamedFunctionHeaderMatchesPanels());
     }
     catch (std::exception& e)
     {

@@ -24,6 +24,7 @@
 #include "memstate.hh"
 #include "Decompiler/Sh2Decompiler.h"
 #include "Decompiler/SaturnHardwareMap.h"
+#include "Debug/DefaultFunctionName.h"
 
 #include <algorithm>
 #include <atomic>
@@ -10219,6 +10220,70 @@ void TestBiosFunctionNames()
         named.names.emplace_back(0x600u, "SYS_Reset");
         CHECK(Has(d.Decompile(s, named).Text(), "SYS_Reset("));
     }
+}
+
+// The panels name a BIOS address bios_0x... from the address alone (DefaultFunctionName); the engine does
+// so only when a BIOS image covers it. With no image, a partial one (the loader accepts less than 512 KiB)
+// and a full one, the engine's output is what it was -- the opaque call, the pinned bios_0x name -- and the
+// panels' name for the address is bios_0x... in all three (FunctionNamingPlan item 1).
+void TestBiosNamesAgreeWithPanels()
+{
+    Sh2Decompiler d(gConfig);
+    for (size_t imageBytes : { size_t(0), size_t(0x1000), size_t(0x80000) })
+        for (uint32_t literal : { 0x00000600u, 0x20000600u })
+        {
+            CHECK(sfe::DefaultFunctionName(literal) == "bios_0x00000600");
+            auto s = Fixture1Snapshot(literal, 6);
+            if (imageBytes)
+            {
+                std::vector<uint8_t> bios(imageBytes, 0);
+                dts::Put16(bios, 0x600, 0x000B);   // rts
+                dts::Put16(bios, 0x602, 0xE007);   //   mov #7,r0
+                auto image = BiosImage::Make(bios);
+                MemoryRegion region;
+                region.name = "BIOS";
+                region.base = MemorySnapshot::kBiosBase;
+                region.bytes = image->bytes;
+                s->regions.push_back(region);
+                s->biosHash = image->contentHash;
+                s->key.regionSetHash = s->ComputeRegionSetHash();
+            }
+            const DecompileResult r = d.Decompile(s, Request(dts::kFixture1Caller));
+            CHECK(r.status == DecompileStatus::Ok);
+            if (!imageBytes)
+            {
+                CHECK(!Has(r.Text(), "bios_0x"));   // opaque, as TestFixture1b pins
+                if (literal == 0x00000600u) CHECK(Has(r.Text(), "(*(code *)0x600)(param_1)"));
+                continue;
+            }
+            CHECK(Has(r.Text(), "bios_0x00000600("));
+            const DecompileResult b = d.Decompile(s, Request(literal));
+            CHECK(b.status == DecompileStatus::Ok);
+            CHECK(b.name == "bios_0x00000600");
+            CHECK(b.name == sfe::DefaultFunctionName(b.entry));
+        }
+}
+
+// The engine and the panels agree on a function's name: unnamed, it is DefaultFunctionName of the canonical
+// entry, whichever mirror it was asked through; given two names for one function at the cached and the
+// cache-through keys (only a loaded or imported file can), the name under the highest key wins, which is
+// the one FunctionNames shows (FunctionNamesTests, AliasFamilyPins).
+void TestAliasNamesAgreeWithPanels()
+{
+    Sh2Decompiler d(gConfig);
+    auto snap = Fixture1Snapshot();
+    for (uint32_t asked : { dts::kFixture1Caller, dts::kFixture1Caller | 0x20000000u, 0x07F04000u })
+    {
+        const DecompileResult r = d.Decompile(snap, Request(asked));
+        CHECK(r.status == DecompileStatus::Ok);
+        CHECK(r.name == sfe::DefaultFunctionName(asked));
+        CHECK(r.name == "func_0x06004000");
+    }
+    DecompileRequest named = Request(dts::kFixture1Caller);
+    named.names.emplace_back(dts::kFixture1Caller, "Cached");                  // in key order, as FunctionNames::All()
+    named.names.emplace_back(dts::kFixture1Caller | 0x20000000u, "Through");
+    const DecompileResult r = d.Decompile(snap, named);
+    CHECK(r.name == "Through");
 }
 
 // Step 4: a callee's signature, recovered when it was decompiled, is locked into the caller's
@@ -20873,6 +20938,8 @@ int main(int argc, char** argv)
         RUN(TestEngineEdgePaths());
         RUN(TestCalleeHarvest());
         RUN(TestBiosFunctionNames());
+        RUN(TestBiosNamesAgreeWithPanels());
+        RUN(TestAliasNamesAgreeWithPanels());
         RUN(TestCalleePrototypes());
         RUN(TestPrototypeEligibility());
         RUN(TestCallsAndTraps());

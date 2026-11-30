@@ -27,7 +27,7 @@ const char* FunctionExportLabel(FunctionExportKind kind);
 // What the file says about where the text came from, in its header comment.
 struct FunctionExportInfo
 {
-    std::string name;        // the function's name ("" when it has none: sub_ and the entry, as FunctionNames spells it)
+    std::string name;        // the function's name ("" when it has none: DefaultFunctionName of the entry, as FunctionNames spells it)
     uint32_t    entry = 0;   // canonical entry address
     int         cpu = 0;     // 0 master, 1 slave
     std::string source;      // "live, paused", "recorded frame", "dump / savestate", ...

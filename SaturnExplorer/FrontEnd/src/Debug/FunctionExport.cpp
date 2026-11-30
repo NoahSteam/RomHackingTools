@@ -1,5 +1,6 @@
 #include "Debug/FunctionExport.h"
 
+#include "Debug/DefaultFunctionName.h"
 #include "Debug/Sh2Disasm.h"
 
 #include <algorithm>
@@ -16,17 +17,14 @@ std::string Hex8(uint32_t v)
     return b;
 }
 
-// The name the label, the header and the file use. FunctionNames' default spelling, so the export
-// names an unnamed function as the Call Stack and the Profiler do.
+// The name the label, the header and the file use. The default spelling, so the export names an
+// unnamed function as the Call Stack, the Profiler and decompiled C do.
 std::string DisplayName(const FunctionExportInfo& info)
 {
-    if (!info.name.empty()) return info.name;
-    char b[16];
-    std::snprintf(b, sizeof b, "sub_%06X", info.entry & 0x00FFFFFFu);
-    return b;
+    return info.name.empty() ? DefaultFunctionName(info.entry) : info.name;
 }
 
-// "sub_010468 -- master SH-2, entry 06010468" and "memory: live, paused, frame 34794": the two
+// "func_0x06010468 -- master SH-2, entry 06010468" and "memory: live, paused, frame 34794": the two
 // header lines both files share, without their comment markers.
 std::vector<std::string> HeaderLines(const FunctionExportInfo& info)
 {
