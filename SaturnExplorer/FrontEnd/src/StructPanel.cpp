@@ -1490,8 +1490,13 @@ void StructPanel::DrawToolbar(IPlatform& platform)
         ImGui::SetTooltip(mLoadFailed ? "Fix and Apply the definitions text first."
                                       : "Load structs and views from a text file. Replaces ALL current structs and views.");
     ImGui::SameLine();
+    // Off after a failed load, as Import is: the library is empty then, and an export would save that rather than
+    // the user's definitions, which are held as text until they Apply.
+    ImGui::BeginDisabled(mLoadFailed);
     if (ImGui::Button("Export")) DoExport(platform);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Save the structs and views as a text file.");
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip(mLoadFailed ? "Fix and Apply the definitions text first." : "Save the structs and views as a text file.");
     ImGui::SameLine();
     if (!mBe->Connected()) ImGui::TextDisabled("(disconnected)");
     else ImGui::TextDisabled("%s", Counted(mLib.Views().size(), "view", "views").c_str());
