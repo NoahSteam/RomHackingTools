@@ -5108,13 +5108,56 @@ void App::UpdateProfiler()
         { "Colour RAM",    kCramBase, kCramSize },
         { "Sound RAM",     0x05A00000u, kSoundRamSize },
     };
+    // A scrubbed frame compares with the frame recorded just before it, not with the previous sample:
+    // stepping back and forth then shows what each frame wrote, the same whichever way the user came,
+    // and the marks hold (nothing fades) while the frame is shown.
+    mPoolTracker.SetChangeBasis(MemoryPoolTracker::ChangeBasis::Sample);
+    std::function<const uint8_t*(uint32_t base, uint32_t size)> before;   // set while comparing
+#ifdef SE_ENABLE_LIVE
+    if (!ScrubViewUp() && mPoolPrevOf != 0)
+    {
+        mPoolPrev = FrameRecorder::Scratch();   // several MB held for nothing once the scrub view is down
+        mPoolPrevOf = 0;
+    }
+    if (ScrubViewUp() && mScrubShownFrame != 0)
+    {
+        if (mPoolPrevOf != mScrubShownFrame || mPoolPrevTimeline != mScrubShownTimeline)
+        {
+            // Decoded once per shown frame; the resample every few frames reuses it.
+            mPoolPrevOf = mScrubShownFrame;
+            mPoolPrevTimeline = mScrubShownTimeline;
+            mPoolPrevFrame = 0;
+            if (!mRecorder.DecompressPrevious(mScrubShownFrame, mScrubShownTimeline, mPoolPrev, &mPoolPrevFrame))
+                mPoolPrevFrame = 0;
+        }
+        mPoolTracker.SetChangeBasis(mPoolPrevFrame != 0 ? MemoryPoolTracker::ChangeBasis::PreviousFrame
+                                                        : MemoryPoolTracker::ChangeBasis::NoPreviousFrame,
+                                    mPoolPrevFrame);
+        // The recorder's region for a pool, by its bus address. Null when the frame before did not
+        // hold it (an older recording), or there is no frame before: then nothing is marked.
+        before = [this](uint32_t base, uint32_t size) -> const uint8_t*
+        {
+            if (mPoolPrevFrame == 0) return nullptr;
+            const std::vector<uint8_t>* v = base == 0x06000000u    ? &mPoolPrev.wramHigh
+                                          : base == 0x00200000u    ? &mPoolPrev.wramLow
+                                          : base == kVdp1VramBase  ? &mPoolPrev.vdp1
+                                          : base == 0x05E00000u    ? &mPoolPrev.vdp2
+                                          : base == kCramBase      ? &mPoolPrev.cram
+                                          : base == 0x05A00000u    ? &mPoolPrev.soundRam : nullptr;
+            return v && v->size() == size ? v->data() : nullptr;
+        };
+    }
+#endif
     std::vector<uint8_t> bytes;
     for (size_t i = 0; i < sizeof(kPools) / sizeof(kPools[0]); ++i)
     {
-        if (ReadRegionBytes(mMemBackend, kPools[i].base, kPools[i].size, bytes))
-            mPoolTracker.Sample(i, kPools[i].name, kPools[i].base, bytes.data(), kPools[i].size);
-        else
+        if (!ReadRegionBytes(mMemBackend, kPools[i].base, kPools[i].size, bytes))
             mPoolTracker.MarkMissing(i, kPools[i].name, kPools[i].base, kPools[i].size);
+        else if (before)
+            mPoolTracker.Compare(i, kPools[i].name, kPools[i].base, bytes.data(),
+                                 before(kPools[i].base, kPools[i].size), kPools[i].size);
+        else
+            mPoolTracker.Sample(i, kPools[i].name, kPools[i].base, bytes.data(), kPools[i].size);
     }
 }
 

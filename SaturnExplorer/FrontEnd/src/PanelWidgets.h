@@ -85,6 +85,21 @@ inline bool RowSelectable(const char* label, bool selected, bool framed,
     return pressed;
 }
 
+// Outline a table row as selected, for a row whose selection must stay visible while the mouse is
+// elsewhere. 'rowMin'/'rowMax' are the row Selectable's rect (GetItemRectMin/Max right after
+// RowSelectable); call it once the row's cells are in. That rect starts where the first cell's text
+// does, so the outline goes out into the cell padding, or it would cover the first character. Drawn
+// on the table's background channel, which spans every column and is clipped under a frozen header.
+inline void RowOutline(ImVec2 rowMin, ImVec2 rowMax)
+{
+    const float padX = ImGui::GetStyle().CellPadding.x;
+    ImGui::TablePushBackgroundChannel();
+    ImGui::GetWindowDrawList()->AddRect(ImVec2(rowMin.x - padX + 1.0f, rowMin.y + 1.0f),
+                                        ImVec2(rowMax.x + padX - 1.0f, rowMax.y - 1.0f),
+                                        ui::SelectionOutline(), 0.0f, 0, 2.0f);
+    ImGui::TablePopBackgroundChannel();
+}
+
 // Paint a thumbnail inside an existing row without submitting another layout or
 // input item. The row selectable owns clicks, and large sprites cannot grow it.
 inline void RowSpritePreview(ImTextureID texture, int imageWidth, int imageHeight,

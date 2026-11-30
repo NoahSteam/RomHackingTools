@@ -458,6 +458,36 @@ int main()
         se_destroy(vctx);
     }
 
+    // --- DecompressPrevious: the frame recorded before a given one, without touching the selection ---
+    // The Profiler's Memory tab compares a scrubbed frame with it.
+    {
+        se_test::State st(kVdp1VramSize);
+        se_context* vctx = se_test::CreateContext(st);
+        FrameRecorder r4;
+        r4.Configure(10);
+        const uint64_t numbers[] = { 20, 21, 23 };   // 22 was dropped
+        for (size_t k = 0; k < 3; ++k)
+        {
+            std::fill(st.vdp1.begin(), st.vdp1.end(), static_cast<uint8_t>(0x10 + k));
+            se_begin_frame(vctx);
+            Check(CaptureFrame(r4, vctx, numbers[k], 7), "captured a numbered frame");
+        }
+        se_data_source ds{};
+        Check(r4.SelectFrame(23, nullptr, &ds), "selected frame 23");
+        FrameRecorder::Scratch prev;
+        uint64_t prevNo = 0;
+        Check(r4.DecompressPrevious(23, 7, prev, &prevNo) && prevNo == 21,
+              "the frame before 23 is the one recorded before it (21), not 22");
+        Check(!prev.vdp1.empty() && prev.vdp1[100] == 0x11, "it holds frame 21's bytes");
+        uint8_t shown = 0;
+        Check(ds.read_vdp1_vram(ds.user, 100, &shown, 1) == 1 && shown == 0x12,
+              "the selected frame on screen is untouched");
+        Check(!r4.DecompressPrevious(20, 7, prev, &prevNo), "the oldest frame has none before it");
+        Check(!r4.DecompressPrevious(22, 7, prev, &prevNo), "a frame not in the ring has none");
+        Check(!r4.DecompressPrevious(21, 8, prev, &prevNo), "nor one on another timeline");
+        se_destroy(vctx);
+    }
+
     // --- Edits to VDP memory on a scrubbed frame are recorded for replay, not just displayed ---
     // Work and sound RAM were forwarded to the edit sink; VDP1/VDP2 VRAM, CRAM and the
     // framebuffer were not, so such an edit showed on the frame and was gone once Play rewound.

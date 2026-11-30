@@ -483,8 +483,25 @@ public:
     // Feed one pool's current bytes. 'index' is the caller's stable slot for the pool. The first
     // sample of a pool has nothing to compare with, so it reports no changed blocks.
     void Sample(size_t index, const char* name, uint32_t base, const uint8_t* data, uint32_t size);
+    // Feed one pool's current bytes together with an explicit earlier copy of the same pool, and
+    // mark the blocks that differ between the two ('before' null: nothing to compare with, nothing marked). This is the scrub view's comparison: the shown
+    // recorded frame against the frame recorded before it. Nothing fades -- a block either differs
+    // between those two frames or it does not -- so stepping through frames shows each step's writes.
+    void Compare(size_t index, const char* name, uint32_t base, const uint8_t* data, const uint8_t* before,
+                 uint32_t size);
     // The pool was not in this capture.
     void MarkMissing(size_t index, const char* name, uint32_t base, uint32_t size);
+
+    // What "changed" means for the pools now held, for the Memory tab to say.
+    enum class ChangeBasis
+    {
+        Sample,            // since the previous sample (live, a file); fades over later samples
+        PreviousFrame,     // the scrubbed frame against the recorded frame ComparedFrame() (Compare)
+        NoPreviousFrame,   // a scrubbed frame with no earlier recorded frame to compare with
+    };
+    void SetChangeBasis(ChangeBasis basis, uint64_t comparedFrame = 0) { mBasis = basis; mComparedFrame = comparedFrame; }
+    ChangeBasis Basis() const { return mBasis; }
+    uint64_t ComparedFrame() const { return mComparedFrame; }
 
     size_t Count() const { return mPools.size(); }
     const PoolUsage& Pool(size_t index) const { return mPools[index].usage; }
@@ -504,6 +521,11 @@ private:
     uint32_t mRun = 0;
     uint32_t mSettleLeft = 0;       // distinct captures to wait for after an unconfirmed timeline change
     uint64_t mLastRevision = 0;     // the capture last counted toward mSettleLeft
+    ChangeBasis mBasis = ChangeBasis::Sample;
+    uint64_t    mComparedFrame = 0;
+    // Sample (compare false: against the previous sample's hashes, fading) and Compare (against 'before').
+    void Feed(size_t index, const char* name, uint32_t base, const uint8_t* data, const uint8_t* before,
+              uint32_t size, bool compare);
 };
 
 }  // namespace sfe

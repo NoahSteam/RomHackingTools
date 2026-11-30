@@ -648,9 +648,16 @@ History strips' marker at the record with exactly that identity.
   `HasGap()`) and draws a faint vertical divider (`ColGrid`) just before the new timeline's first
   frame; the hover tooltip already names the frame and timeline.
 - **Memory tab: not anchored, on purpose.** It samples the bytes of the displayed capture itself
-  (`MemoryPoolTracker`, which already follows a scrubbed frame and re-primes on every scrub step and
-  on going backward), so there is no per-frame perf record to anchor, and "changed since sample"
-  between scrub steps has its own timeline rules above.
+  (`MemoryPoolTracker`), so there is no per-frame perf record to anchor. While a recorded frame is
+  shown, "changed" is **frame to frame**, not sample to sample: `App::UpdateProfiler` decodes the frame
+  recorded just before the shown one (`FrameRecorder::DecompressPrevious`, into `App::mPoolPrev`, once
+  per shown frame, never into the Select scratch the scrub context reads) and feeds both to
+  `MemoryPoolTracker::Compare`. Changed blocks are full strength and do not fade (cells are 255, 1 or
+  0), so stepping either way shows each frame's own writes. The basis is published as
+  `ChangeBasis::PreviousFrame` with the compared frame's number, which the legend, heading line and
+  cell tooltip name ("Changed from frame N"); N is more than one back when the recorder dropped
+  frames. The previous frame is compared as recorded, without its edits. The oldest frame in the ring,
+  or one whose predecessor is on another timeline, is `ChangeBasis::NoPreviousFrame`: nothing is marked.
 - **Capacity.** The scrub history is `mRecordSeconds` (5..30, `kMaxRecordSeconds`) x 60 = up to 1,800
   frames (also bounded by the recorder's byte cap). The frame recorder drops frames while its
   compressor is behind (on a real machine its 1,800 entries spanned ~2,640 emulated frames), while the
@@ -681,7 +688,8 @@ in the percentages.
 Not an emulator feature: `MemoryPoolTracker` reads the captured regions through `ContextBackend`, so it
 works for savestates and scrubbed frames too. Each pool is split into at most 1024 blocks; a block that is
 one byte value repeated is *uniform*, anything else *non-uniform*, and a block whose hash differs from the
-previous sample is *changed since sample* (the mark fades over later samples). Uniform does not mean
+previous sample is *changed since sample* (the mark fades over later samples; a scrubbed frame is
+compared with the recorded frame before it instead, see the scrub notes above). Uniform does not mean
 unused and non-uniform does not mean allocated: this classifies bytes, it is not a view of any game's heap
 allocator, which the hardware knows nothing about. Sampling runs only while the Memory tab is showing,
 every tenth UI frame.

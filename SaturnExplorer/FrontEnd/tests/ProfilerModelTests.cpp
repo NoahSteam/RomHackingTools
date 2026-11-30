@@ -786,6 +786,44 @@ void TestPoolScrubBackward()
     t.Sample(0, "VDP2 VRAM", 0x05E00000u, b.data(), 4096);
     CHECK(t.Pool(0).changedBlocks == 1);
 }
+// The scrub view's comparison: a recorded frame against the one before it. The blocks that differ are
+// full strength, and they stay so however often the same pair is compared again (nothing fades), and
+// stepping back gives the same marks as stepping forward did.
+void TestPoolCompareFrames()
+{
+    const uint32_t size = 4096;   // 256 blocks of 16 bytes
+    std::vector<uint8_t> f10(size, 0), f11(size, 0);
+    for (uint32_t i = 0; i < size; ++i) f10[i] = f11[i] = static_cast<uint8_t>(i * 7);
+    f11[0] ^= 1;          // block 0
+    f11[16 * 5 + 3] ^= 1; // block 5
+    MemoryPoolTracker t;
+    t.SetSource(5, 1, 1, 11);
+    t.SetChangeBasis(MemoryPoolTracker::ChangeBasis::PreviousFrame, 10);
+    for (int again = 0; again < 20; ++again)
+    {
+        t.Compare(0, "High work RAM", 0x06000000u, f11.data(), f10.data(), size);
+        const PoolUsage& u = t.Pool(0);
+        CHECK(u.changedBlocks == 2 && u.cells[0] == 255 && u.cells[5] == 255);
+        CHECK(u.cells[1] == 1 && u.cells[4] == 1 && u.cells[6] == 1);   // unchanged, non-uniform: never "recently"
+    }
+    CHECK(t.Basis() == MemoryPoolTracker::ChangeBasis::PreviousFrame && t.ComparedFrame() == 10);
+
+    // A uniform block that changed is marked; one that did not is uniform.
+    std::vector<uint8_t> z(size, 0), z2(size, 0);
+    z2[32] = 9;
+    t.Compare(1, "VDP2 VRAM", 0x05E00000u, z.data(), z2.data(), size);
+    CHECK(t.Pool(1).changedBlocks == 1 && t.Pool(1).cells[2] == 255 && t.Pool(1).cells[0] == 0);
+    CHECK(t.Pool(1).usedBlocks == 0);
+
+    // No earlier copy (the frame before did not hold the region) marks nothing.
+    t.Compare(0, "High work RAM", 0x06000000u, f11.data(), nullptr, size);
+    CHECK(t.Pool(0).changedBlocks == 0 && t.Pool(0).cells[0] == 1 && t.Pool(0).usedBlocks == 256);
+
+    // A live Sample of the same slot afterwards starts over: Compare left no hashes to fade from.
+    t.Sample(0, "High work RAM", 0x06000000u, f10.data(), size);
+    CHECK(t.Pool(0).changedBlocks == 0);
+}
+
 // ---- Scrubbed view: find a record by identity, windows that end at it ----
 
 // A v27 frame with an identity and a distinguishing cycle count (its frame number), so a window's
@@ -1374,6 +1412,7 @@ int main()
     TestUnobserved();
     TestPoolRePrime();
     TestPoolScrubBackward();
+    TestPoolCompareFrames();
     TestPoolCaptureTimeline();
     TestPoolUnstampedCapture();
     if (gFailures) { std::printf("%d check(s) failed\n", gFailures); return 1; }

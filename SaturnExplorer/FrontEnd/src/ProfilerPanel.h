@@ -77,6 +77,9 @@ private:
     bool mFunctions = false;
     bool mPoolsVisible = false;
     int  mFnCpu = 0;             // 0 both, 1 master, 2 slave
+    // The Functions row the user last clicked (entry << 2 | slave << 1 | known), outlined until another
+    // is clicked. Entries are 32-bit, so no row's key is the "none" value.
+    uint64_t mFnSelected = ~0ull;
     // The record does not say NTSC or PAL; Game FPS and Emulation Speed convert frames to seconds with
     // this assumption. 0 = NTSC (59.94 Hz), 1 = PAL (50 Hz).
     int  mDisplayStd = 0;

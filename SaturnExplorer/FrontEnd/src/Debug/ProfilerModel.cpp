@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <unordered_map>
 
 namespace sfe
@@ -720,6 +721,18 @@ void MemoryPoolTracker::MarkMissing(size_t index, const char* name, uint32_t bas
 void MemoryPoolTracker::Sample(size_t index, const char* name, uint32_t base,
                                const uint8_t* data, uint32_t size)
 {
+    Feed(index, name, base, data, nullptr, size, false);
+}
+
+void MemoryPoolTracker::Compare(size_t index, const char* name, uint32_t base, const uint8_t* data,
+                                const uint8_t* before, uint32_t size)
+{
+    Feed(index, name, base, data, before, size, true);
+}
+
+void MemoryPoolTracker::Feed(size_t index, const char* name, uint32_t base, const uint8_t* data,
+                             const uint8_t* before, uint32_t size, bool compare)
+{
     if (!data || !size) { MarkMissing(index, name, base, size); return; }
     Tracked& t = Slot(index);
     uint32_t block = size / kMaxBlocks;
@@ -746,15 +759,20 @@ void MemoryPoolTracker::Sample(size_t index, const char* name, uint32_t base,
     {
         const uint8_t* p = data + static_cast<size_t>(b) * block;
         const uint32_t len = std::min(block, size - b * block);
-        // FNV-1a, and in the same pass whether every byte equals the first.
-        uint32_t h = 2166136261u;
-        bool uniform = true;
-        const uint8_t first = p[0];
-        for (uint32_t i = 0; i < len; ++i)
+        // Every byte equals the first exactly when the block equals itself shifted by one.
+        const bool uniform = len < 2 || std::memcmp(p, p + 1, len - 1) == 0;
+        if (compare)
         {
-            h = (h ^ p[i]) * 16777619u;
-            uniform = uniform && p[i] == first;
+            // Against a fixed earlier copy: full strength or nothing, so there is no "recently". No
+            // earlier copy (the frame before did not hold this region) marks nothing.
+            const bool changed = before && std::memcmp(p, before + (p - data), len) != 0;
+            if (changed) ++u.changedBlocks;
+            if (!uniform) ++u.usedBlocks;
+            u.cells[b] = changed ? 255 : (uniform ? 0 : 1);
+            continue;
         }
+        uint32_t h = 2166136261u;   // FNV-1a
+        for (uint32_t i = 0; i < len; ++i) h = (h ^ p[i]) * 16777619u;
         const bool changed = t.primed && h != t.hashes[b];
         t.hashes[b] = h;
         uint8_t cell = u.cells[b];
@@ -765,7 +783,7 @@ void MemoryPoolTracker::Sample(size_t index, const char* name, uint32_t base,
         if (!uniform) ++u.usedBlocks;
         u.cells[b] = cell;
     }
-    t.primed = true;
+    t.primed = !compare;
 }
 
 }  // namespace sfe

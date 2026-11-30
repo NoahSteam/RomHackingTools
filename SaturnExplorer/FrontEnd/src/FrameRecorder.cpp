@@ -297,6 +297,19 @@ bool FrameRecorder::SelectFrame(uint64_t frameNo, size_t* outIndex, se_data_sour
     return SelectImpl(&frameNo, 0, outIndex, out);
 }
 
+bool FrameRecorder::DecompressPrevious(uint64_t frameNo, uint32_t timeline, Scratch& out, uint64_t* prevFrame) const
+{
+    std::lock_guard<std::mutex> lk(mRingMtx);
+    const size_t i = FindFrame(frameNo);
+    if (i >= mFrames.size() || i == 0) return false;
+    const Frame& before = mFrames[i - 1];
+    // A rewind replays frame numbers on a new timeline: the frame before is only "before" on the same one.
+    if (timeline != 0 && before.timelineId != 0 && before.timelineId != timeline) return false;
+    if (!DecompressFrame(before, out)) return false;
+    if (prevFrame) *prevFrame = before.frameNumber;
+    return true;
+}
+
 // The ring is strictly ascending in frame number (Capture rejects anything else), so a binary search.
 size_t FrameRecorder::FindFrame(uint64_t frameNo) const
 {

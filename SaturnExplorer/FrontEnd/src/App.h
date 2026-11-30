@@ -492,6 +492,15 @@ private:
     ProfilerPanel     mProfilerPanel;
     uint64_t          mPoolSampledSource = 0;
     int               mPoolSampleCountdown = 0;
+#ifdef SE_ENABLE_LIVE
+    // The recorded frame before the scrubbed one, decoded for the Memory tab's frame-to-frame changes:
+    // mPoolPrevOf / mPoolPrevTimeline name the scrubbed frame it was decoded for, mPoolPrevFrame the
+    // frame it holds (0 = there was none).
+    FrameRecorder::Scratch mPoolPrev;
+    uint64_t          mPoolPrevOf = 0;
+    uint32_t          mPoolPrevTimeline = 0;
+    uint64_t          mPoolPrevFrame = 0;
+#endif
 
     // "Find what accesses this address" — the access log + its panel's controls.
     AccessLog        mAccessLog;

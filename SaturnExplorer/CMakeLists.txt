@@ -949,6 +949,7 @@ if(BUILD_TESTING)
     add_executable(SaturnExplorerProfilerPanelTests
         FrontEnd/tests/ProfilerPanelTests.cpp
         FrontEnd/src/ProfilerPanel.cpp
+        FrontEnd/src/Theme.cpp             # the selected row's outline is the app's selection colour
         FrontEnd/src/Sh2Address.cpp
         FrontEnd/src/Debug/CallStack.cpp   # the rows are named by FunctionNames, as App names them
         FrontEnd/src/FileWrite.cpp

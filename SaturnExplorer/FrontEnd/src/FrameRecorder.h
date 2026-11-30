@@ -122,6 +122,13 @@ public:
     // whatever now sits at its old index. 'outIndex' (optional) gets the index it was found at.
     bool SelectFrame(uint64_t frameNo, size_t* outIndex, se_data_source* out);
 
+    // Decompress the frame recorded just before the one numbered 'frameNo' into 'out' -- a caller's
+    // buffer, not the Select scratch, so the frame on screen is untouched. 'prevFrame' gets its number,
+    // which is frameNo - 1 only when no frame was dropped in between. False when 'frameNo' is not in
+    // the ring or is its oldest frame, when the frame before it is on another timeline (0 = unknown
+    // matches anything), or when it does not decode. Recorded bytes only: no edits are laid over them.
+    bool DecompressPrevious(uint64_t frameNo, uint32_t timeline, Scratch& out, uint64_t* prevFrame) const;
+
     // Index of the frame numbered exactly 'frameNo', or -1 when it is not (or no longer) in the ring.
     // An answer is only as fresh as the call: to act on a frame, name it with SelectFrame.
     int IndexOfFrame(uint64_t frameNo) const;

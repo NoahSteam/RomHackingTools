@@ -800,12 +800,33 @@ void ProfilerPanel::DrawMemoryTab(const MemoryPoolTracker& pools, const Host& ho
                       "This block contains more than one byte value. "
                       "This does not indicate how much memory the game uses.");
     ImGui::SameLine(0.0f, 12.0f);
-    Swatch(ColStall(), "Changed since sample");
-    MemoryItemTooltip("Changed since sample",
-                      "Orange marks blocks whose contents changed since the previous sample. "
-                      "The highlight fades if no further changes occur.",
-                      "Change tracking resets when you switch sources, restart the emulator, "
-                      "load a state, rewind, or select another recorded frame.");
+    using Basis = MemoryPoolTracker::ChangeBasis;
+    const Basis basis = pools.Basis();
+    // "Changed" is against the previous sample, or on a recorded frame against the frame recorded before it.
+    char changedLabel[64] = "Changed since sample";
+    const char* changedText = "Orange marks blocks whose contents changed since the previous sample. "
+                              "The highlight fades if no further changes occur.";
+    const char* changedNote = "Change tracking resets when you switch sources, restart the emulator, "
+                              "load a state, or rewind. A recorded frame is compared with the frame "
+                              "recorded before it instead.";
+    if (basis == Basis::PreviousFrame)
+    {
+        std::snprintf(changedLabel, sizeof(changedLabel), "Changed from frame %llu",
+                      static_cast<unsigned long long>(pools.ComparedFrame()));
+        changedText = "Orange marks blocks that differ between this recorded frame and the frame "
+                      "recorded before it, so stepping through frames shows what each one wrote. "
+                      "The marks stay while the frame is shown.";
+        changedNote = "The frame before is compared as recorded, without edits made to it. When the "
+                      "recorder skipped frames, it is more than one frame back.";
+    }
+    else if (basis == Basis::NoPreviousFrame)
+    {
+        changedText = "This recorded frame is the oldest one kept, or the frame before it is from "
+                      "another timeline, so there is nothing to compare it with and nothing is marked.";
+        changedNote = nullptr;
+    }
+    Swatch(ColStall(), changedLabel);
+    MemoryItemTooltip(changedLabel, changedText, changedNote);
 
     const float cell = std::max(4.0f, std::floor(ImGui::GetTextLineHeight() * 0.42f));
     const float pitch = cell + 1.0f;
@@ -830,8 +851,12 @@ void ProfilerPanel::DrawMemoryTab(const MemoryPoolTracker& pools, const Host& ho
                               "Until the first completed draw after boot or a state load, "
                               "it shows live VRAM.");
         ImGui::SameLine();
-        WrappedDisabled("%s at %08X  -  %s non-uniform, %s changed since sample", Bytes(u.size).c_str(), u.base,
-                            Percent(u.UsedFraction()).c_str(), Percent(u.ChangedFraction()).c_str());
+        const std::string changed = basis == Basis::NoPreviousFrame
+            ? std::string("no earlier recorded frame to compare with")
+            : Percent(u.ChangedFraction()) + " changed " +
+                  (basis == Basis::PreviousFrame ? "from frame " + std::to_string(pools.ComparedFrame()) : "since sample");
+        WrappedDisabled("%s at %08X  -  %s non-uniform, %s", Bytes(u.size).c_str(), u.base,
+                        Percent(u.UsedFraction()).c_str(), changed.c_str());
 
         const float width = std::max(ImGui::GetContentRegionAvail().x, pitch * 8.0f);
         const int perRow = std::max(8, static_cast<int>(width / pitch));
@@ -859,8 +884,8 @@ void ProfilerPanel::DrawMemoryTab(const MemoryPoolTracker& pools, const Host& ho
                 const uint32_t a1 = std::min(a0 + u.blockSize, u.base + u.size) - 1;
                 const uint8_t v = u.cells[b];
                 ImGui::SetTooltip("%08X - %08X\n%s%s", a0, a1,
-                                  v == 0 ? "Uniform" : (v == 255 ? "Changed since the last sample"
-                                                               : (v > 1 ? "Changed recently" : "Non-uniform")),
+                                  v == 255 ? (basis == Basis::PreviousFrame ? changedLabel : "Changed since the last sample")
+                                  : v == 0 ? "Uniform" : (v > 1 ? "Changed recently" : "Non-uniform"),
                                   host.goToMemory ? "\nClick to open in Memory" : "");
                 if (ImGui::IsItemClicked() && host.goToMemory) host.goToMemory(a0);
             }
@@ -982,8 +1007,12 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             // The bar cell is hoverable, so the row must let it through (see RowSelectable).
-            RowSelectable(name.c_str(), false, false, ImGuiSelectableFlags_AllowDoubleClick |
-                                                           ImGuiSelectableFlags_AllowOverlap);
+            const uint64_t rowKey = (static_cast<uint64_t>(r.address) << 2) | (r.slave ? 2u : 0u) | (r.known ? 1u : 0u);
+            if (RowSelectable(name.c_str(), false, false, ImGuiSelectableFlags_AllowDoubleClick |
+                                                               ImGuiSelectableFlags_AllowOverlap))
+                mFnSelected = rowKey;
+            // The row's full-width rect, for the clicked row's outline drawn once its cells are in.
+            const ImVec2 rowMin = ImGui::GetItemRectMin(), rowMax = ImGui::GetItemRectMax();
             if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && host.goToCode)
                 host.goToCode(r.slave ? 1 : 0, r.address);
             if (!r.known)
@@ -998,6 +1027,10 @@ void ProfilerPanel::DrawFunctionsTab(const ProfilerModel& model, const Host& hos
             ImGui::TableNextColumn();
             const Segment seg[1] = { { static_cast<double>(r.cycles) / top, ColBusy(), "Relative to the hottest function" } };
             StackedBar("##fnbar", seg, 1, barH);
+            // The clicked row keeps an outline while the mouse moves elsewhere, so the user can find
+            // it again as the rows re-sort. Keyed by entry and CPU, so it follows the function, not
+            // the row position.
+            if (mFnSelected == rowKey) RowOutline(rowMin, rowMax);
             ImGui::PopID();
         }
 
