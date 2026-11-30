@@ -65,15 +65,16 @@ void DataSearchRunner::Launch(DataSearchRequest request)
         if (skipped) notes += "\nSome files were skipped (too large for a PRS scan).";
         if (partial)
         {
-            notes += "\n" + std::to_string(partial) +
-                     " file(s) were only searched partway: the PRS scan hit its work limit, so "
+            notes += "\n" + std::to_string(partial) + (partial == 1 ? " file was" : " files were") +
+                     " only searched partway: the PRS scan hit its work limit, so "
                      "a match past that point would have been missed.";
         }
 
         char sum[512];
         std::snprintf(sum, sizeof(sum),
-                      "%s%s\n%zu match(es) in %zu file(s)  —  scanned %zu file%s in %s%s.%s",
-                      cancelled ? "[Cancelled] " : "", request.label.c_str(), total, results.size(),
+                      "%s%s\n%zu match%s in %zu file%s  —  scanned %zu file%s in %s%s.%s",
+                      cancelled ? "[Cancelled] " : "", request.label.c_str(), total, total == 1 ? "" : "es",
+                      results.size(), results.size() == 1 ? "" : "s",
                       files, files == 1 ? "" : "s", request.scopeText.c_str(),
                       request.compression == SearchCompression::Prs ? " as PRS-compressed" : "",
                       notes.c_str());

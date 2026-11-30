@@ -953,7 +953,10 @@ void ControllerPanel::DrawMacros()
     for (size_t i = 0; i < mMacros.size(); ++i)
     {
         ImGui::PushID(static_cast<int>(i));
+        // Off while disconnected, as the pad is: a macro played then went nowhere, and the disconnect clears it anyway.
+        ImGui::BeginDisabled(!mWasConnected);
         if (ImGui::SmallButton("Play")) PlayMacro(i);
+        ImGui::EndDisabled();
         ImGui::SameLine(); ImGui::TextUnformatted(mMacros[i].name.c_str());
         if (ImGui::BeginPopupContextItem("##macro_menu"))
         {

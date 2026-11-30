@@ -59,6 +59,14 @@ namespace
 // a cycle the link check somehow misses still terminates instead of exhausting the stack.
 const int kMaxSearchDepth = 32;
 
+// `dir` plus one separator. A root picked as a drive (V:\ ) or typed with a trailing slash already ends in one, and
+// adding another showed every result with a doubled separator after the root.
+std::string WithSeparator(const std::string& dir, char sep)
+{
+    if (!dir.empty() && (dir.back() == '/' || dir.back() == '\\')) return dir;
+    return dir + sep;
+}
+
 void EnumerateFiles(const std::string& dir, std::vector<std::string>& out, int depth)
 {
     if (depth > kMaxSearchDepth)
@@ -67,7 +75,8 @@ void EnumerateFiles(const std::string& dir, std::vector<std::string>& out, int d
     }
 #ifdef _WIN32
     WIN32_FIND_DATAA fd;
-    const std::string pattern = dir + "\\*";
+    const std::string base = WithSeparator(dir, '\\');
+    const std::string pattern = base + "*";
     HANDLE h = ::FindFirstFileA(pattern.c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE)
     {
@@ -80,7 +89,7 @@ void EnumerateFiles(const std::string& dir, std::vector<std::string>& out, int d
         {
             continue;
         }
-        const std::string full = dir + "\\" + name;
+        const std::string full = base + name;
         // Do not descend through a junction or directory symlink: one pointing at an
         // ancestor is a cycle, and the walk would recurse until the stack ran out.
         if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
@@ -99,6 +108,7 @@ void EnumerateFiles(const std::string& dir, std::vector<std::string>& out, int d
     } while (::FindNextFileA(h, &fd));
     ::FindClose(h);
 #else
+    const std::string base = WithSeparator(dir, '/');
     DIR* d = ::opendir(dir.c_str());
     if (!d)
     {
@@ -111,7 +121,7 @@ void EnumerateFiles(const std::string& dir, std::vector<std::string>& out, int d
         {
             continue;
         }
-        const std::string full = dir + "/" + name;
+        const std::string full = base + name;
         // lstat, not stat: stat resolves the link, so a directory symlink pointing at an
         // ancestor reports as a directory and the walk recurses into itself forever. On
         // macOS that is easy to hit by accident -- a data folder holding a convenience

@@ -9,7 +9,7 @@ Design and rationale: `Docs/Decompiler/DESIGN.md`. Build plan and what was built
 
 For a screenshot tour of the panel, control by control, see the web guide
 [`web/guides/decompiler-reference.html`](../web/guides/decompiler-reference.html)
-(published at <https://noahsteam.github.io/RomHackingTools/decompiler-reference.html>; **Help → SH-2 Pseudocode
+(published at <https://noahsteam.github.io/RomHackingTools/decompiler-reference.html>; **Help → Guides → SH-2 Pseudocode
 Reference (web)** opens it). This document stays the full record of every message and rule.
 
 ## Opening it

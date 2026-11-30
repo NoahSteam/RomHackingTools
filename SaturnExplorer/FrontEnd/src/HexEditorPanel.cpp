@@ -814,6 +814,11 @@ void HexEditorPanel::Draw(IMemoryBackend& backend, bool live, float dt)
                 }
 #endif
             }
+            else if (cnt > 0x1000)
+            {
+                // There IS a selection; "select bytes first" sent the user looking for a click that had worked.
+                ImGui::TextDisabled("Copy and find work on up to 4096 bytes; %lld are selected.", (long long)cnt);
+            }
             else
             {
                 ImGui::TextDisabled("Select bytes first (click, then drag to extend).");

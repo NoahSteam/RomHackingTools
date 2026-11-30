@@ -181,7 +181,10 @@ bool IconButton(const char* id, Ico ico, const char* tip, bool disabled = false)
         IconTri(dl, ImVec2(c.x + r * 0.15f, c.y), r, col, false); break;
     }
     if (disabled) ImGui::EndDisabled();
-    if (tip && !disabled) ImGui::SetItemTooltip("%s", tip);
+    // Also when disabled: a disabled button's tip is the one place that says why (Pause on a build without the
+    // frame gate passes exactly that), and skipping it here meant that text was never seen.
+    if (tip && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", tip);
     return pressed;
 }
 
@@ -262,12 +265,21 @@ const char* DrawModeName(se_draw_mode mode)
 // frame so the free-function panel helpers don't have to thread a bool through every call.
 bool g_tooltipsEnabled = true;
 
+// The script that rebuilds the patched emulator, as Integration/Mednafen/README.md names it per platform: messages
+// that tell the user to rebuild name the one they can run.
+#ifdef _WIN32
+#define SE_UPDATE_SCRIPT "update.bat"
+#else
+#define SE_UPDATE_SCRIPT "./update.sh"
+#endif
+
 // What the Rewind menu item does and what it costs. Unconditional, not gated on the "hover help"
 // preference: this is the only place the feature is explained, and it is the one setting with a
 // cost worth stating.
 const char* const kRewindHelp =
-    "Lets you scrub back to an earlier frame, change memory, and press Play to re-run the "
-    "game from there with your change in effect.\n\n"
+    "Lets you scrub back to an earlier frame, change memory, and press Play From Here (the "
+    "bar-and-triangle button beside Play) to re-run the game from there with your change in "
+    "effect. Play on its own carries on from the present.\n\n"
     "To do that the emulator has to save its entire state every frame, which costs frame "
     "rate. Turn this off if the game runs slowly; everything else keeps working, and you "
     "can still step back through recorded frames to look at them.";
@@ -2303,7 +2315,7 @@ void App::DrawStatusBar()
             }
             else
             {
-                ImGui::TextDisabled("No source loaded - use Source to load a dump or connect live.");
+                ImGui::TextDisabled("No source loaded - use Session > Source to load a dump or connect live.");
             }
             ImGui::Separator();
             if (mDataDir.empty()) ImGui::TextDisabled("Data Dir: (not set)");
@@ -2446,7 +2458,9 @@ void App::DrawTransportBar()
     {
         int z = 0;
         ImGui::BeginDisabled();
-        ImGui::SliderInt("##tp_scrub", &z, 0, 0, n == 0 ? "buffering rewind..." : "pause to scrub");
+        // "buffering" only while frames are being recorded: after Stop Recording or a state load nothing is coming.
+        ImGui::SliderInt("##tp_scrub", &z, 0, 0, n != 0 ? "pause to scrub"
+                                                 : mbRecording ? "buffering rewind..." : "nothing recorded");
         ImGui::EndDisabled();
     }
     ImGui::SameLine();
@@ -2532,9 +2546,9 @@ std::string App::PlayFromHereTooltip(se_context* ctl, int target, bool canPlayHe
     {
         std::snprintf(buf, sizeof(buf),
                       "Play From Here\nRestore the game to frame #%llu and resume from it.\n"
-                      "The %d recorded frame(s) after it are discarded.",
+                      "The %d recorded frame%s after it %s discarded.",
                       static_cast<unsigned long long>(mRecorder.FrameNumber(static_cast<size_t>(target))),
-                      n - 1 - target);
+                      n - 1 - target, n - 1 - target == 1 ? "" : "s", n - 1 - target == 1 ? "is" : "are");
         std::string tip = buf;
         // Only when edits are involved: what this frame sends, and (the one thing here that throws edits
         // away) the later frames' edits that go with their frames. Counted by the store's own rule.
@@ -2554,7 +2568,7 @@ std::string App::PlayFromHereTooltip(se_context* ctl, int target, bool canPlayHe
     if (!EmulatorStampsStates())
         return "Play From Here (unavailable)\nThis emulator build is too old to tell the frames of a "
                "rewound game from the ones it replaced, so a restore could resume into the wrong "
-               "history.\nRebuild the emulator (./update.sh).";
+               "history.\nRebuild the emulator (" SE_UPDATE_SCRIPT ").";
     if (!mbPaused)
         return "Play From Here (unavailable)\nPause the game first, then pick a recorded frame "
                "with the scrub bar.\nThis restores the game to that frame and resumes from it, "
@@ -4580,7 +4594,9 @@ void App::DrawRamSearch()
     ImGui::EndDisabled();
 
     ImGui::SetNextItemWidth(160.0f);
-    if (ImGui::BeginCombo("Compare", kCmps[mRamSearchCmp].label))
+    // Tall enough for all nine choices: the default eight-row list hid "unknown / any", the one a first
+    // scan for a value you cannot see needs, below a scrollbar.
+    if (ImGui::BeginCombo("Compare", kCmps[mRamSearchCmp].label, ImGuiComboFlags_HeightLargest))
     {
         for (int i = 0; i < nCmp; ++i)
         {
@@ -4596,9 +4612,10 @@ void App::DrawRamSearch()
     const bool usesOperand = kCmps[mRamSearchCmp].operand;
     ImGui::SameLine();
     ImGui::BeginDisabled(!usesOperand);
-    ImGui::SetNextItemWidth(140.0f);
-    ImGui::InputTextWithHint("##val", "value (e.g. 100 or 0x64)",
-                             mRamSearchValue, sizeof(mRamSearchValue));
+    // As wide as its hint: a fixed 140px cut it off at "0x6", hiding the one thing it says (hex needs 0x).
+    static const char* const kValueHint = "value (e.g. 100 or 0x64)";
+    ImGui::SetNextItemWidth(ImGui::CalcTextSize(kValueHint).x + ImGui::GetStyle().FramePadding.x * 2.0f);
+    ImGui::InputTextWithHint("##val", kValueHint, mRamSearchValue, sizeof(mRamSearchValue));
     ImGui::EndDisabled();
 
     // Parse the operand at scan time: decimal by default, or hex with a 0x prefix. We pick the
@@ -4613,6 +4630,19 @@ void App::DrawRamSearch()
         const int base = (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) ? 16 : 10;
         return std::strtoll(mRamSearchValue, nullptr, base);
     };
+    // A compare that takes a value needs one: an empty or non-numeric box used to search for 0 without a word.
+    const bool valueOk = [&]() {
+        if (!usesOperand) return true;
+        const char* p = mRamSearchValue;
+        while (*p == ' ' || *p == '\t') ++p;
+        const char* digits = (*p == '+' || *p == '-') ? p + 1 : p;
+        const bool hex = digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X');
+        char* end = nullptr;
+        std::strtoll(p, &end, hex ? 16 : 10);
+        if (end == p || (hex && end == digits + 2)) return false;   // no digits at all, or a bare "0x"
+        while (*end == ' ' || *end == '\t') ++end;
+        return *end == '\0';
+    }();
     auto buildRegions = [&]() {
         std::vector<SearchRegion> regions;
         if (mRamSearchLow)  regions.push_back({0x00200000u, kWramSize});
@@ -4648,22 +4678,34 @@ void App::DrawRamSearch()
     ImGui::BeginDisabled(scanning);
     if (!active)
     {
-        const bool canScan = mRamSearchLow || mRamSearchHigh;
+        const bool canScan = (mRamSearchLow || mRamSearchHigh) && valueOk;
         ImGui::BeginDisabled(!canScan);
         if (ImGui::Button("First Scan"))
             mRamSearchRunner.StartFirst(mRamSearch, mMemBackend, buildRegions(),
                                         kTypes[mRamSearchType].wt, kCmps[mRamSearchCmp].cmp,
                                         operand());
         ImGui::EndDisabled();
-        if (!canScan) { ImGui::SameLine(); ImGui::TextDisabled("(pick a region)"); }
+        if (!(mRamSearchLow || mRamSearchHigh)) { ImGui::SameLine(); ImGui::TextDisabled("(pick a region)"); }
+        else if (!valueOk) { ImGui::SameLine(); ImGui::TextDisabled("(enter a value)"); }
     }
     else
     {
+        ImGui::BeginDisabled(!valueOk);
         if (ImGui::Button("Next Scan"))
             mRamSearchRunner.StartNext(mRamSearch, mMemBackend, kCmps[mRamSearchCmp].cmp,
                                        operand());
+        ImGui::EndDisabled();
+        if (!valueOk) { ImGui::SameLine(); ImGui::TextDisabled("(enter a value)"); }
         ImGui::SameLine();
-        if (ImGui::Button("New Search")) { mRamSearch.Reset(); mRamSearchStatus.clear(); }
+        if (ImGui::Button("New Search"))
+        {
+            mRamSearch.Reset();
+            mRamSearchStatus.clear();
+            // "increased" and the other relative compares mean nothing on a first scan (they are greyed out
+            // there); left selected, the next First Scan ran with one and quietly kept every address.
+            const SearchCompare c = kCmps[mRamSearchCmp].cmp;
+            if (MemorySearch::IsRelative(c) && c != SearchCompare::Unknown) mRamSearchCmp = 0;
+        }
     }
     ImGui::EndDisabled();
     if (scanning) { ImGui::SameLine(); ImGui::TextDisabled("Scanning..."); }
@@ -4711,7 +4753,15 @@ void App::DrawRamSearch()
             ImGui::TableSetupScrollFreeze(0, 1);
             ImGui::TableSetupColumn("Address", ImGuiTableColumnFlags_WidthFixed, 90.0f);
             ImGui::TableSetupColumn("Value",   ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, 90.0f);
+            // Sized from the two buttons it holds, as the Breakpoints panel's: a fixed 90px cut "Watch" to "Watc".
+            const ImGuiStyle& st = ImGui::GetStyle();
+            const float buttonsW = ImGui::CalcTextSize("Hex").x + ImGui::CalcTextSize("Watch").x +
+                                   4.0f * st.FramePadding.x + st.ItemSpacing.x + 2.0f;
+            ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize, buttonsW);
+            // The table is resizable, so imgui.ini keeps each column's width and that saved width wins over the one
+            // given above: a layout saved with the old 90px would go on cutting "Watch". Never narrower than the buttons.
+            if (ImGuiTable* t = ImGui::GetCurrentTable())
+                if (t->Columns[2].WidthRequest < buttonsW) t->Columns[2].WidthRequest = buttonsW;
             ImGui::TableHeadersRow();
             ImGuiListClipper clip;
             clip.Begin(shown);
@@ -8055,9 +8105,13 @@ void App::DrawDataSearchResults(IPlatform& platform)
         ImGui::Separator();
         if (mSearchResults.empty())
         {
-            ImGui::TextDisabled("No matches. The texture may be stored compressed (try Search "
-                                "Options... with Compression Type = PRS) or in a different form, "
-                                "or the search location is wrong.");
+            // Every search kind lands here (a texture, Memory bytes, SH-2 code), so the advice is not the texture's alone,
+            // and it wraps: one long disabled line ran off the window's edge.
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("No matches. The bytes may be stored compressed or in a different form in the game "
+                               "files, or the search location is wrong. For a texture, Search Options... in the "
+                               "Texture Viewer's right-click menu can also search PRS-compressed files.");
+            ImGui::PopStyleColor();
         }
         for (const DataSearchHit& hit : mSearchResults)
         {
@@ -8082,7 +8136,7 @@ void App::DrawDataSearchResults(IPlatform& platform)
                 if (!offs.empty()) offs += ", ";
                 offs += o;
             }
-            ImGui::TextDisabled("offset(s): %s", offs.c_str());
+            ImGui::TextDisabled("%s: %s", hit.offsets.size() == 1 ? "offset" : "offsets", offs.c_str());
             ImGui::Unindent();
         }
     }
@@ -8524,10 +8578,15 @@ void App::DrawToolbar(std::vector<TopBarCommand>& commands)
                 if (ImGui::BeginMenu("Help"))
                 {
                     if (ImGui::MenuItem("Help")) commands.emplace_back(TopBarCommandType::OpenHelp);
-                    if (ImGui::MenuItem("Hardware Guides (web)...")) commands.emplace_back(TopBarCommandType::OpenGuides);
-                    for (int g = 0; g < kPanelGuideCount; ++g)
-                        if (ImGui::MenuItem((std::string(PanelGuideList()[g].label) + "...").c_str()))
-                            commands.emplace_back(TopBarCommandType::OpenPanelReference, g);
+                    // The guides have their own submenu: one entry per web page made Help a long list.
+                    if (ImGui::BeginMenu("Guides"))
+                    {
+                        if (ImGui::MenuItem("Hardware Guides (web)...")) commands.emplace_back(TopBarCommandType::OpenGuides);
+                        for (int g = 0; g < kPanelGuideCount; ++g)
+                            if (ImGui::MenuItem((std::string(PanelGuideList()[g].label) + "...").c_str()))
+                                commands.emplace_back(TopBarCommandType::OpenPanelReference, g);
+                        ImGui::EndMenu();
+                    }
                     if (ImGui::MenuItem("Check for Updates...")) commands.emplace_back(TopBarCommandType::CheckForUpdates);
                     if (ImGui::MenuItem("About")) commands.emplace_back(TopBarCommandType::OpenAbout);
                     ImGui::EndMenu();
@@ -8575,10 +8634,14 @@ void App::DrawToolbar(std::vector<TopBarCommand>& commands)
             if (ImGui::BeginPopup("##help_menu"))
             {
                 if (ImGui::MenuItem("Help")) commands.emplace_back(TopBarCommandType::OpenHelp);
-                if (ImGui::MenuItem("Hardware Guides (web)...")) commands.emplace_back(TopBarCommandType::OpenGuides);
-                for (int g = 0; g < kPanelGuideCount; ++g)
-                    if (ImGui::MenuItem((std::string(PanelGuideList()[g].label) + "...").c_str()))
-                        commands.emplace_back(TopBarCommandType::OpenPanelReference, g);
+                if (ImGui::BeginMenu("Guides"))
+                {
+                    if (ImGui::MenuItem("Hardware Guides (web)...")) commands.emplace_back(TopBarCommandType::OpenGuides);
+                    for (int g = 0; g < kPanelGuideCount; ++g)
+                        if (ImGui::MenuItem((std::string(PanelGuideList()[g].label) + "...").c_str()))
+                            commands.emplace_back(TopBarCommandType::OpenPanelReference, g);
+                    ImGui::EndMenu();
+                }
                 ImGui::MenuItem("Check for Updates...", nullptr, false, false);
                 if (ImGui::MenuItem("About")) commands.emplace_back(TopBarCommandType::OpenAbout);
                 ImGui::EndPopup();

@@ -576,10 +576,13 @@ void Win32MenuBar::Rebuild()
     {
         HMENU help = ::CreatePopupMenu();
         AddItem(help, ID_HELP, L"Help");
-        AddItem(help, ID_GUIDES, L"Hardware Guides (web)...");
-        // One entry per panel reference page; the id decodes back to its PanelGuideList index.
+        // The guides in their own submenu: the hardware guides, then one entry per panel reference page (the id
+        // decodes back to its PanelGuideList index).
+        HMENU guides = ::CreatePopupMenu();
+        AddItem(guides, ID_GUIDES, L"Hardware Guides (web)...");
         for (int g = 0; g < kPanelGuideCount; ++g)
-            AddItem(help, (UINT)(kMenuIdGuideBase + g), (Widen(PanelGuideList()[g].label) + L"...").c_str());
+            AddItem(guides, (UINT)(kMenuIdGuideBase + g), (Widen(PanelGuideList()[g].label) + L"...").c_str());
+        AddSub(help, guides, L"Guides");
         AddItem(help, ID_UPDATES, L"Check for Updates...");
         AddItem(help, ID_ABOUT, L"About");
         AddSub(bar, help, L"&Help");

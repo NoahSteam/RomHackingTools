@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saturn Explorer — Memory tools reference</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Shared guide colours; a persistent contents panel beside the reading column. */
+  :root {
+    --bg: #e9edf1; --surface: #ffffff; --ink: #17212a; --muted: #4c5d6a; --rule: #d5dde3;
+    --accent: #0d7f8f; --accent-soft: #d8eef1; --warn: #8a5a00; --warn-soft: #f4e6cc;
+    --badge: #ffc43d; --badge-ink: #14161c; --shot-edge: #c3ccd3;
+    --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1216; --surface: #141b21; --ink: #e7eef3; --muted: #9db0bd; --rule: #26313a;
+    --accent: #5bd0c4; --accent-soft: #102b2c; --warn: #e8a33d; --warn-soft: #33240f;
+    --shot-edge: #2c3943;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+body {
+  margin: 0; -webkit-font-smoothing: antialiased;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 1rem; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+main { max-width: 48rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2.75rem; }
+section { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: 2.1rem; font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 1.45rem; font-weight: 750; padding-top: 1.5rem; border-top: 1px solid var(--rule); }
+h3 { font-size: 1.05rem; font-weight: 700; }
+p, ul, ol { margin: 0; }
+ul { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.lede { font-size: 1.13rem; color: var(--muted); }
+.kicker { font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+code, .num { font-family: var(--font-mono); font-size: 0.9em; font-variant-numeric: tabular-nums; }
+code { background: var(--accent-soft); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+/* Text quoted from the screen: exact case, set off by an outline rather than bold, so bold is only ever a label. */
+.ui { font-weight: 400; border: 1px solid var(--rule); border-radius: 4px; padding: 0 0.3em; white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+header { display: flex; flex-direction: column; gap: 0.9rem; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.back { font-size: 0.9rem; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.92rem; }
+
+/* Quick start and measurement caveat */
+.quick { background: var(--surface); border: 1px solid var(--rule); border-left: 4px solid var(--accent); border-radius: 6px; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.quick h2 { border: 0; padding: 0; font-size: 1.1rem; }
+.caveat { background: var(--warn-soft); border-radius: 6px; padding: 0.7rem 1rem; font-size: 0.93rem; }
+
+/* screenshots */
+figure.shot { margin: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+figure.shot img { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--shot-edge); background: #16181d; }
+figure.shot.narrow img { max-width: 32rem; }
+pre { margin: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 0.8rem 1rem; overflow-x: auto; font-size: 0.86rem; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+figcaption { font-size: 0.86rem; color: var(--muted); }
+figure.shot a.full { display: block; }
+
+/* numbered callouts that match the yellow badges in the images */
+ol.callouts { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.65rem; counter-reset: c; }
+ol.callouts > li { position: relative; padding-left: 2.1rem; counter-increment: c; }
+ol.callouts > li::before { content: counter(c); position: absolute; left: 0; top: 0.1rem; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: var(--badge); color: var(--badge-ink); font: 700 0.8rem/1.45rem var(--font-display); text-align: center; }
+ol.callouts b { font-weight: 650; }
+
+/* tables */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+th, td { text-align: left; padding: 0.55rem 0.75rem 0.55rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-mono); font-weight: 500; font-size: 0.74rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+dl { margin: 0; display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 0.6rem 1.25rem; }
+dt { font-weight: 600; }
+dd { margin: 0; color: var(--muted); }
+.note { font-size: 0.9rem; color: var(--muted); }
+@media (max-width: 34rem) {
+  h1 { font-size: 1.7rem; }
+  dl { grid-template-columns: 1fr; gap: 0.15rem; }
+  dd { margin-bottom: 0.6rem; }
+}
+footer { font-size: 0.86rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 1rem; }
+
+/* Persistent navigation keeps the reading column at its original width. */
+.page-layout { max-width: 68rem; margin-inline: auto; display: grid; grid-template-columns: 15rem minmax(0, 48rem); gap: 3rem; align-items: start; }
+main { width: 100%; min-width: 0; margin: 0; }
+.sidebar { position: sticky; top: 1.5rem; max-height: calc(100dvh - 3rem); overflow-y: auto; border-right: 1px solid var(--rule); padding-right: 1rem; }
+.sidebar summary { font-weight: 700; padding: 0.5rem; cursor: pointer; }
+nav.toc { display: block; }
+.toc ul { list-style: none; padding: 0; gap: 0.15rem; }
+.toc a { display: block; padding: 0.35rem 0.6rem; border-radius: 4px; text-decoration: none; }
+.toc a:hover { background: var(--accent-soft); }
+.toc a[aria-current="location"] { background: var(--accent-soft); font-weight: 700; box-shadow: inset 3px 0 var(--accent); }
+.toc .subsections { padding-left: 0.8rem; font-size: 0.86rem; }
+.js .toc .subsections { display: none; }
+.js .toc li.active > .subsections { display: flex; }
+section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 1.5rem; }
+.steps { padding-left: 1.4rem; display: flex; flex-direction: column; gap: 0.6rem; }
+.extra { border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); }
+.extra > summary { padding: 0.8rem 1rem; font-weight: 600; cursor: pointer; }
+.extra-body { padding: 0 1rem 1rem; display: flex; flex-direction: column; gap: 1rem; }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.skip { position: fixed; left: 1rem; top: 0; transform: translateY(-120%); z-index: 10; padding: 0.6rem 1rem; background: var(--surface); }
+.skip:focus { transform: translateY(0); }
+#states table { table-layout: fixed; }
+#states th:nth-child(1) { width: 30%; }
+#states th:nth-child(2) { width: 14%; }
+#states th:nth-child(3) { width: 28%; }
+#states td { overflow-wrap: anywhere; }
+@media (min-width: 64rem) {
+  #contents > summary { list-style: none; cursor: default; pointer-events: none; }
+  #contents > summary::-webkit-details-marker { display: none; }
+}
+@media (max-width: 63.99rem) {
+  body { padding-top: 1rem; }
+  .page-layout { display: block; max-width: 48rem; }
+  .sidebar { top: 0; z-index: 5; max-height: 70dvh; padding: 0; border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 1.5rem; background: var(--surface); }
+  #contents > summary { padding: 0.7rem 1rem; }
+  nav.toc { padding: 0 0.5rem 0.75rem; }
+  section[id], [id].extra, h3[id], li[id] { scroll-margin-top: 4.5rem; }
+  #states table { min-width: 44rem; }
+}
+@media print {
+  .sidebar, .skip { display: none; }
+  .page-layout { display: block; }
+}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="page-layout">
+<aside class="sidebar">
+  <details id="contents" open>
+    <summary>On this page</summary>
+    <nav class="toc" aria-label="On this page"><ul>
+      <li data-section="quick"><a href="#quick">Quick start</a></li>
+      <li data-section="open"><a href="#open">Open the panels</a></li>
+      <li data-section="ramsearch"><a href="#ramsearch">RAM Search</a><ul class="subsections"><li><a href="#rs-compare">Compare choices</a></li><li><a href="#rs-results">Results</a></li></ul></li>
+      <li data-section="compare"><a href="#compare">Memory Compare</a><ul class="subsections"><li><a href="#cmp-mark">Marking two frames</a></li><li><a href="#cmp-menu">Byte menu and export</a></li><li><a href="#cmp-tool">Diff tool</a></li></ul></li>
+      <li data-section="datasearch"><a href="#datasearch">Data Search</a><ul class="subsections"><li><a href="#ds-start">Starting a search</a></li><li><a href="#ds-results">Data Search Results</a></li><li><a href="#ds-options">Search Options</a></li></ul></li>
+      <li data-section="structs"><a href="#structs">Structs</a><ul class="subsections"><li><a href="#st-views">Views</a></li><li><a href="#st-defs">Definitions</a></li><li><a href="#st-lang">Definition syntax</a></li></ul></li>
+      <li data-section="tasks"><a href="#tasks">Tasks</a><ul class="subsections"><li><a href="#task-find">Find a value that changes</a></li><li><a href="#task-what">See what one frame changed</a></li><li><a href="#task-file">Find which file holds some bytes</a></li><li><a href="#task-struct">Read a structure as fields</a></li></ul></li>
+      <li data-section="states"><a href="#states">Messages and troubleshooting</a></li>
+      <li data-section="terms"><a href="#terms">Glossary</a></li>
+    </ul></nav>
+  </details>
+</aside>
+<main id="content">
+<header>
+  <a class="back" href="index.html">← All guides</a>
+  <span class="kicker">Saturn Explorer · Memory tools · reference</span>
+  <h1>Memory tools reference</h1>
+  <p class="lede">Find where a game keeps a value, see exactly what changed between two moments, find the file some bytes came from, and read memory as named fields.</p>
+  <p class="note">This page covers RAM Search, Memory Compare, Data Search and Structs. Click any screenshot to open it at full size. Screenshots use V1, a small validation program, running live: its state block sits at 0600FF00, with a phase number, two frame counters and a frame-in-phase count, and its code at 06010000.</p>
+</header>
+
+<section class="quick" id="quick">
+  <h2>Quick start</h2>
+  <ol class="steps">
+    <li>To find the address of a value you can see change, such as lives or a timer: open <span class="ui">RAM Search</span>, choose a size and <span class="ui">unknown / any</span>, press <span class="ui">First Scan</span>, then make the value change in the game and narrow with <span class="ui">increased</span> or <span class="ui">decreased</span> and <span class="ui">Next Scan</span>.</li>
+    <li>To see what changed between two moments: pause, right-click the rewind timeline to <span class="ui">Set as Compare Frame A</span> and <span class="ui">B</span>, then press <span class="ui">Compare Memory...</span>.</li>
+    <li>To find which game file holds some bytes: select them in <a href="memory-reference.html">Memory</a>, right-click, and choose <span class="ui">Find N selected bytes in data directory</span>.</li>
+    <li>To read memory as fields: in <span class="ui">Structs</span>, describe the structure under <span class="ui">Definitions...</span> and add a view of it at an address.</li>
+  </ol>
+</section>
+
+<section id="open">
+  <h2>Open the panels</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Panel</th><th>How to open it</th><th>Works with</th></tr></thead>
+    <tbody>
+      <tr><td>RAM Search</td><td><span class="ui">Windows → Debugger → RAM Search</span></td><td>Any source: a live emulator, a recorded frame, a savestate or dump</td></tr>
+      <tr><td>Memory Compare</td><td><span class="ui">Windows → Memory &amp; Data → Memory Compare</span>, or <span class="ui">Compare Memory...</span> under the timeline</td><td>A live emulator with rewind on: frames are marked on its timeline</td></tr>
+      <tr><td>Data Search Results</td><td>Opens by itself when a search starts</td><td>Files on disk: the game's data directory</td></tr>
+      <tr><td>Structs</td><td><span class="ui">Windows → Debugger → Structs</span>, or <span class="ui">View as Struct...</span> in a Watch row's menu</td><td>Any source</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">The Windows menu also lists <span class="ui">Search ROM / Files</span> and <span class="ui">Archive Explorer</span> under Files &amp; Input. They are placeholders for features that are not built yet; for searching game files, use <a href="#datasearch">Data Search</a>.</p>
+</section>
+
+<section id="ramsearch">
+  <h2>RAM Search</h2>
+  <p>Scans work RAM for values, then narrows the list as the game runs, until only the address you want is left. It works the way Cheat Engine's scanner does.</p>
+  <figure class="shot">
+    <a class="full" href="img/memory-tools/ram-search.png" title="Open full size"><img src="img/memory-tools/ram-search.png" width="990" height="244" alt="The RAM Search panel. Value type 32-bit unsigned (greyed out during a search), Low WRAM and High WRAM ticked, Compare set to increased, an empty greyed value box with the hint value (e.g. 100 or 0x64). Buttons Next Scan and New Search, and 4 matches. Results: 0600FDF4 48 (0x30), 0600FF00 12 (0xC), 0600FF04 1537043 (0x177413), 0600FF08 1537043 (0x177413), each with Hex and Watch buttons. Eight yellow numbered boxes mark the parts."></a>
+    <figcaption>After an unknown-value scan and four "increased" passes: V1's two frame counters, its phase number and a stack word are left.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Value type.</b> 8, 16 or 32 bits, unsigned or signed. Values are read big-endian, at addresses that are a multiple of the size. Locked while a search is under way.</li>
+    <li><b>Low WRAM, High WRAM.</b> Which work RAM to scan: 1 MB at 00200000 and 1 MB at 06000000. Tick at least one.</li>
+    <li><b>Compare.</b> How to test each address. See <a href="#rs-compare">Compare choices</a>.</li>
+    <li><b>Value.</b> The number to compare with, for the choices that take one. Decimal, or hex with <code>0x</code>.</li>
+    <li><b>First Scan, Next Scan, New Search.</b> <span class="ui">First Scan</span> starts a search. <span class="ui">Next Scan</span> keeps only the addresses that pass the compare now. <span class="ui">New Search</span> starts over.</li>
+    <li><b>Count.</b> How many addresses are left.</li>
+    <li><b>Address and Value.</b> Each address left, with its value at the last scan: decimal, and hex in brackets for unsigned types. Values do not update between scans.</li>
+    <li><b>Hex and Watch.</b> <span class="ui">Hex</span> opens <a href="memory-reference.html">Memory</a> at the address. <span class="ui">Watch</span> adds it to the <a href="debugging-reference.html#watch">Watch</a> panel with the same size.</li>
+  </ol>
+
+  <h3 id="rs-compare">Compare choices</h3>
+  <dl>
+    <dt>equal to, not equal to, greater than, less than</dt><dd>Against the number in the value box. The scan buttons stay off, with <code>(enter a value)</code>, until the box holds a number.</dd>
+    <dt>increased, decreased, unchanged, changed</dt><dd>Against each address's value at the previous scan, so they are for <span class="ui">Next Scan</span>; they are greyed out for a first scan.</dd>
+    <dt>unknown / any</dt><dd>Keeps every address. Use it for the first scan when you cannot see the number, only how it moves.</dd>
+  </dl>
+  <p>Comparisons follow the value type: <code>greater than</code> on a signed type treats <code>FFFF</code> as -1. A negative number does not match an unsigned type, and a hex value with its top bit set does not match a signed type of the same size; use the type the game uses.</p>
+
+  <h3 id="rs-results">Results</h3>
+  <p>A first scan can leave a million addresses; the table shows the first 5000 and says <code>Showing first 5000 of N — narrow further to see them all.</code> The scan runs in the background, and the buttons wait until it finishes, showing <code>Scanning...</code>.</p>
+  <p>If part of a region could not be read, the count says <code>(partial: N regions unreadable)</code> in amber; hover it for the ranges. Addresses there are kept but not tested, and marked <code>?</code>.</p>
+  <p>The search is cleared when you load another game or source. Nothing about it is saved.</p>
+</section>
+
+<section id="compare">
+  <h2>Memory Compare</h2>
+  <p>Shows every byte that differs between two recorded frames: which regions changed, how many bytes, and the old and new values side by side. It works on a live emulator with rewind on, because the two frames are taken from the rewind timeline.</p>
+  <figure class="shot">
+    <a class="full" href="img/memory-tools/memory-compare.png" title="Open full size"><img src="img/memory-tools/memory-compare.png" width="1195" height="804" alt="Memory Compare with the timeline above it. The timeline shows a blue A caret and an orange B caret; under it Frame A: 1546362, Frame B: 1548370 and a Compare Memory... button. The panel shows Frame A (baseline) 1546362 429:32.700 rewind frame and Frame B (compare) 1548370 430:06.166 rewind frame; a toolbar with Changes Only and Show Context (2 lines) ticked, Export..., Go to A, Go to B, Jump to and Go; a region table with All Memory 7 changed bytes in 2 ranges, LWRAM 0, HWRAM 6 bytes in 1 range, VDP1 RAM 0, VDP1 FB 0; and the hex diff with columns Address, Frame A, Frame B, ASCII (A). Under HWRAM, ... 4,078 identical rows, then rows 0600FEE0 to 0600FF20, with the changed bytes of row 0600FF00 tinted blue on the A side and orange on the B side. Under VDP2 RAM, one changed byte at 05E7FFFE. Eight yellow numbered boxes mark the parts."></a>
+    <figcaption>About 33 seconds of V1 apart: its phase, counters and the back-screen colour changed, nothing else.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Markers.</b> The two marked frames on the timeline: A in blue, B in orange.</li>
+    <li><b>Frame A, Frame B.</b> The marked frame numbers, under the timeline. <code>(detached)</code> after one means it has left the rewind history; it still compares.</li>
+    <li><b>Compare Memory....</b> Opens this panel with the comparison. Available when both frames are marked.</li>
+    <li><b>Frame cards.</b> Each frame's number, its time at 60 frames a second, and whether it was the <code>live head</code> or a <code>rewind frame</code>.</li>
+    <li><b>Toolbar.</b> <span class="ui">Changes Only</span> hides rows with no change (on by default). <span class="ui">Show Context (2 lines)</span> keeps two unchanged rows either side of a change. <span class="ui">Export...</span> saves the differences as CSV. <span class="ui">Go to A</span> and <span class="ui">Go to B</span> scrub the timeline to that frame. <span class="ui">Jump to</span> goes to an address, written <code>06034F20</code> or <code>HWRAM+34F20</code>.</li>
+    <li><b>Region table.</b> Each region's size, changed bytes and changed ranges; regions with no change are dimmed. Click a row to show only that region; <span class="ui">All Memory</span> shows them all. Sound RAM is not compared.</li>
+    <li><b>Hidden rows.</b> A run of unchanged rows, folded.</li>
+    <li><b>A changed row.</b> Frame A's bytes on the left, Frame B's on the right, the changed ones tinted in each frame's colour, then the ASCII of each (scroll sideways for B's). Click a byte to select it; Shift-click to extend.</li>
+  </ol>
+  <p>With no frames marked the panel says <code>Right-click the rewind timeline to set Compare Frame A and Compare Frame B, then click Compare Memory...</code>. With identical frames it says <code>No differences between frame A and frame B.</code></p>
+
+  <h3 id="cmp-mark">Marking two frames</h3>
+  <figure class="shot">
+    <a class="full" href="img/memory-tools/timeline-menu.png" title="Open full size"><img src="img/memory-tools/timeline-menu.png" width="810" height="172" alt="The rewind timeline paused at 1652 / 1800, with Frame A: 1546362 and Frame B: not set below it, and its right-click menu: Revert This Frame's Edits (greyed), Set as Compare Frame A and Set as Compare Frame B (boxed as 1), Compare A <-> B (greyed) and Clear Compare Markers (boxed as 2)."></a>
+  </figure>
+  <ol class="steps">
+    <li>Pause the game (<span class="ui">Run → Pause</span>). The timeline under the VDP Output can be scrubbed only while paused; see the <a href="input-and-rewind-reference.html#transport">transport bar</a>.</li>
+    <li>Drag the timeline to the first frame, right-click it, and choose <span class="ui">Set as Compare Frame A</span>.</li>
+    <li>Drag to the second frame and choose <span class="ui">Set as Compare Frame B</span>.</li>
+    <li>Press <span class="ui">Compare Memory...</span>, or right-click and choose <span class="ui">Compare A &lt;-&gt; B</span>. <span class="ui">Clear Compare Markers</span> removes both.</li>
+  </ol>
+  <p>Marking copies the frame's memory, so a frame keeps comparing after it leaves the rewind history. A frame you have edited cannot be marked: the comparison is of what the game wrote.</p>
+
+  <h3 id="cmp-menu">Byte menu and export</h3>
+  <figure class="shot narrow">
+    <a class="full" href="img/memory-tools/memory-compare-menu.png" title="Open full size"><img src="img/memory-tools/memory-compare-menu.png" width="340" height="170" alt="The right-click menu of a changed byte, headed HWRAM 0600FF03 (frame B): Go to Memory, Add to Watch, Break on Write, View in Assembly, and Export Diff (this region)."></a>
+  </figure>
+  <ul>
+    <li><span class="ui">Go to Memory</span> opens <a href="memory-reference.html">Memory</a> at the byte, scrubbed to that frame. After the frame has left the history it reads <span class="ui">Go to Memory (current view)</span>.</li>
+    <li><span class="ui">Add to Watch</span> and <span class="ui">Break on Write</span> act on the running game, not the snapshot. The size follows the selection: 1, 2 or 4 bytes.</li>
+    <li><span class="ui">View in Assembly</span> is for work RAM, where code lives.</li>
+    <li><span class="ui">Export Diff (this region)</span> and the toolbar's <span class="ui">Export...</span> write a CSV named <code>saturn_memory_diff_A_B.csv</code>: one line per changed byte with its region, offset, bus address, old and new value.</li>
+  </ul>
+  <p>Byte menus for the VDP1 frame buffer and register images leave out items that do not apply there, and say why on hover.</p>
+
+  <h3 id="cmp-tool">Diff tool</h3>
+  <p>Under <span class="ui">Settings → Diff...</span> you can name a program, such as Beyond Compare, WinMerge or Meld, and its arguments, using <code>{a}</code> and <code>{b}</code> for the two frames' folders. <span class="ui">Compare Memory...</span> then also opens the two frames in it, one <code>.bin</code> file per region. The folders are kept for 7 days.</p>
+</section>
+
+<section id="datasearch">
+  <h2>Data Search</h2>
+  <p>Finds bytes from memory in the game's files on disk, so you know which file to edit to change them for good. It searches the <b>data directory</b>: a folder of the game's files or a disc image, set with <span class="ui">Data → Set Data Directory...</span> or by clicking <span class="ui">Data Dir</span> in the status bar.</p>
+
+  <h3 id="ds-start">Starting a search</h3>
+  <ul>
+    <li><b>Memory:</b> select up to 4096 bytes, right-click, and choose <span class="ui">Find N selected bytes in data directory</span>.</li>
+    <li><b>SH-2 Assembly:</b> right-click an instruction for <span class="ui">Find this instruction in data directory (2 bytes)</span>, or a selection for <span class="ui">Find selected instructions in data directory (N bytes)</span>.</li>
+    <li><b>Texture Viewer:</b> right-click the texture for <span class="ui">Find in game data directory</span>, or <span class="ui">Search Options...</span> to choose where and how.</li>
+  </ul>
+  <p>Without a data directory, the <span class="ui">Set Game Data Directory</span> dialog opens first and the search runs when you press <span class="ui">OK</span>.</p>
+
+  <h3 id="ds-results">Data Search Results</h3>
+  <figure class="shot">
+    <a class="full" href="img/memory-tools/data-search-results.png" title="Open full size"><img src="img/memory-tools/data-search-results.png" width="650" height="152" alt="The Data Search Results window: Hex bytes @0x06010000 (10 bytes), 1 match in 1 file — scanned 1 file in the game data directory (boxed as 1); the file V:\V1PROG.BIN (boxed as 2) with offset: 0x0 below it (boxed as 3)."></a>
+    <figcaption>The first ten bytes of V1's code, found at the start of its program file.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Summary.</b> What was searched for, how many matches in how many files, how many files were scanned, and where.</li>
+    <li><b>A file.</b> Click it to show it in your file manager.</li>
+    <li><b>Offsets.</b> Where in the file the bytes start, up to 16, then <code>(+N more)</code>. At most 256 matches are recorded per file.</li>
+  </ol>
+  <p>While it runs, the window shows the files scanned so far and a <span class="ui">Cancel</span> button. With no match it suggests why: the bytes may be compressed or stored differently in the files, or the location is wrong.</p>
+
+  <h3 id="ds-options">Search Options</h3>
+  <p>From the Texture Viewer only. Choose files or folders to search instead of the data directory (<span class="ui">Add File...</span>, <span class="ui">Add Folder...</span>, <span class="ui">Remove Selected</span>, <span class="ui">Clear</span>), and a <span class="ui">Compression Type</span>: <span class="ui">None</span> or <span class="ui">PRS</span>, Sega's compression that many Saturn games use. A PRS search is slower and skips files over 64 MB. <span class="ui">Save &amp; Search</span> keeps the choices for next time.</p>
+  <p class="note">Patch builds also have <span class="ui">Find in game files (for patching)...</span> in Memory's menu: it searches with surrounding bytes for context and records the file location so <span class="ui">Patch → Apply changes to disc</span> can write edits back.</p>
+</section>
+
+<section id="structs">
+  <h2>Structs</h2>
+  <p>Describe a game structure once, in a C-like text, then read it at any address as named fields that update while the game runs. Values can be edited in place.</p>
+
+  <h3 id="st-views">Views</h3>
+  <figure class="shot">
+    <a class="full" href="img/memory-tools/structs.png" title="Open full size"><img src="img/memory-tools/structs.png" width="990" height="702" alt="The Structs panel with + View, Definitions..., Import, Export and 2 views. Columns Field, Address, Type, Value. View state at 0x0600FF00, type V1State, count 1, with fields phase 00000008 (amber), vblanks 00175E4C, handled 00175E4C and phase_frame 0000001C (green, just increased). View colours at 0x06010534, type PhaseColours, with an array colour rgb555[14] opened to show [0] R0 G0 B0 black, [1] R31 G0 B0 red, [2] R0 G31 B0 green, [3] R0 G0 B31 blue, [4] yellow, [5] cyan, [6] magenta, [7] to [10] greys, each with a colour square. Ten yellow numbered boxes mark the parts."></a>
+    <figcaption>V1's state block as a struct, and its table of back-screen colours.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>+ View.</b> Adds a view of the first struct at <code>0x06000000</code>. Needs at least one struct.</li>
+    <li><b>Definitions....</b> Switches to the text where structs are defined, and back to <span class="ui">Views</span>.</li>
+    <li><b>Import, Export.</b> Load or save all structs and views as a text file. Import replaces everything.</li>
+    <li><b>Label.</b> The view's name. Click to rename.</li>
+    <li><b>Address.</b> Where the view starts: an address or an expression such as <code>0x06034F20+0x10</code>, as in <a href="debugging-reference.html#watch-expr">Watch</a>.</li>
+    <li><b>Struct.</b> Which struct to read there.</li>
+    <li><b>Count.</b> How many in a row, for an array of structs. Over 1, a <span class="ui">Tree</span>/<span class="ui">Table</span> button appears; a table shows one element per row and one column per field.</li>
+    <li><b>Changed values.</b> Green when a number went up, red when it went down, amber otherwise, fading after a second. Values refresh about ten times a second.</li>
+    <li><b>Colours.</b> <code>rgb555</code> fields show a colour square and their red, green and blue (0 to 31).</li>
+    <li><b>….</b> The row's menu: <span class="ui">Copy Address</span>, <span class="ui">View in Memory</span>, and for a view, <span class="ui">Show as Table</span> and <span class="ui">Delete View</span>.</li>
+  </ol>
+  <p>A field's <span class="ui">...</span> menu (or right-click on its value) adds <span class="ui">Edit Value</span>, <span class="ui">Copy Value</span>, <span class="ui">Break on Read</span>, <span class="ui">Break on Write</span>, <span class="ui">Break on Read or Write</span> and <span class="ui">Add to Watch</span>. For a pointer to a known struct there is also <span class="ui">Open Pointer Target as New View</span>, and pointers can be opened in place, up to 8 levels deep.</p>
+  <p><b>Editing.</b> Double-click a value, type, and press Enter; Escape cancels. A value that does not fit the field is outlined in red, with the reason on hover. Where the write goes (the emulator, a recorded frame, or this view only) follows the same rules as <a href="memory-reference.html#where">Memory</a>.</p>
+  <p>With no views the panel says how to start. A view whose struct has gone shows as <code>Broken view</code> in red; its menu can give it another struct.</p>
+
+  <h3 id="st-defs">Definitions</h3>
+  <figure class="shot">
+    <a class="full" href="img/memory-tools/struct-definitions.png" title="Open full size"><img src="img/memory-tools/struct-definitions.png" width="990" height="702" alt="The Structs definitions editor. The toolbar reads + View (greyed), Views, Import, Export, 2 views. Left: a Structs list with V1State (0x10) selected and PhaseColours (0x1C), and V1State's fields with their offsets: 000 u32 phase, 004 u32 vblanks, 008 u32 handled, 00C u32 phase_frame. Right: the text of both structs with comments, where phase_frame is declared as int. Apply and Revert buttons, and below them in red: Line 6: C type 'int' is not supported; use s32. Six yellow numbered boxes mark the parts."></a>
+    <figcaption>A C type that Saturn Explorer does not take, and the message that says what to use instead.</figcaption>
+  </figure>
+  <ol class="callouts">
+    <li><b>Structs.</b> Every struct the app has now, with its size in hex. Click one to see its fields.</li>
+    <li><b>Layout.</b> The selected struct's fields with their offsets, as worked out from the types.</li>
+    <li><b>Text.</b> The definitions. See <a href="#st-lang">Definition syntax</a>.</li>
+    <li><b>Apply, Revert.</b> <span class="ui">Apply</span> replaces the structs if the whole text is correct, and adds any <code>view</code> lines as views; views you have are kept. <span class="ui">Revert</span> puts back the text of the structs in use.</li>
+    <li><b>Errors.</b> One line per problem, with its line number. With any error nothing changes.</li>
+    <li><b>Notice.</b> The toolbar line says <code>Applied N struct definitions.</code> or <code>Definitions not applied: N errors. The library is unchanged.</code></li>
+  </ol>
+  <p class="caveat">Comments are not kept. After Apply the text is shown in the app's own form, with every size and offset written out and the comments gone, and that form is what is saved. Keep commented definitions in a file of your own and bring them in with <span class="ui">Import</span>.</p>
+  <p>Structs and views are saved in <code>saturn_structs.txt</code>, in the folder Saturn Explorer runs from, a few seconds after a change and when you quit. If that file cannot be read at start-up, the panel says so and does not overwrite it; its text waits in the editor for you to fix and Apply, and Import and Export stay off until then.</p>
+
+  <h3 id="st-lang">Definition syntax</h3>
+<pre><code>// a comment, or /* a block comment */
+struct Name [packed] [size(N)] {
+    [[hex]] type field;          // [[hex]], [[dec]] or [[fixed]] sets how it is shown
+    type list[N];                // an array
+    type field @0x10;            // at a fixed offset
+    Other nested;                // another struct, by value
+    Other* link;                 // a pointer, 4 bytes
+};
+view label = Name[count] @ expression;</code></pre>
+  <dl>
+    <dt>Types</dt><dd><code>u8 s8 u16 s16 u32 s32</code>, <code>fixed</code> (16.16 fixed point), <code>rgb555</code> (a Saturn colour), another struct's name, and pointers such as <code>Name*</code>, <code>u8*</code> or <code>void*</code>. <code>uint8_t</code> to <code>int32_t</code>, <code>Uint8</code> to <code>Sint32</code>, <code>FIXED</code> and <code>ANGLE</code> (an <code>s16</code>) also work.</dd>
+    <dt>Layout</dt><dd>Big-endian, with each field aligned to its size unless the struct is <code>packed</code>. <code>size(N)</code> pads the end. <code>@offset</code> places a field exactly.</dd>
+    <dt>Views</dt><dd><code>view state = V1State @ 0x0600FF00;</code> adds a view on Apply; <code>[count]</code> is optional.</dd>
+    <dt>Not supported</dt><dd>Unions, enums, typedefs, bitfields, <code>int</code>, <code>char</code>, <code>short</code>, <code>long</code>, floating point and multi-dimensional arrays. The error names the type to use instead.</dd>
+    <dt>Limits</dt><dd>Structs up to 1 MB, arrays up to 65536 elements, 4096 fields per struct, 4096 structs and 4096 views, names up to 64 characters.</dd>
+  </dl>
+  <p>The V1 example above:</p>
+<pre><code>struct V1State {
+    u32 phase;         // 0 IDLE .. 13 M68K_OFF
+    u32 vblanks;       // counted by the VBlank-IN handler
+    u32 handled;       // the last count the main loop acted on
+    u32 phase_frame;   // frames into the current phase, 0..119
+};
+struct PhaseColours {
+    rgb555 colour[14];
+};
+view state = V1State @ 0x0600FF00;
+view colours = PhaseColours @ 0x06010534;</code></pre>
+</section>
+
+<section id="tasks">
+  <h2>Tasks</h2>
+  <h3 id="task-find">Find a value that changes</h3>
+  <ol class="steps">
+    <li>In RAM Search, pick the size you expect (32-bit for a big counter, 8 or 16 for lives) and Compare <span class="ui">unknown / any</span>, or <span class="ui">equal to</span> and the number if you can see it. Press <span class="ui">First Scan</span>.</li>
+    <li>Make the value change in the game. Choose <span class="ui">increased</span>, <span class="ui">decreased</span> or <span class="ui">changed</span>, and press <span class="ui">Next Scan</span>. Let it stay the same and scan with <span class="ui">unchanged</span>.</li>
+    <li>Repeat until a few addresses are left. Press <span class="ui">Watch</span> on each and watch them in the <a href="debugging-reference.html#watch">Watch</a> panel to see which one it is.</li>
+    <li>To find the code that changes it, use the <a href="debugging-reference.html#access">Access Log</a> on that address.</li>
+  </ol>
+  <h3 id="task-what">See what one frame changed</h3>
+  <ol class="steps">
+    <li>Pause just after the event, then step the timeline back one frame and <span class="ui">Set as Compare Frame A</span>.</li>
+    <li>Step forward one frame, <span class="ui">Set as Compare Frame B</span>, and press <span class="ui">Compare Memory...</span>.</li>
+    <li>Read the region table first: a change in VDP2 RAM is graphics, a change in HWRAM is game state.</li>
+  </ol>
+  <h3 id="task-file">Find which file holds some bytes</h3>
+  <ol class="steps">
+    <li>Set the data directory to the game's files.</li>
+    <li>In Memory, select 8 to 32 bytes that are unlikely to repeat, such as a table or text, right-click, and choose <span class="ui">Find N selected bytes in data directory</span>.</li>
+    <li>If nothing is found, the data may be compressed: for a texture, try <span class="ui">Search Options...</span> with PRS.</li>
+  </ol>
+  <h3 id="task-struct">Read a structure as fields</h3>
+  <ol class="steps">
+    <li>Find the structure's address, for example from a register in <a href="debugging-reference.html#registers">Registers</a> or a pointer in Watch.</li>
+    <li>In Structs, open <span class="ui">Definitions...</span>, describe the fields you know, pad the rest with <code>u8 pad[N];</code>, and press <span class="ui">Apply</span>.</li>
+    <li>Press <span class="ui">Views</span>, then <span class="ui">+ View</span>, and type the address. Fix field types as their values make sense.</li>
+  </ol>
+</section>
+
+<section id="states">
+  <h2>Messages and troubleshooting</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th>Message</th><th>Where</th><th>Meaning</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>(pick a region)</td><td>RAM Search</td><td>Neither work RAM box is ticked.</td><td>Tick Low WRAM or High WRAM.</td></tr>
+      <tr><td>(enter a value)</td><td>RAM Search</td><td>The compare needs a number and the box has none.</td><td>Type a number, decimal or 0x hex.</td></tr>
+      <tr><td>N matches (partial: …)</td><td>RAM Search</td><td>Part of a region could not be read.</td><td>Hover for the ranges; hits there are marked ?.</td></tr>
+      <tr><td>No data loaded.</td><td>RAM Search</td><td>No source is open.</td><td>Connect or load a savestate.</td></tr>
+      <tr><td>Mark both frames first.</td><td>Under the timeline</td><td>Compare needs A and B.</td><td>Set both from the timeline menu.</td></tr>
+      <tr><td>This frame has edits, and a comparison is of recorded memory. …</td><td>Under the timeline</td><td>The frame was edited.</td><td>Mark a frame without edits.</td></tr>
+      <tr><td>Those frames are from different sessions.</td><td>Under the timeline</td><td>A and B come from different runs.</td><td>Mark both again.</td></tr>
+      <tr><td>Not a captured address. …</td><td>Memory Compare</td><td>Jump to did not understand the address.</td><td>Use 06034F20 or HWRAM+34F20.</td></tr>
+      <tr><td>The diff tool was not found: …</td><td>Under the timeline</td><td>The program in Settings → Diff... is missing.</td><td>Fix it under Settings → Diff....</td></tr>
+      <tr><td>No matches. …</td><td>Data Search Results</td><td>The bytes are not in the files as they are in memory.</td><td>Try other bytes, PRS for a texture, or check the data directory.</td></tr>
+      <tr><td>No search location set.</td><td>Data Search Results</td><td>No data directory or files were chosen.</td><td>Set the data directory.</td></tr>
+      <tr><td>Some files were skipped (too large for a PRS scan).</td><td>Data Search Results</td><td>Files over 64 MB are not PRS-searched.</td><td>Search them uncompressed.</td></tr>
+      <tr><td>Copy and find work on up to 4096 bytes; N are selected.</td><td>Memory's menu</td><td>The selection is too big to search.</td><td>Select fewer bytes.</td></tr>
+      <tr><td>Line N: …</td><td>Structs definitions</td><td>A mistake in the text.</td><td>Fix that line; the message says how.</td></tr>
+      <tr><td>Invalid address / Unavailable</td><td>Structs view</td><td>The address does not resolve; or this source has no bytes there.</td><td>Hover for the reason.</td></tr>
+      <tr><td>saturn_structs.txt could not be loaded …</td><td>Structs</td><td>The saved file has an error.</td><td>Fix the text in Definitions and Apply.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="terms">
+  <h2>Glossary</h2>
+  <dl>
+    <dt>Scan</dt><dd>One pass of RAM Search over the chosen memory.</dd>
+    <dt>Rewind history</dt><dd>The frames the emulator has recorded, which the timeline can scrub through.</dd>
+    <dt>Data directory</dt><dd>The game's original files, or its disc image, that searches look in.</dd>
+    <dt>PRS</dt><dd>A compression format Sega used in many Saturn games.</dd>
+    <dt>Struct</dt><dd>A description of how bytes in memory are laid out as named fields.</dd>
+    <dt>View</dt><dd>A struct placed at an address, shown as live fields.</dd>
+    <dt>Fixed point (16.16)</dt><dd>A 32-bit number whose top 16 bits are the whole part and bottom 16 the fraction, as Saturn 3D code uses.</dd>
+  </dl>
+  <p class="note">Screenshots: Saturn Explorer and the patched Mednafen running the V1 validation program on Windows, dark theme, built from <code>e3b4ddf</code> (<code>fix/memory-tools-panels</code>).</p>
+</section>
+
+<footer><a href="index.html">← All guides</a> · <a href="memory-reference.html">Memory panel reference</a> · <a href="debugging-reference.html">Debugging panels reference</a> · <a href="input-and-rewind-reference.html">Input and rewind reference</a> · Part of <a href="https://github.com/NoahSteam/RomHackingTools">Saturn Explorer</a>. Opened from Saturn Explorer with Help → Guides → Memory Tools Reference (web).</footer>
+</main>
+</div>
+
+<script>
+(() => {
+  document.documentElement.classList.add('js');
+  const contents = document.getElementById('contents');
+  const mobile = window.matchMedia('(max-width: 63.99rem)');
+  const nav = document.querySelector('.toc');
+  const links = [...nav.querySelectorAll('a')];
+  const sections = [...document.querySelectorAll('main > section[id]')];
+  const syncMenu = () => { contents.open = !mobile.matches; };
+  syncMenu();
+  mobile.addEventListener('change', syncMenu);
+  // Open collapsed examples for direct links, including links from outside this page.
+  function revealHash() {
+    let target;
+    try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); }
+    catch { return; }
+    if (!target) return;
+    for (let el = target; el; el = el.parentElement) {
+      if (el.tagName === 'DETAILS') el.open = true;
+    }
+    requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+  }
+  window.addEventListener('hashchange', revealHash);
+  if (location.hash) revealHash();
+  nav.addEventListener('click', event => {
+    if (!event.target.closest('a')) return;
+    if (mobile.matches) contents.open = false;
+  });
+  function updateCurrent() {
+    const offset = mobile.matches ? 112 : 96;
+    let current = sections[0];
+    for (const section of sections) {
+      if (section.getBoundingClientRect().top <= offset) current = section;
+    }
+    const group = nav.querySelector('[data-section="' + current.id + '"]');
+    nav.querySelectorAll('[data-section]').forEach(li => li.classList.toggle('active', li === group));
+    let activeLink = group.querySelector('a');
+    for (const link of group.querySelectorAll('.subsections a')) {
+      const target = document.getElementById(link.hash.slice(1));
+      if (target && target.getClientRects().length && target.getBoundingClientRect().top <= offset) activeLink = link;
+    }
+    links.forEach(link => {
+      if (link === activeLink) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+  let queued = false;
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; updateCurrent(); });
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+  document.addEventListener('toggle', event => {
+    if (event.target === contents && !mobile.matches && !contents.open) contents.open = true;
+    schedule();
+  }, true);
+  updateCurrent();
+})();
+</script>
+</body>
+</html>

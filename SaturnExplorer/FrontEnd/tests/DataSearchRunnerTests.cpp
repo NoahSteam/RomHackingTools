@@ -82,6 +82,10 @@ void TestOneSearchDelivered()
     Check(out.destination == 7, "it carries the request's routing tag");
     Check(!out.cancelled, "an uninterrupted search is not cancelled");
     Check(!out.summary.empty(), "and has a summary to display");
+    // Counts in words, not "0 match(es) in 0 file(s)".
+    Check(out.summary.find("(es)") == std::string::npos && out.summary.find("(s)") == std::string::npos,
+          "the summary has no (es) / (s) plurals");
+    Check(out.summary.find("0 matches in 0 files") != std::string::npos, "the summary reads 0 matches in 0 files");
     Check(!runner.Running(), "the runner is idle again");
     Check(!runner.Poll(out), "and does not deliver the same outcome twice");
 }
@@ -151,12 +155,41 @@ void TestDestructorJoins()
 
 }  // namespace
 
+// A root that already ends in a separator (a drive such as V:\ , or a folder typed with a trailing slash) does
+// not get a second one: results used to show a doubled separator after the root.
+void TestRootWithTrailingSeparator()
+{
+    const std::string name = "JOIN.BIN";
+    {
+        std::ofstream f(kDir + "/" + name, std::ios::binary | std::ios::trunc);
+        f << "xx" << "SATURNJOINNEEDLE" << "yy";
+    }
+    const char needle[] = "SATURNJOINNEEDLE";
+    for (const char* sep : { "/", "\\" })
+    {
+#ifndef _WIN32
+        if (sep[0] == '\\') continue;   // not a separator there
+#endif
+        std::vector<DataSearchHit> hits;
+        SearchData({ kDir + sep }, reinterpret_cast<const uint8_t*>(needle), sizeof(needle) - 1,
+                   SearchCompression::None, hits);
+        Check(hits.size() == 1, "the file under a root with a trailing separator is found");
+        if (hits.size() == 1)
+        {
+            const std::string& p = hits[0].path;
+            Check(p == kDir + sep + name, "its path has exactly one separator before the name");
+        }
+    }
+    std::remove((kDir + "/" + name).c_str());
+}
+
 int main()
 {
     MKDIR(kDir.c_str());
     WriteSlowFile("SLOW.BIN", 6u << 20);
 
     TestOneSearchDelivered();
+    TestRootWithTrailingSeparator();
     TestSecondRequestCancelsAndQueues();
     TestThirdRequestReplacesTheQueuedOne();
     TestStopDuringASearch();

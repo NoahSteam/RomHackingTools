@@ -620,7 +620,7 @@ that file, and the patcher skips it gracefully.
 ## Rewind: resume from a scrubbed-back frame (v16) — `-DSE_MDFN_REWIND`
 
 Saturn Explorer's scrub-back can do more than replay recorded pictures: with this wired, you
-can **pause, scrub back to an earlier frame, edit Work RAM, and press Play to have the game
+can **pause, scrub back to an earlier frame, edit Work RAM, and press Play From Here to have the game
 jump back to that frame and re-simulate forward with the edit in effect** (later frames are
 discarded and re-recorded). That needs the emulator's *full* internal state (CPU pipeline,
 bus, timers, DMA, SCU, CD block, SCSP), which only a **savestate** captures — SE's own region
@@ -683,7 +683,7 @@ Three things bound it:
   costs nothing until Saturn Explorer actually attaches. The Mednafen glue checks the same flag
   before it byte-swaps VRAM into its scratch buffers. `SaturnExplorerExportAttachTests` pins this.
 - **The user's Settings switch.** Rewind is always built in -- there is no build flag for it --
-  and Saturn Explorer's Settings dialog turns it on and off. The client sends the setting to the
+  and Saturn Explorer's Settings menu (Rewind) turns it on and off. The client sends the setting to the
   emulator with the `REW` verb (v18) on connect and on every change, so a disabled rewind costs
   nothing per frame rather than being captured and discarded. The server starts each connection
   capturing, so a pre-v18 client keeps the old always-on behavior.
@@ -717,7 +717,7 @@ objdump -d _emu/mednafen/src/mednafen | grep -A15 '<SsDbgSaveState>:'  # Linux
 A live build calls `MDFNSS_SaveSM`; the stub returns 0 in a few instructions and calls nothing.
 Check `SsDbgLoadState` the same way — it must call `MDFNSS_LoadSM` **and** the two-argument
 `MemoryStream(unsigned long long, int)` constructor. Then confirm end to end: scrub back, edit
-Work RAM, press Play — the picture should jump back and re-simulate forward with the edit in
+Work RAM, press Play From Here — the picture should jump back and re-simulate forward with the edit in
 effect, and the scrub bar should re-fill from that frame. A scene change should trigger a fresh
 keyframe, and because the diff is off-thread there should be no frame-rate hitch.
 

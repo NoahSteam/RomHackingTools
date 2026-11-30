@@ -53,8 +53,9 @@ difference in the hand-over.
 from the related `Docs/*.md` guide if one exists. Cross-link sibling pages where a task crosses
 panels (for example SH-2 → Decompiler → Breakpoints).
 
-**Help menu.** Each page ships with its own Help menu entry, named `<Panel> Reference (web)...`,
-grouped with the existing `Profiler Reference (web)...` and in the page order of this plan. Follow
+**Help menu.** Each page ships with its own entry in the Help → Guides submenu, named `<Panel> Reference (web)...`,
+grouped with `Hardware Guides (web)...` and the existing `Profiler Reference (web)...`, in the page order of
+this plan. A new page only adds a `PanelGuideList` row; all three menus list that table inside Guides. Follow
 that entry in all three places it lives: the ImGui menus and command handler in `FrontEnd/src/App.cpp`
 (`TopBarCommandType::OpenProfilerReference`, opened from `kGuidesSiteUrl`), the Windows native menu
 (`FrontEnd/Platforms/Windows/Win32MenuBar.cpp`) and the macOS native menu

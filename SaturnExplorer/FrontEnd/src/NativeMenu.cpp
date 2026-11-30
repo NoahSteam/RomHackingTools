@@ -40,6 +40,8 @@ const PanelGuide* PanelGuideList()
         { "SH-2 Pseudocode Reference (web)", "decompiler-reference.html" },
         { "Memory Reference (web)",          "memory-reference.html" },
         { "Debugging Reference (web)",       "debugging-reference.html" },
+        { "Memory Tools Reference (web)",    "memory-tools-reference.html" },
+        { "Input and Rewind Reference (web)", "input-and-rewind-reference.html" },
     };
     return kGuides;
 }

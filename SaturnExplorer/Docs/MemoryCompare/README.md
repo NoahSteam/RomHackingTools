@@ -19,12 +19,15 @@ Assembly, Watch and Breakpoint tools.
 
 ## Workflow
 
+How to use the panel as built: the [memory tools reference](../../web/guides/memory-tools-reference.html#compare).
+
 1. Pause and scrub to the frame to use as the baseline. Right-click the timeline, **Set as
    Compare Frame A**.
 2. Scrub to another frame, **Set as Compare Frame B**.
 3. Click **Compare Memory...** (or right-click, **Compare A <-> B**). The Memory Compare tab opens
    and is focused.
-4. Pick a region in the summary table, tick **Changes Only**, and inspect the diff.
+4. Pick a region in the summary table and inspect the diff. **Changes Only** is on by default; untick it
+   to see unchanged rows too.
 5. Right-click a changed byte for Go to Memory, Add to Watch, Break on Write, View in Assembly or
    Export Diff (this region).
 
