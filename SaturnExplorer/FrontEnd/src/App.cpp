@@ -4743,7 +4743,11 @@ void App::DrawRamSearch()
             const ImGuiStyle& st = ImGui::GetStyle();
             const float buttonsW = ImGui::CalcTextSize("Hex").x + ImGui::CalcTextSize("Watch").x +
                                    4.0f * st.FramePadding.x + st.ItemSpacing.x + 2.0f;
-            ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed, buttonsW);
+            ImGui::TableSetupColumn("",        ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize, buttonsW);
+            // The table is resizable, so imgui.ini keeps each column's width and that saved width wins over the one
+            // given above: a layout saved with the old 90px would go on cutting "Watch". Never narrower than the buttons.
+            if (ImGuiTable* t = ImGui::GetCurrentTable())
+                if (t->Columns[2].WidthRequest < buttonsW) t->Columns[2].WidthRequest = buttonsW;
             ImGui::TableHeadersRow();
             ImGuiListClipper clip;
             clip.Begin(shown);
