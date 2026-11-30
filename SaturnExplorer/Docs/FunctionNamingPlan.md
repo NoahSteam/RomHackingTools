@@ -21,27 +21,49 @@ is no longer printed. The decompiler engine and its pinned outputs do not change
 
 ## Changes
 
-1. **One function makes the name.** A new header, `FrontEnd/src/Debug/DefaultFunctionName.h`, with no
-   dependency on the decompiler (the web build has none): `DefaultFunctionName(address)`.
-   - The address is first reduced to the one spelling the decompiler uses for it (the cached
-     work-RAM address: `0x2600E882` and `0x0600E882` both give `func_0x0600e882`), so one function
-     never has two default names. Use the same rule as `decomp::CanonicalAddress`; where that is not
-     built, the header carries the equivalent rule and a test pins the two against each other.
-   - BIOS ROM addresses (`0x00000000`-`0x0007FFFF`) give `bios_0x%08x`; everything else `func_0x%08x`.
+1. **One function makes the name.** A new header, `FrontEnd/src/Debug/DefaultFunctionName.h`:
+   `DefaultFunctionName(address)`.
+   - The address is first reduced with `CanonicalAddress` from `Sh2Address.cpp` (the portable layer
+     `decomp::CanonicalAddress` is an alias of; reuse it, do not copy it), so `0x2600E882` and
+     `0x0600E882` both give `func_0x0600e882` and one function never has two default names. This is
+     the identity the engine registers functions under. An address `CanonicalAddress` rejects (the
+     cache array, on-chip partitions) is formatted as given.
+   - BIOS naming is an **address policy**: a canonical address in the BIOS ROM range
+     (`0x00000000`-`0x0007FFFF`) gives `bios_0x%08x`, everything else `func_0x%08x`. This is
+     deliberately not the engine's `InBios`, which also requires a captured BIOS region holding the
+     address: a panel has no snapshot to ask, and the address alone says where the code lives. The
+     engine's behaviour is untouched: with no BIOS image a call into that range stays opaque in
+     decompiled C (`TestFixture1b`), and no pinned engine output changes.
 2. **Callers.** `FunctionNames::NameOf`, `FunctionExport.cpp`'s `DisplayName`, and the Profiler's
-   fallback all call it. No other code may format a default name: a test greps the sources for
-   `"sub_%` and `"func_0x%` outside the header.
-3. **Name to address** (`FrontEnd/src/Debug/FunctionSymbol.h`, the SH-2 assembler's symbol lookup).
-   - New: `func_0xXXXXXXXX` and `bios_0xXXXXXXXX` (eight hex digits, any case) resolve to that address.
-   - Kept: `sub_XXXXXX` (24 bits, the present rules) and `sub_XXXXXXXX`, because they are in users'
-     notes and copied listings. A user name still wins over every default spelling.
+   fallback all call it. No other front-end code may format a default name: a test greps
+   `FrontEnd/src` for `"sub_%`, `"func_0x%` and `"bios_0x%` outside the header. The engine's own
+   formatters are exempt and unchanged: `BiosFunctionName` in `Sh2Decompiler.cpp` and Ghidra's
+   `Architecture::nameFunction`.
+3. **A user name follows the function across mirrors.** The engine canonicalises user-name keys;
+   `FunctionNames::NameOf` and `HasName` look up the exact address. They now also find a name stored
+   under the other spelling of the same canonical address, so a function renamed through
+   `0x2600E882` shows that name at `0x0600E882` in every panel, as it does in decompiled C. Stored
+   keys are not rewritten.
+4. **Name to address** (`FrontEnd/src/Debug/FunctionSymbol.h`, the SH-2 assembler's symbol lookup).
+   Order, first match decides:
+   1. *Reserved spellings.* Text of the form `func_0x` or `bios_0x` plus exactly eight hex digits
+      (prefix and digits in any case) always means that address. If a user name with that text,
+      compared without regard to case, is stored for a **different** canonical address, the lookup
+      is refused and lists both addresses. Stored for the same canonical address (including through
+      a mirror) it is simply that address.
+   2. *User names*, exact and case-sensitive as today. One match resolves; several are refused with
+      the addresses listed, as today. This still comes before the old `sub_` spellings, so a stored
+      name `sub_00ABCD` keeps overriding the default reading (`FunctionSymbolTests` pins that).
+   3. *Old default spellings*, `sub_XXXXXX` (24 bits, the present rules) and `sub_XXXXXXXX`, because
+      they are in users' notes and copied listings.
    - Error text names the new spelling.
-4. **A user name that looks like a default.** Rename Function accepts any text today. Naming some
-   other function `func_0x06001000` would make that name mean two addresses. The lookup already
-   refuses a name that matches more than one function and lists them; extend that check so a user
-   name equal to another address's default spelling is reported the same way, never silently
-   resolved to either.
-5. **Text in the UI.** Profiler Function-header tooltip, the `at ...` tooltip, and any other string
+   - The check is at lookup, not only in the Rename dialog, because imported and existing symbol
+     files never pass through that dialog.
+5. **Rename Function.** Its field stays **blank** for an unnamed function (it is today: `App.cpp`
+   around 3528 and 5789), so confirming the dialog cannot store a generated default as a user name.
+   New: typing a reserved spelling that belongs to a different function shows an error and does not
+   save. This is feedback only; item 4 is the guarantee.
+6. **Text in the UI.** Profiler Function-header tooltip, the `at ...` tooltip, and any other string
    that says `sub_`.
 
 ## What is not changed
@@ -56,18 +78,31 @@ is no longer printed. The decompiler engine and its pinned outputs do not change
 
 ## Tests
 
-- `DefaultFunctionName`: high and low work RAM, the cache-through mirror, BIOS, an odd address.
+- `DefaultFunctionName`: high and low work RAM; the cache-through mirror; high work RAM repeats
+  (`07F0....` and `27F0....`); an address `CanonicalAddress` rejects; an odd address; BIOS at
+  `0x00000600` and through `0x20000600`; the last BIOS address and the first one past it.
+- BIOS and the engine: with no BIOS image, with a partial image (the loader accepts one smaller than
+  512 KiB) and with a full one, the engine's output is what it was (the opaque call, the pinned
+  `bios_0x` names); the panels' name for the same address is `bios_0x...` in all three.
 - `FunctionNamesTests`, `FunctionExportTests`, `FunctionSymbolTests`, `ProfilerPanelTests`,
   `LoaderFuzzTests`: expectations move to the new spelling; none removed or weakened.
-- New: old `sub_` spellings still resolve; `func_0x`/`bios_0x` resolve; a user name colliding with
-  a default is refused with both addresses listed; the Profiler row, the Call Stack frame and the
-  Pseudocode header of one unnamed function show the same text.
+- Symbol lookup: `func_0x`/`bios_0x` resolve in upper, lower and mixed case; old `sub_` spellings
+  still resolve; a stored `sub_00ABCD` still wins; a stored reserved spelling for a different
+  address is refused with both listed, including when it differs only by case and when it arrives
+  from an imported symbol file; the same function stored through its mirror resolves.
+- Mirrors: a function renamed through the cache-through address shows that name at the cached
+  address in `NameOf`, the Profiler row and the Call Stack frame.
+- One unnamed function shows the same text in the Profiler row, the Call Stack frame and the
+  Pseudocode header.
+- Rename Function: the field is blank for an unnamed function; a colliding reserved spelling is not
+  saved.
+- The formatter grep of item 2.
 - Full `ctest` serially, and `SaturnExplorerFrontEndNoLiveCheck` and the web build still compile.
 
 ## In-app check (Windows, scratch settings)
 
 One unnamed function, seen in every place: Profiler row, Call Stack frame, Rename Function's
-prefilled text, Export SH-2 Function and Export Decompiled Code (file name, header, label), the
+field (blank), Export SH-2 Function and Export Decompiled Code (file name, header, label), the
 Pseudocode header. Assemble a branch to `func_0x...`, to the old `sub_...` and to a user name.
 Rename the function and confirm every place switches to the name; clear it and confirm the default
 returns.
