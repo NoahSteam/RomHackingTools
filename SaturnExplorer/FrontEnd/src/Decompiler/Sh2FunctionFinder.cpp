@@ -567,13 +567,13 @@ const char* const FunctionBounds::kDefaultFile = "saturn_function_bounds.txt";
 void FunctionBounds::SetEntry(uint32_t address)
 {
     uint32_t c = 0;
-    if (CanonicalAddress(address, c)) mEntries.insert(c);
+    if (CanonicalAddress(address, c) && mEntries.insert(c).second) ++mGeneration;
 }
 
 void FunctionBounds::ClearEntry(uint32_t address)
 {
     uint32_t c = 0;
-    if (CanonicalAddress(address, c)) mEntries.erase(c);
+    if (CanonicalAddress(address, c) && mEntries.erase(c)) ++mGeneration;
 }
 
 // The largest bounds file read. An entry is nine bytes: 4 MiB is some 460,000 of them.
@@ -605,7 +605,7 @@ bool FunctionBounds::Load(const std::string& path, std::string* error)
     switch (ReadFileCapped(path, kMaxBoundsFileBytes, text))
     {
     case CappedRead::Ok: break;
-    case CappedRead::Missing: mEntries.clear(); mBase.clear(); mBasePath = path; mRefusedWhy.clear(); return true;   // no file is no corrections
+    case CappedRead::Missing: mEntries.clear(); ++mGeneration; mBase.clear(); mBasePath = path; mRefusedWhy.clear(); return true;   // no file is no corrections
     case CappedRead::TooLarge: why = path + " is larger than " + std::to_string(kMaxBoundsFileBytes >> 20) + " MiB; not read"; break;
     case CappedRead::NotRegular: why = path + " is not a regular file; not read"; break;
     case CappedRead::Unreadable: why = "could not read " + path; break;
@@ -630,6 +630,7 @@ bool FunctionBounds::Load(const std::string& path, std::string* error)
         else if (k == 2 && !mSkipped++) mFirstSkipped = lineNo;
     }
     mEntries = std::move(entries);
+    ++mGeneration;
     mBase = mEntries;
     mBasePath = path;
     return true;

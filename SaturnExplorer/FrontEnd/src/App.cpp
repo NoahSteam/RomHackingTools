@@ -712,6 +712,7 @@ void App::CloseData(bool cancelAutoConnect)
 {
     ++mSourceSerial;
     mProfiler.Clear();       // another source's frames and pools are not this one's
+    mRawPcFolder.Clear();
     mPoolTracker.Reset();
     ResetCompareSession();   // whatever is loaded next is a different run: nothing marked carries over
     if (mbLiveSource && mContext)
@@ -5098,7 +5099,13 @@ void App::DrawProfiler()
 #endif
     // The profiler's addresses are the 27 bus bits; work-RAM code is named and shown at its
     // cached mirror, which for 0x06...... and 0x002..... is the same number.
-    host.functionName = [this](uint32_t address) { return mFunctionNames.NameOf(address); };
+    // A name stored under the cache-through spelling (0x2.......) still names the cached address.
+    host.functionName = [this](uint32_t address)
+    {
+        if (!mFunctionNames.HasName(address) && mFunctionNames.HasName(address | 0x20000000u))
+            return mFunctionNames.NameOf(address | 0x20000000u);
+        return mFunctionNames.NameOf(address);
+    };
     host.goToCode = [this](int cpu, uint32_t address)
     {
         mAssemblyPanel.GoTo(cpu, address);
@@ -5121,9 +5128,57 @@ void App::DrawProfiler()
         host.scrubIdentityKnown = host.scrubTimeline != 0;
     }
 #endif
+    // Raw-PC ranges (code that was running before profiling began) fold into a declared function
+    // only when its flow is proven to run through the whole range (Debug/RawPcFolder.h). The bytes
+    // are the ones the panels show, which follow a scrubbed frame: the record shown is that frame's.
+    {
+        RawPcFolder::Inputs in;
+        in.namesGeneration = mFunctionNames.Generation();
+#if SE_ENABLE_DECOMPILER
+        in.boundsGeneration = mFunctionBounds.Generation();
+#endif
+        in.sourceId = mMemBackend.SourceId();
+        in.connected = mMemBackend.Connected();
+        in.scrubFrame = host.scrubbed ? host.scrubFrame : 0;
+        in.live = host.live && !host.scrubbed;
+        in.nowSec = host.nowSec;
+        in.nearestEntry = [this](uint32_t address, uint32_t* entry)
+        {
+            // A name, or a start the user set ("Set Function Start Here"): both are deliberate entries.
+            uint32_t best = 0;
+            bool found = mFunctionNames.FunctionContaining(address, best);
+#if SE_ENABLE_DECOMPILER
+            uint32_t canon = 0;
+            if (CanonicalAddress(address, canon))
+            {
+                const std::set<uint32_t>& starts = mFunctionBounds.Entries();
+                auto it = starts.upper_bound(canon);
+                if (it != starts.begin())
+                {
+                    --it;
+                    const uint32_t s = *it;
+                    if (canon - s <= decomp::kMaxFunctionSpan &&
+                        (!found || (s & 0x0FFFFFFFu) > (best & 0x0FFFFFFFu)))
+                    {
+                        best = s;
+                        found = true;
+                    }
+                }
+            }
+#endif
+            if (found) *entry = best;
+            return found;
+        };
+        in.read = [this](uint32_t address, uint32_t size, std::vector<uint8_t>* out)
+        { return ReadRegionBytes(mMemBackend, address, size, *out); };
+        mRawPcFolder.BeginFrame(std::move(in));
+    }
+    host.functionContaining = [this](int cpu, uint32_t range, uint32_t* entry)
+    { return mRawPcFolder.Resolve(cpu, range, entry); };
     if (mProfilerPanel.Draw(mProfiler, mPoolTracker, host))
     {
         mProfiler.Clear();
+        mRawPcFolder.Clear();
         mPoolTracker.Reset();
         mPoolSampleCountdown = 0;
     }
@@ -9160,6 +9215,7 @@ void App::AdoptNewEmulatorInstance()
     ResetCompareSession();   // the old run's snapshots are not comparable with this one's
     DropRecordedHistory();   // the ring, the slot tracker and any scrubbed-frame edits
     mProfiler.Clear();       // a different emulator process: its frame counts start over
+    mRawPcFolder.Clear();
     mPoolTracker.Reset();    // and its RAM is not the previous run's: nothing compares across the switch
     mPoolSampleCountdown = 0;
     mRestoreOutstanding = 0; // its counters start over; a wait on the old run can never resolve
