@@ -11,7 +11,7 @@ A function with no user name is shown two ways today, and they read as two diffe
 | A BIOS function in decompiled C | `bios_0x00000600` | `BiosFunctionName` (`Sh2Decompiler.cpp`) |
 
 `sub_` keeps only the low 24 bits, so `sub_00E882` sits beside `at 0600C0F0` and `func_0x0600e868`
-looking unrelated, and a function at `0020E882` would get the same name as one at `0600E882`.
+looking unrelated, and the name alone does not say which memory the function is in.
 
 ## Decision
 
@@ -39,11 +39,23 @@ is no longer printed. The decompiler engine and its pinned outputs do not change
    `FrontEnd/src` for `"sub_%`, `"func_0x%` and `"bios_0x%` outside the header. The engine's own
    formatters are exempt and unchanged: `BiosFunctionName` in `Sh2Decompiler.cpp` and Ghidra's
    `Architecture::nameFunction`.
-3. **A user name follows the function across mirrors.** The engine canonicalises user-name keys;
-   `FunctionNames::NameOf` and `HasName` look up the exact address. They now also find a name stored
-   under the other spelling of the same canonical address, so a function renamed through
-   `0x2600E882` shows that name at `0x0600E882` in every panel, as it does in decompiled C. Stored
-   keys are not rewritten.
+3. **A user name belongs to the function, not to one spelling of its address.** The engine
+   canonicalises user-name keys; `FunctionNames` works on the exact address. One policy now covers
+   lookup, rename and clear. A function's *alias family* is every stored key with the same
+   `CanonicalAddress` (cached, cache-through, and high work RAM repeats).
+   - **Lookup** (`NameOf`, `HasName`, and what `All()`-based readers such as the symbol lookup and
+     `FunctionContaining` see): the family's name. When the family holds several non-empty names
+     (only possible from a loaded or imported file), the one stored under the highest key wins.
+     That is the name the decompiler registers: it walks the map in key order and a later key
+     replaces an earlier one (`Sh2Decompiler.cpp` around 14263). So the panels and decompiled C
+     always agree.
+   - **Rename** at any address of the family: every key of the family is erased, then the new name
+     is stored under the address the rename was made at. An older alias can never override the edit.
+   - **Clear** (an empty name): every key of the family is erased, so the default name returns at
+     every spelling.
+   - **Load and import** leave keys as they are in the file; nothing is rewritten until the user
+     edits that function. A conflict in a file is resolved by the lookup rule, not reported.
+   - An address `CanonicalAddress` rejects is its own family of one.
 4. **Name to address** (`FrontEnd/src/Debug/FunctionSymbol.h`, the SH-2 assembler's symbol lookup).
    Order, first match decides:
    1. *Reserved spellings.* Text of the form `func_0x` or `bios_0x` plus exactly eight hex digits
@@ -90,8 +102,15 @@ is no longer printed. The decompiler engine and its pinned outputs do not change
   still resolve; a stored `sub_00ABCD` still wins; a stored reserved spelling for a different
   address is refused with both listed, including when it differs only by case and when it arrives
   from an imported symbol file; the same function stored through its mirror resolves.
-- Mirrors: a function renamed through the cache-through address shows that name at the cached
-  address in `NameOf`, the Profiler row and the Call Stack frame.
+- Alias families, each through save and reload of `saturn_functions.txt`:
+  - a name stored at the cache-through address shows at the cached address in `NameOf`, the Profiler
+    row and the Call Stack frame;
+  - rename from the opposite mirror leaves one key, the new name at both spellings;
+  - clear from the opposite mirror leaves no key, the default name at both spellings (the case
+    `{2600E882: "Old"}`, clear at `0600E882`);
+  - a file with different names at the cached and cache-through keys: the highest key's name shows
+    everywhere and equals the name in decompiled C; a rename then leaves one key;
+  - a high work RAM repeat (`07F0....`) as the stored key, read and edited through `06......`.
 - One unnamed function shows the same text in the Profiler row, the Call Stack frame and the
   Pseudocode header.
 - Rename Function: the field is blank for an unnamed function; a colliding reserved spelling is not
