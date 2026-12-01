@@ -316,3 +316,11 @@ Shipping a patched emulator to users? See [`../DISTRIBUTION.md`](../DISTRIBUTION
 the fork-and-pin guidance (keep `apply.py` anchored to a known upstream commit) and the
 prebuilt-binary rules — Yabause is fine to distribute with source (GPLv2), and every
 build still needs a user-supplied Saturn BIOS.
+
+### Command-line safety
+
+Unknown or abbreviated flags, extra positional arguments, and conflicting modes are rejected
+before modifying the checkout. Use `--check` for read-only inspection, not `--dry-run`.
+`--revert` cannot be combined with `--check` or `--emu-name`. `--help` includes detailed
+examples. Exit codes: 0 = success/help, 2 = invalid arguments (including no arguments),
+3 = missing hooks/files during patch/check, 4 = invalid source path.

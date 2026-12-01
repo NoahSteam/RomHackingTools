@@ -38,7 +38,10 @@ IMPORTANT: Use --check for a read-only check; --dry-run is an installer
 flag, NOT a patcher flag. The patcher rejects unknown or abbreviated flags,
 extra positional arguments and conflicting options before modifying files.
 --check and --revert cannot be combined. --revert also cannot be combined
-with --with-pause. Use --help to list supported arguments. Older versions
+with --with-pause. Use --help to list supported arguments and examples.
+Exit codes: 0 = success/help, 2 = invalid arguments (including no arguments),
+3 = missing hooks or source files during patch/check, 4 = invalid source
+path. Older versions
 of the patcher may silently ignore unrecognized flags.
 
 A message such as "warning: checkout is Mednafen X, but UPSTREAM.json

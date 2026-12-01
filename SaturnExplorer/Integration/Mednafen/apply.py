@@ -2244,20 +2244,24 @@ def main():
     # Validate the entire command line before any filesystem operation. In particular,
     # a mistyped read-only flag must never fall through to the default write mode.
     parser = argparse.ArgumentParser(description="Add Saturn Explorer live support to Mednafen.",
-                                     allow_abbrev=False)
+                                     allow_abbrev=False, epilog=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("root", help="Mednafen checkout (or its src/ss directory)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="report only; do not change files")
     mode.add_argument("--revert", action="store_true", help="remove integration edits and copied files")
     parser.add_argument("--with-pause", action="store_true", help="include the pause/step frame gate")
+    if len(sys.argv) == 1:
+        parser.print_help()
+        sys.exit(2)
     args = parser.parse_args()
     if args.revert and args.with_pause:
         parser.error("--with-pause cannot be combined with --revert")
     root = args.root
     src_dir = find_src(root)
     if not src_dir:
-        print(f"error: no ss.cpp under {root} (expected <root>/src/ss).")
-        sys.exit(2)
+        print(f"error: no ss.cpp under {root} (expected <root>/src/ss).", file=sys.stderr)
+        sys.exit(4)
     # If the caller passed src/ss directly, recover the repo root for build files.
     if os.path.basename(src_dir) == "ss" and os.path.basename(os.path.dirname(src_dir)) == "src":
         root = os.path.dirname(os.path.dirname(src_dir))

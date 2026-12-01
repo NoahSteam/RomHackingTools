@@ -27,6 +27,7 @@ Target layout assumed: <yabause>/yabause/src/{yabause.c,vdp2.c,CMakeLists.txt}.
 Pass the repo root; the script also accepts the src dir directly.
 """
 
+import argparse
 import os
 import re
 import shutil
@@ -356,28 +357,38 @@ def revert(src_dir):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    flags = {a for a in sys.argv[1:] if a.startswith("--")}
-    if not args:
-        print(__doc__)
-        sys.exit(1)
-    src_dir = find_src(args[0])
-    if not src_dir:
-        print(f"error: no yabause.c under {args[0]} (expected <root>/yabause/src).")
+    # A mistyped check flag must not fall through to the default write mode.
+    parser = argparse.ArgumentParser(description="Add Saturn Explorer live support to Yabause.",
+                                     allow_abbrev=False, epilog=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("root", help="Yabause checkout (or its src directory)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="report only; do not change files")
+    mode.add_argument("--revert", action="store_true", help="remove integration edits and copied files")
+    parser.add_argument("--emu-name", help="override the emulator name in the window title")
+    if len(sys.argv) == 1:
+        parser.print_help()
         sys.exit(2)
+    args = parser.parse_args()
+    if args.revert and args.emu_name is not None:
+        parser.error("--emu-name cannot be combined with --revert")
+    src_dir = find_src(args.root)
+    if not src_dir:
+        print(f"error: no yabause.c under {args.root} (expected <root>/yabause/src).", file=sys.stderr)
+        sys.exit(4)
     print(f"Yabause src: {src_dir}")
 
-    if "--revert" in flags:
+    if args.revert:
         revert(src_dir)
         return
 
-    do_write = "--check" not in flags
+    do_write = not args.check
     if not do_write:
         print("(--check: reporting only, no files changed)\n")
 
     # Optional override for the fork name stamped into the window title, e.g.
     # --emu-name="Kronos". Omit to auto-detect from qt/main.cpp's setApplicationName.
-    emu_name = next((f.split("=", 1)[1] for f in flags if f.startswith("--emu-name=")), None)
+    emu_name = args.emu_name
 
     notes = []
     if do_write:

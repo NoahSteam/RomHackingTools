@@ -42,7 +42,9 @@ python3 /path/to/SaturnExplorer/Integration/Mednafen/apply.py /path/to/mednafen
 
 Unknown or abbreviated flags, extra positional arguments, and conflicting modes are rejected
 before any checkout changes. Use `--check` (not the installer's `--dry-run`) for a read-only
-check. `--revert` cannot be combined with `--check` or `--with-pause`. `--help` lists options.
+check. `--revert` cannot be combined with `--check` or `--with-pause`. `--help` lists options and detailed examples. Exit codes: 0 = success/help, 2 = invalid
+arguments (including no arguments), 3 = missing hooks/files during patch/check,
+4 = invalid source path.
 
 Three build choices decide what the tap can do, and the emulator reports each one to Saturn
 Explorer (protocol v24, the `SE_LIVE_CAP_*` bits), which offers only the controls that will work and

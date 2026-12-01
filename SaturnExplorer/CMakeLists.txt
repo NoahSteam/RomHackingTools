@@ -1778,6 +1778,8 @@ if(BUILD_TESTING)
         endif()
         # apply.py's line endings: apply/--revert byte-exact on an LF and a CRLF tree, no CR added to LF, with
         # Windows' text-mode newline translation simulated (so the Windows bug is caught on Linux).
+        add_test(NAME SaturnExplorerPatcherCLI
+                 COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/Integration/tests/check_patcher_cli.py)
         add_test(NAME SaturnExplorerMednafenApplyNewlines
                  COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/Integration/tests/check_apply_newlines.py
                          ${CMAKE_CURRENT_SOURCE_DIR}/Integration/Mednafen/apply.py
