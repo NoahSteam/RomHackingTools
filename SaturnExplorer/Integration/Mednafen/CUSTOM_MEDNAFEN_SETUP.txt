@@ -1,0 +1,189 @@
+CONNECTING YOUR OWN MEDNAFEN BUILD TO SATURN EXPLORER
+====================================================
+
+You can add Saturn Explorer (SE) live debugging support to a modified
+standalone Mednafen source tree without replacing your own emulator changes.
+SE provides a source patcher, emulator-specific glue and a shared live server.
+
+This guide targets standalone Mednafen, not the Beetle Saturn libretro core.
+You need the emulator source code and a working build toolchain; this is not
+a binary patch for an existing executable.
+
+1. GET THE INTEGRATION
+----------------------
+
+Clone the Saturn Explorer repository:
+
+    git clone https://github.com/NoahSteam/RomHackingTools.git
+
+The patcher is located at:
+
+    RomHackingTools/SaturnExplorer/Integration/Mednafen/apply.py
+
+Use the integration from the same SE release or revision as your frontend
+where possible. Before patching, commit or back up your custom Mednafen
+changes. The target directory must contain src/ss/.
+
+2. CHECK COMPATIBILITY
+----------------------
+
+From the directory containing RomHackingTools, run:
+
+    python3 RomHackingTools/SaturnExplorer/Integration/Mednafen/apply.py /path/to/custom/mednafen --with-pause --check
+
+On Windows, use python instead of python3 if appropriate. Quote paths
+containing spaces. --check reports proposed changes without writing files.
+
+Inspect the output for missing anchors or other errors. A successful check
+means the expected source locations were found; it does not guarantee that
+the modified emulator will compile or behave correctly.
+
+3. APPLY THE PATCH
+------------------
+
+    python3 RomHackingTools/SaturnExplorer/Integration/Mednafen/apply.py /path/to/custom/mednafen --with-pause
+
+The patcher copies the shared export server and Mednafen glue, adds accessors
+and hooks to the emulator source, and updates the build wiring. --with-pause
+enables the frame gate needed for pause and frame stepping.
+
+Review the resulting git diff, including newly added files, before building.
+
+4. BUILD YOUR CUSTOM MEDNAFEN
+----------------------------
+
+Use your normal Mednafen build environment. For the standard autotools
+build, from the patched Mednafen root, an example is:
+
+    CPPFLAGS="$CPPFLAGS -DSE_MDFN_REWIND=1" ./configure --enable-debugger
+    make
+
+Preserve any existing configure options and compiler flags your fork needs.
+Regenerate the autotools build files using your fork's normal procedure if
+its generated makefiles do not pick up the patched Makefile.am.
+
+On Windows, run these commands in the appropriate MSYS2/MinGW shell if your
+fork uses that toolchain. A custom build system must also compile and link
+the newly added export and glue sources.
+
+Build options affect the features available to SE:
+
+    --with-pause (patcher): pause, frame step and the frame gate required
+                            for state-loading operations.
+    SE_MDFN_REWIND=1:        rewind and the integration's savestate support.
+    --enable-debugger:      breakpoints, watchpoints, instruction stepping
+                            and tracepoints.
+
+The standard SE installer enables all three. SE uses reported capabilities
+to enable supported controls.
+
+5. CONNECT SATURN EXPLORER
+-------------------------
+
+Launch the patched Mednafen executable with a Saturn game and your own BIOS.
+Start Saturn Explorer and select File > Connect to emulator (live), or
+launch the SE frontend with --live.
+
+A patched build identifies itself in its window title with
+"SaturnExplorer Enabled". If desired, configure the custom executable,
+arguments and working directory in SE's Launch > Launch Settings menu.
+
+Check that the live connection succeeds and inspect SE's Log for reported
+capabilities. Verify that snapshots update as the game runs.
+
+6. ALTERNATIVE: USE THE SE INSTALLER
+-----------------------------------
+
+If your custom fork is available through Git, the installer can clone and
+build it in its own emulator checkout. From the SaturnExplorer directory:
+
+Windows:
+    install.bat --mednafen-repo <repository-url> --mednafen-rev <commit-sha>
+
+macOS/Linux:
+    ./install.sh --mednafen-repo <repository-url> --mednafen-rev <commit-sha>
+
+Replace the placeholders with your actual repository URL and revision.
+Add --dry-run to inspect the plan first. Use an accessible repository and
+a separate installer prefix if necessary to avoid an existing checkout.
+
+This method is intended for a committed Git revision, not an existing
+working tree with uncommitted changes. For the latter use apply.py directly.
+
+7. IF YOUR FORK IS DIFFERENT
+---------------------------
+
+The patcher locates source anchors rather than replacing complete emulator
+files. Changes to input, audio output or game compatibility may be easy to
+accommodate, while changes to memory storage, rendering internals, SH-2
+execution or the debugger may require manual integration.
+
+If an ANCHOR MISS or other error occurs:
+
+    a. Identify the affected file and anchor from the patcher output.
+    b. Compare the relevant code in your fork with the expected source
+       and the corresponding injection in apply.py.
+    c. Adapt the anchor or accessor to the equivalent location in your
+       fork, preserving the semantics of the hook.
+    d. Recheck, rebuild and test. Do not force a patch past an unresolved
+       anchor or assume that a clean compile proves correct behavior.
+
+Key integration areas include src/ss/ss.cpp (load, close, frame lifecycle,
+work RAM and SH-2), vdp1.cpp, vdp2.cpp, sound.cpp, scsp.h, cdb.cpp and
+debug.inc, plus build wiring. Consult apply.py for the complete current
+set of hooks; this list is illustrative.
+
+The shared server in Integration/Common implements the live protocol and
+should normally be reused unchanged. The emulator-specific glue and
+injected accessors are the usual adaptation points. Keep the wire layout,
+byte order, memory bus semantics, snapshot consistency, thread ownership
+and debugger timing intact. Do not advertise a capability unless its
+implementation works.
+
+For deeper integration details see README.md in this directory, and
+../INSTALL.md for installer options.
+
+8. VERIFY THE INTEGRATION
+-------------------------
+
+Before relying on a custom fork for debugging, verify:
+
+    - Connect, disconnect and reconnect; game load and close.
+    - Live VDP1/VDP2, VRAM, CRAM and framebuffer snapshots.
+    - Work RAM and SH-2 registers against known emulator values.
+    - Memory edits, including renderer-visible updates, where supported.
+    - Pause, resume, frame stepping and state loading where supported.
+    - Breakpoints, watchpoints, instruction steps and tracepoints on
+      both SH-2 CPUs where supported.
+    - Rewind, sound and profiler behavior where supported.
+    - Normal emulation when no SE client is attached.
+
+A successful connection alone is not proof that all debugging features
+are correct. Arbitrarily modified forks are not guaranteed compatible.
+
+9. UPDATE OR REMOVE THE INTEGRATION
+-----------------------------------
+
+The patcher uses fenced integration markers and is designed to be
+rerunnable. Back up or commit your work, check compatibility and rerun
+the patcher when updating to a matching SE revision. Rebuild afterward.
+
+To remove the integration:
+
+    python3 RomHackingTools/SaturnExplorer/Integration/Mednafen/apply.py /path/to/custom/mednafen --revert
+
+Review the diff before and after reverting. If you manually adapted
+injected code or build wiring, check that your changes are preserved or
+recoverable from Git. Rebuild the emulator after reverting.
+
+REFERENCES
+----------
+
+Integration source:
+https://github.com/NoahSteam/RomHackingTools/tree/master/SaturnExplorer/Integration/Mednafen
+
+Technical documentation:
+https://github.com/NoahSteam/RomHackingTools/blob/master/SaturnExplorer/Integration/Mednafen/README.md
+
+Installer documentation:
+https://github.com/NoahSteam/RomHackingTools/blob/master/SaturnExplorer/Integration/INSTALL.md
