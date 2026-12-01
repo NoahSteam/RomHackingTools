@@ -40,6 +40,10 @@ python3 /path/to/SaturnExplorer/Integration/Mednafen/apply.py /path/to/mednafen
 # Then build Mednafen as usual and launch Saturn Explorer with --live.
 ```
 
+Unknown or abbreviated flags, extra positional arguments, and conflicting modes are rejected
+before any checkout changes. Use `--check` (not the installer's `--dry-run`) for a read-only
+check. `--revert` cannot be combined with `--check` or `--with-pause`. `--help` lists options.
+
 Three build choices decide what the tap can do, and the emulator reports each one to Saturn
 Explorer (protocol v24, the `SE_LIVE_CAP_*` bits), which offers only the controls that will work and
 lists the rest in its Log on connect:

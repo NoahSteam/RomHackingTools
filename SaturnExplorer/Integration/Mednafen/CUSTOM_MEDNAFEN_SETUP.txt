@@ -34,9 +34,12 @@ From the directory containing RomHackingTools, run:
 On Windows, use python instead of python3 if appropriate. Quote paths
 containing spaces. --check reports proposed changes without writing files.
 
-IMPORTANT: The patcher currently ignores unrecognized flags. Use exactly
---check for a read-only check; --dry-run is an installer flag, NOT a patcher
-flag, and using it instead of --check can modify your source tree.
+IMPORTANT: Use --check for a read-only check; --dry-run is an installer
+flag, NOT a patcher flag. The patcher rejects unknown or abbreviated flags,
+extra positional arguments and conflicting options before modifying files.
+--check and --revert cannot be combined. --revert also cannot be combined
+with --with-pause. Use --help to list supported arguments. Older versions
+of the patcher may silently ignore unrecognized flags.
 
 A message such as "warning: checkout is Mednafen X, but UPSTREAM.json
 records Y" is advisory, not a patch failure. A different base revision

@@ -38,6 +38,7 @@ Target layout assumed: <mednafen>/src/ss/{vdp1.cpp,vdp2.cpp,ss.cpp}. Pass the re
 root; the script also accepts the src/ss dir directly.
 """
 
+import argparse
 import json
 import os
 import re
@@ -2240,12 +2241,19 @@ def check_upstream_version(root):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    flags = {a for a in sys.argv[1:] if a.startswith("--")}
-    if not args:
-        print(__doc__)
-        sys.exit(1)
-    root = args[0]
+    # Validate the entire command line before any filesystem operation. In particular,
+    # a mistyped read-only flag must never fall through to the default write mode.
+    parser = argparse.ArgumentParser(description="Add Saturn Explorer live support to Mednafen.",
+                                     allow_abbrev=False)
+    parser.add_argument("root", help="Mednafen checkout (or its src/ss directory)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="report only; do not change files")
+    mode.add_argument("--revert", action="store_true", help="remove integration edits and copied files")
+    parser.add_argument("--with-pause", action="store_true", help="include the pause/step frame gate")
+    args = parser.parse_args()
+    if args.revert and args.with_pause:
+        parser.error("--with-pause cannot be combined with --revert")
+    root = args.root
     src_dir = find_src(root)
     if not src_dir:
         print(f"error: no ss.cpp under {root} (expected <root>/src/ss).")
@@ -2255,14 +2263,14 @@ def main():
         root = os.path.dirname(os.path.dirname(src_dir))
     print(f"Mednafen ss src: {src_dir}")
 
-    if "--revert" in flags:
+    if args.revert:
         revert(src_dir, root)
         return
 
     check_upstream_version(root)
 
-    do_write = "--check" not in flags
-    with_pause = "--with-pause" in flags
+    do_write = not args.check
+    with_pause = args.with_pause
     if not do_write:
         print("(--check: reporting only, no files changed)\n")
 

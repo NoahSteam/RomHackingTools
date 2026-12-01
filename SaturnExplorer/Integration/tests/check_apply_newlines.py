@@ -15,6 +15,7 @@ import importlib.util
 import io
 import os
 import shutil
+import subprocess
 import sys
 
 apply_py, work = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -89,10 +90,41 @@ def make(root, eol):
             f.write(text.replace("\n", eol).encode())
 
 
+def check_cli(root):
+    # Use the real CLI and a writable synthetic checkout: accepting a typo would
+    # otherwise apply changes (or revert them) before the test could detect it.
+    def disk_state():
+        return snapshot(root), {os.path.relpath(os.path.join(dp, n), root):
+                                os.stat(os.path.join(dp, n)).st_mtime_ns
+                                for dp, _, names in os.walk(root) for n in names}
+
+    for flags in (("--dry-run",), ("--chec",), ("--with-paus",), ("-x",),
+                  ("--check", "--unknown"), ("--check", "--revert"),
+                  ("--revert", "--check"), ("--revert", "--unknown"),
+                  ("--revert", "--with-pause"), ("extra-root",)):
+        before = disk_state()
+        result = subprocess.run([sys.executable, apply_py, root, *flags],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if result.returncode != 2 or "error:" not in result.stderr:
+            fail("CLI %r: expected argument error (2), got %d: %s" %
+                 (flags, result.returncode, result.stderr))
+        if disk_state() != before:
+            fail("CLI %r: invalid arguments modified the checkout" % (flags,))
+
+    before = disk_state()
+    result = subprocess.run([sys.executable, apply_py, "--check", root, "--with-pause"],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if result.returncode not in (0, 3) or "reporting only" not in result.stdout:
+        fail("CLI: valid --check --with-pause was rejected")
+    if disk_state() != before:
+        fail("CLI: valid --check modified the checkout")
+
+
 for label, eol in (("LF", "\n"), ("CRLF", "\r\n")):
     root = os.path.join(work, label)
     make(root, eol)
     pristine = snapshot(root)
+    check_cli(root)
     out = run(root)
     patched = snapshot(root)
     if "+ applied" not in out or patched == pristine:
@@ -104,6 +136,7 @@ for label, eol in (("LF", "\n"), ("CRLF", "\r\n")):
                 fail("%s: apply put a CR into %s" % (label, rel))
             if eol == "\r\n" and (crlf != lf or data.count(b"\r") != crlf):
                 fail("%s: %s is no longer pure CRLF after apply (%d CRLF, %d LF)" % (label, rel, crlf, lf))
+    check_cli(root)
     run(root)
     if snapshot(root) != patched:
         fail("%s: a second apply changed the tree" % label)
