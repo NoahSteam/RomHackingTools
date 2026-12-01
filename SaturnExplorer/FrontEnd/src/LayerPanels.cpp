@@ -269,49 +269,43 @@ void LayerPanels::DrawPanel(const LayerPanelDesc& desc, const LayerPanelFrame& f
     ImGui::End();
 }
 
-bool LayerPanels::ExportLayer(LayerId layer, const LayerPanelFrame& frame,
-                              IPlatform& platform, std::string& message)
+LayerPanels::ExportResult LayerPanels::ExportLayer(LayerId layer, const LayerPanelFrame& frame,
+                                                   IPlatform& platform)
 {
     // The result is recorded on the layer's own view as well as handed back, so an export
     // started from the Data menu still shows under that layer's toolbar if its panel is open.
     View& view = mViews[layer];
-    auto fail = [&view, &message](const std::string& why)
+    auto finish = [&view](ExportResult result)
     {
-        message = why;
-        view.status = why;
-        view.statusError = true;
-        return false;
+        view.status = result.message;
+        view.statusError = result.error;
+        return result;
     };
     if (!frame.context || !frame.opts)
     {
-        return fail("No data is loaded.");
+        return finish({ "No data is loaded.", {}, true });
     }
     if (!platform.HasHostFilesystem())
     {
-        return fail("This build has no filesystem to export to.");
+        return finish({ "This build has no filesystem to export to.", {}, true });
     }
     const LayerExport built = BuildLayerExport(frame.context, layer, *frame.opts, frame.frame);
     std::string dir;
     std::string error;
     if (!WriteLayerExport(ExportRoot(), built, dir, error))
     {
-        return fail(error);
+        return finish({ error, {}, true });
     }
-    char msg[512];
-    std::snprintf(msg, sizeof(msg), "Exported %zu file%s to %s", built.files.size(),
-                  built.files.size() == 1 ? "" : "s", dir.c_str());
-    message = msg;
+    std::string message = "Exported " + std::to_string(built.files.size()) +
+                          (built.files.size() == 1 ? " file to " : " files to ") + dir;
     if (!built.note.empty()) message += "  (" + built.note + ")";
-    view.status = message;
-    view.statusError = false;
-    return true;
+    return finish({ std::move(message), std::move(dir), false });
 }
 
 void LayerPanels::RunExport(const LayerPanelDesc& desc, const LayerPanelFrame& frame,
                             IPlatform& platform)
 {
-    std::string message;   // the view already carries it; the panel reads it from there
-    (void)ExportLayer(desc.id, frame, platform, message);
+    ExportLayer(desc.id, frame, platform);
 }
 
 void LayerPanels::RequestExport(LayerId layer)
@@ -328,9 +322,7 @@ void LayerPanels::ServiceExportRequests(const LayerPanelFrame& frame, IPlatform&
     requests.swap(mExportRequests);
     for (size_t i = 0; i < requests.size(); ++i)
     {
-        ExportResult result;
-        result.error = !ExportLayer(requests[i], frame, platform, result.message);
-        mExportResults.push_back(result);
+        mExportResults.push_back(ExportLayer(requests[i], frame, platform));
     }
 }
 

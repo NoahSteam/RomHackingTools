@@ -883,7 +883,7 @@ void ProfilerPanel::DrawMemoryTab(const MemoryPoolTracker& pools, const Host& ho
                 const uint32_t a0 = u.base + static_cast<uint32_t>(b) * u.blockSize;
                 const uint32_t a1 = std::min(a0 + u.blockSize, u.base + u.size) - 1;
                 const uint8_t v = u.cells[b];
-                const bool canDiff = host.diffPrevFrame && host.diffPrevFrameRefusal;
+                const bool canDiff = host.diffPrevFrameRefusal && (host.diffPrevFrame || host.diffBlockPrevFrame);
                 ImGui::SetTooltip("%08X - %08X\n%s%s%s", a0, a1,
                                   v == 255 ? (basis == Basis::PreviousFrame ? changedLabel : "Changed since the last sample")
                                   : v == 0 ? "Uniform" : (v > 1 ? "Changed recently" : "Non-uniform"),
@@ -893,6 +893,7 @@ void ProfilerPanel::DrawMemoryTab(const MemoryPoolTracker& pools, const Host& ho
                 if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && canDiff)
                 {
                     mBlockMenuAddress = a0;
+                    mBlockMenuSize = a1 - a0 + 1;
                     ImGui::OpenPopup("##blockmenu");
                 }
             }
@@ -900,14 +901,25 @@ void ProfilerPanel::DrawMemoryTab(const MemoryPoolTracker& pools, const Host& ho
         if (ImGui::BeginPopup("##blockmenu"))
         {
             ImGui::TextDisabled("%08X", mBlockMenuAddress);
-            const std::string refusal = host.diffPrevFrameRefusal();
-            if (ImGui::MenuItem("Diff Prev Frame", nullptr, false, refusal.empty()))
-                host.diffPrevFrame(mBlockMenuAddress);
-            ImGui::SetItemTooltip("%s", refusal.empty()
-                ? "Compare this frame with the frame recorded before it in Memory Compare, opened at this "
-                  "block, and in your diff tool when one is set (Settings > Diff...). Both are compared as "
-                  "recorded, without edits. This replaces the compare markers A and B."
-                : refusal.c_str());
+            const std::string refusal = host.diffPrevFrameRefusal ? host.diffPrevFrameRefusal() : "";
+            if (host.diffPrevFrame)
+            {
+                if (ImGui::MenuItem("Diff Prev Frame", nullptr, false, refusal.empty()))
+                    host.diffPrevFrame(mBlockMenuAddress);
+                ImGui::SetItemTooltip("%s", refusal.empty()
+                    ? "Compare this frame with the frame recorded before it in Memory Compare, opened at this "
+                      "block, and in your diff tool when one is set (Settings > Diff...). Both are compared as "
+                      "recorded, without edits. This replaces the compare markers A and B."
+                    : refusal.c_str());
+            }
+            if (host.diffBlockPrevFrame)
+            {
+                if (ImGui::MenuItem("Diff Block from Prev Frame", nullptr, false, refusal.empty()))
+                    host.diffBlockPrevFrame(mBlockMenuAddress, mBlockMenuSize);
+                ImGui::SetItemTooltip("%s", refusal.empty()
+                    ? "Compare only this block with the frame recorded before it. Keeps your timeline markers."
+                    : refusal.c_str());
+            }
             if (host.goToMemory && ImGui::MenuItem("Open in Memory")) host.goToMemory(mBlockMenuAddress);
             ImGui::EndPopup();
         }

@@ -2168,6 +2168,7 @@ void App::BuildUI(IPlatform& platform)
     DrawClosePromptModal(platform);   // modal; unsaved-changes-on-close warning
 #endif
     DrawTracepointEditor();   // modal; no-op until OpenTracepointEditor requests it
+    DrawTextureExportResults(platform);
     // Focus a demo beat's panel now that every panel has been submitted this frame (the
     // window must exist before ImGui can find it by name).
     if (!mDemoPendingFocus.empty())
@@ -2707,13 +2708,21 @@ int App::CompareMarkerIndex(CompareMarkers::Slot slot) const
 #endif
 }
 
-// The frame number of a side of the comparison on screen when it is on the timeline, else 0. A side
-// counts only while its marker still holds the snapshot the panel shows: marking again replaces it.
+// The frame number of a side of the comparison on screen when it is on the timeline, else 0.
+// A marked comparison also requires the marker to still hold the snapshot the panel shows.
 // A frame number, not an index: navigation must name the frame, since the ring can shift under an index.
 uint64_t App::CompareDiffSideFrame(CompareMarkers::Slot slot) const
 {
     if (!mCompareDiff.a) return 0;
     const std::shared_ptr<const MemSnapshot>& shown = slot == CompareMarkers::A ? mCompareDiff.a : mCompareDiff.b;
+#ifdef SE_ENABLE_LIVE
+    if (mCompareDiff.IsBlock())
+    {
+        const uint64_t frame = shown->origin.frameNo;
+        return shown->origin.timelineEpoch == mCompare.Origin(frame, false).timelineEpoch &&
+               mRecorder.IndexOfFrame(frame) >= 0 ? frame : 0;
+    }
+#endif
     return mCompare.Snapshot(slot) == shown && CompareMarkerIndex(slot) >= 0 ? shown->origin.frameNo : 0;
 }
 
@@ -2796,7 +2805,8 @@ std::string App::DiffPrevFrameRefusal() const
 // frame comparison is of (MarkCompareFrame refuses an edited frame for the same reason) -- read through a
 // context of its own over a copy the recorder decodes, so the frame on screen, the Memory panel's edit in
 // progress and the decompiler's view are not touched. Null with the reason in 'error'.
-std::shared_ptr<const MemSnapshot> App::SnapshotRecordedFrame(uint64_t frameNo, std::string* error)
+std::shared_ptr<const MemSnapshot> App::SnapshotRecordedFrame(uint64_t frameNo, std::string* error,
+                                                              const RegionRef* block, uint32_t blockSize)
 {
     FrameRecorder::DecodedFrame frame;
     if (!mRecorder.DecodeFrame(frameNo, frame))
@@ -2816,22 +2826,55 @@ std::shared_ptr<const MemSnapshot> App::SnapshotRecordedFrame(uint64_t frameNo, 
     }
     se_begin_frame(ctx);
     ContextBackend backend(&ctx);
-    std::shared_ptr<const MemSnapshot> snap = CaptureSnapshot(backend, mCompare.Origin(frameNo, false), nullptr, error);
+    const SnapshotOrigin origin = mCompare.Origin(frameNo, false);
+    std::shared_ptr<const MemSnapshot> snap;
+    if (block)
+    {
+        auto image = std::make_shared<MemSnapshot>();
+        image->origin = origin;
+        image->regions.resize(kRegionCount);
+        MemRegionImage& region = image->regions[static_cast<size_t>(block->id)];
+        region.id = block->id;
+        if (ReadRegionBytes(backend, BusAddress(*block), blockSize, region.bytes))
+            snap = std::move(image);
+        else
+            *error = "the block could not be read from frame " + std::to_string(frameNo);
+    }
+    else
+        snap = CaptureSnapshot(backend, origin, nullptr, error);
     se_destroy(ctx);
     return snap;
 }
 
-// Capture both frames, then set both markers and compare: the Memory Compare panel opens on the block
-// that was clicked, and a configured diff tool gets the two frames as well (OpenCompare). Nothing is set
-// unless both captures succeed, so a refusal leaves the user's markers and comparison as they were.
-void App::DiffPrevFrame(uint32_t address)
+void App::DiffPrevFrame(uint32_t address, uint32_t blockSize)
 {
     std::string error = DiffPrevFrameRefusal();
+    RegionRef ref;
+    const bool resolved = Resolve(address, &ref);
+    const RegionRef* block = blockSize ? &ref : nullptr;
+    if (error.empty() && block && (!resolved || blockSize > Traits(ref.id).size - ref.offset))
+        error = "the block is outside captured memory";
     const uint64_t shown = mScrubShownFrame;
     const uint64_t before = error.empty() ? mRecorder.PreviousFrameOf(shown) : 0;
     std::shared_ptr<const MemSnapshot> a, b;
-    if (error.empty()) a = SnapshotRecordedFrame(before, &error);
-    if (a) b = SnapshotRecordedFrame(shown, &error);
+    if (error.empty()) a = SnapshotRecordedFrame(before, &error, block, blockSize);
+    if (a) b = SnapshotRecordedFrame(shown, &error, block, blockSize);
+    if (block)
+    {
+        if (!error.empty())
+        {
+            mLog.Error("Diff Block from Prev Frame: " + error + ".");
+            return;
+        }
+        mCompareDiff = DiffResult();
+        mCompareDiff.a = std::move(a);
+        mCompareDiff.b = std::move(b);
+        mCompareDiff.blockStart = ref;
+        mPanels.memoryCompare = true;
+        mMemoryCompare.RequestFocus();
+        return;
+    }
+
     // Both were stamped in this session and epoch just now, so Set takes both or neither.
     if (b && (!mCompare.Set(CompareMarkers::A, std::move(a)) || !mCompare.Set(CompareMarkers::B, std::move(b))))
         error = "the memory source changed while capturing";
@@ -2842,8 +2885,7 @@ void App::DiffPrevFrame(uint32_t address)
         return;
     }
     OpenCompare();
-    RegionRef ref;
-    if (mCompareStatus.empty() && Resolve(address, &ref)) mMemoryCompare.GoTo(ref);
+    if (mCompareStatus.empty() && resolved) mMemoryCompare.GoTo(ref);
     mLog.Info("Compared frame " + std::to_string(before) + " (A) with frame " + std::to_string(shown) + " (B)");
 }
 #endif
@@ -5256,6 +5298,7 @@ void App::DrawProfiler()
 #ifdef SE_ENABLE_LIVE
     host.diffPrevFrameRefusal = [this] { return DiffPrevFrameRefusal(); };
     host.diffPrevFrame = [this](uint32_t address) { DiffPrevFrame(address); };
+    host.diffBlockPrevFrame = [this](uint32_t address, uint32_t size) { DiffPrevFrame(address, size); };
 #endif
     // Scrubbed back: the Profiler shows that frame's record, found by identity. The timeline comes
     // from the recorded frame (0 = unknown, which can never match).
@@ -6611,18 +6654,90 @@ void App::DrawLayerPanels(IPlatform& platform)
     visible[kLayerRbg0] = mPanels.layerRbg0;
     mLayerPanels.Draw(frame, visible, platform);
     if (mLayerPanels.ConsumeSettingsDirty()) mSettingsDirty = true;
-    // A Data > Dump Textures request has no panel status line of its own to land in, so its
-    // result is reported here instead -- every one of them, in case more than one was queued.
-    // The banner has room for one, so it ends up showing the last; the log keeps them all.
+    // The menu's result needs its own window: the status bar shows frame data in live mode.
     std::vector<LayerPanels::ExportResult> exports;
     mLayerPanels.TakeExportResults(exports);
-    for (size_t i = 0; i < exports.size(); ++i)
+    if (exports.empty()) return;
+    for (const LayerPanels::ExportResult& result : exports)
     {
-        mOperationStatus = exports[i].message;
-        mOperationError = exports[i].error;
-        if (exports[i].error) mLog.Error(exports[i].message);
-        else                  mLog.Info(exports[i].message);
+        mOperationStatus = result.message;
+        mOperationError = result.error;
+        if (result.error) mLog.Error(result.message);
+        else              mLog.Info(result.message);
     }
+    mTextureExportResults = std::move(exports);
+    mTextureExportRevealFailure.clear();
+    mOpenTextureExportResults = true;
+}
+
+void App::DrawTextureExportResults(IPlatform& platform)
+{
+    if (mTextureExportResults.empty()) return;
+
+    const size_t failures = static_cast<size_t>(std::count_if(mTextureExportResults.begin(), mTextureExportResults.end(),
+        [](const LayerPanels::ExportResult& result) { return result.error; }));
+    const char* title = failures == 0 ? "Texture Export Complete###TextureExportResult"
+                      : failures == mTextureExportResults.size() ? "Texture Export Failed###TextureExportResult"
+                      : "Texture Export Finished with Errors###TextureExportResult";
+    if (mOpenTextureExportResults)
+    {
+        ImGui::OpenPopup(title);
+        mOpenTextureExportResults = false;
+    }
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float margin = ImGui::GetStyle().WindowPadding.x;
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    const ImVec2 maxSize(vp->WorkSize.x - margin * 2.0f, vp->WorkSize.y - margin * 2.0f);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), maxSize);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
+    const ImVec4 titleBg = failures == 0
+        ? ui::Color(ImVec4(0.13f, 0.33f, 0.24f, 1.0f), ImVec4(0.76f, 0.89f, 0.81f, 1.0f))
+        : ui::Color(ImVec4(0.36f, 0.19f, 0.20f, 1.0f), ImVec4(0.94f, 0.82f, 0.82f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_TitleBg, titleBg);
+    ImGui::PushStyleColor(ImGuiCol_TitleBgActive, titleBg);
+    bool open = true;
+    const bool visible = ImGui::BeginPopupModal(title, &open, flags);
+    if (visible)
+    {
+        const float wrapWidth = std::min(ImGui::GetFontSize() * 40.0f, maxSize.x - margin * 2.0f);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapWidth);
+        for (size_t i = 0; i < mTextureExportResults.size(); ++i)
+        {
+            if (i > 0) ImGui::Separator();
+            ImGui::PushID(static_cast<int>(i));
+            const LayerPanels::ExportResult& result = mTextureExportResults[i];
+            if (result.error)
+                ImGui::TextWrapped("Export failed. %s", result.message.c_str());
+            else
+            {
+                ImGui::TextUnformatted(result.message.c_str());
+                if (ImGui::Button("Show Folder"))
+                {
+                    if (platform.RevealPath(result.folder.c_str()))
+                        mTextureExportRevealFailure.clear();
+                    else
+                        mTextureExportRevealFailure = result.folder;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Copy Path")) ImGui::SetClipboardText(result.folder.c_str());
+                if (mTextureExportRevealFailure == result.folder)
+                    ImGui::TextWrapped("Could not show the folder in the file manager.");
+            }
+            ImGui::PopID();
+        }
+        ImGui::PopTextWrapPos();
+        ImGui::Separator();
+        if (ImGui::Button("OK"))
+        {
+            ImGui::CloseCurrentPopup();
+            open = false;
+        }
+        ImGui::SetItemDefaultFocus();
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleColor(2);
+    if (!open) mTextureExportResults.clear();
 }
 
 void App::DrawWorldView(IPlatform& platform)

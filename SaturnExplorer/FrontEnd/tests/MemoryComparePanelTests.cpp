@@ -4,6 +4,7 @@
 #include "MemoryComparePanel.h"
 
 #include <cstdio>
+#include <cstring>
 #include <memory>
 
 #include "ImGuiHarness.h"
@@ -314,6 +315,50 @@ void TestToolbarWrapsInNarrowWindows()
     }
 }
 
+void TestBlockComparison()
+{
+    Fixture f;
+    const RegionRef start = { RegionId::SoundRam, 0x100 };
+    f.a = Blank(1800);
+    f.b = Blank(1884);
+    f.a->regions[Ix(start.id)].bytes.resize(17);
+    f.b->regions[Ix(start.id)].bytes.resize(17);
+    f.b->regions[Ix(start.id)].bytes.back() = 1;
+    f.diff = DiffResult();
+    f.diff.a = f.a;
+    f.diff.b = f.b;
+    f.diff.blockStart = start;
+    f.h.Settle();
+
+    Check(FindTable(4) == nullptr, "a block comparison omits the region summary");
+    const ImGuiTable* t = FindTable(5);
+    Check(t && f.panel.LineCount() == 2, "the grid shows both rows of the block, including the identical row");
+    if (t)
+    {
+        Check(std::strcmp(ImGui::TableGetColumnName(t, 1), "Frame A (1800) - Sound RAM 05A00100-05A00110") == 0,
+              "frame A names the block");
+        Check(std::strcmp(ImGui::TableGetColumnName(t, 2), "Frame B (1884) - Sound RAM 05A00100-05A00110") == 0,
+              "frame B names the block");
+    }
+    DiffOptions options;
+    options.changesOnly = false;
+    const auto rows = BuildRows(f.diff, start.id, options);
+    Check(rows.size() == 2 && rows[0].ref == start && rows[0].changedMask == 0 &&
+          rows[1].ref.offset == 0x110 && rows[1].validMask == 1 && rows[1].changedMask == 1,
+          "the final row stops at the end of the block and highlights only the changed byte");
+    Check(BuildRows(f.diff, RegionId::Hwram, options).empty(), "bytes in other regions are excluded");
+
+    f.b = std::make_shared<MemSnapshot>(*f.a);
+    f.b->origin.frameNo = 1884;
+    f.diff.b = f.b;
+    f.h.Settle();
+    Check(FindTable(5) && f.panel.LineCount() == 2, "an entirely identical block remains visible");
+
+    f.NewPair();
+    f.h.Settle();
+    Check(FindTable(4) != nullptr, "a subsequent full comparison restores the region summary");
+}
+
 void TestNoDifferences()
 {
     Fixture f;
@@ -338,6 +383,7 @@ int main()
     TestPendingJumpDoesNotCrossComparisons();
     TestToolbarWrapsInNarrowWindows();
     TestNoDifferences();
+    TestBlockComparison();
     if (gFail == 0) std::printf("MemoryComparePanelTests: all passed\n");
     return gFail == 0 ? 0 : 1;
 }

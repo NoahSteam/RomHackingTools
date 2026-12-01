@@ -99,7 +99,7 @@ struct SnapshotOrigin
 struct MemRegionImage
 {
     RegionId             id = RegionId::Lwram;
-    std::vector<uint8_t> bytes;   // exactly SnapshotSize(id), big-endian Saturn bytes
+    std::vector<uint8_t> bytes;   // big-endian Saturn bytes
 };
 
 // Immutable once built: share it as shared_ptr<const MemSnapshot>. A deep copy -- nothing in it
@@ -107,7 +107,7 @@ struct MemRegionImage
 struct MemSnapshot
 {
     SnapshotOrigin              origin;
-    std::vector<MemRegionImage> regions;   // all kRegionCount, indexed by RegionId
+    std::vector<MemRegionImage> regions;   // kRegionCount slots, indexed by RegionId
 };
 
 // Values read from the context just before and after a capture. A capture whose before and after
@@ -144,7 +144,11 @@ struct RegionDiff
 struct DiffResult
 {
     std::shared_ptr<const MemSnapshot> a, b;   // the exact data every later scan reads
-    std::vector<RegionDiff>            regions;   // indexed by RegionId
+    std::vector<RegionDiff>            regions;   // indexed by RegionId for a full comparison
+    // A block comparison holds only the selected bytes in the region image. Byte zero in that
+    // image is blockStart.offset in Saturn memory. The summaries and exports are for full comparisons.
+    RegionRef                         blockStart = { RegionId::Count, 0 };
+    bool IsBlock() const { return blockStart.id != RegionId::Count; }
     uint64_t TotalChangedBytes() const;
 };
 
@@ -161,7 +165,7 @@ constexpr uint32_t kDiffRowBytes = 16;   // bytes per row of the hex diff
 
 struct DiffRow
 {
-    RegionRef ref;             // kDiffRowBytes-aligned start of the row within the region
+    RegionRef ref;             // start of the row within the region
     uint16_t  validMask = 0;   // bytes of the row that lie inside the region
     uint16_t  changedMask = 0; // subset of validMask that differs
     bool      isContext = false;   // shown only as context around a change

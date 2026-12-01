@@ -274,6 +274,8 @@ void TestMemoryTab()
     std::string refusal;
     uint32_t asked = 0;
     int asks = 0;
+    uint32_t blockAddress = 0, blockSize = 0;
+    rig.host.diffBlockPrevFrame = [&](uint32_t a, uint32_t size) { blockAddress = a; blockSize = size; };
     rig.host.diffPrevFrameRefusal = [&] { return refusal; };
     rig.host.diffPrevFrame = [&](uint32_t a) { asked = a; ++asks; };
     rig.host.goToMemory = [](uint32_t) {};
@@ -294,6 +296,13 @@ void TestMemoryTab()
     CHECK(asks == 1 && asked >= 0x05F00000u && asked < 0x05F01000u);
     CHECK(!(Where("Diff Prev Frame", kPopups).x >= 0.0f));         // the menu closed
 
+    harness.RightClick(cell);
+    harness.Settle();
+    CHECK((Where("Diff Block from Prev Frame", kPopups).x >= 0.0f));
+    ClickAt(harness, Where("Diff Block from Prev Frame", kPopups));
+    harness.Settle();
+    CHECK(asks == 1 && blockAddress == asked && blockSize == 16);
+
     refusal = "Scrub to a recorded frame first.";
     harness.Hover(cell);
     harness.RightClick(cell);
@@ -302,6 +311,10 @@ void TestMemoryTab()
     ClickAt(harness, Where("Diff Prev Frame", kPopups));
     harness.Settle();
     CHECK(asks == 1);                           // disabled: nothing asked
+    blockSize = 0;
+    ClickAt(harness, Where("Diff Block from Prev Frame", kPopups));
+    harness.Settle();
+    CHECK(blockSize == 0);
     }
 
     // Offline (a savestate): the pools still draw; the frame tab explains why it is empty.

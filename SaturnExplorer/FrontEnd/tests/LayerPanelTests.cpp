@@ -272,6 +272,8 @@ void TestMenuRequestExportsTheFrameOnScreen()
         CHECK(!results[0].error);
         CHECK(results[0].message.find("vdp1_frame02800") != std::string::npos);
         CHECK(results[0].message.find("3000") == std::string::npos);
+        CHECK(results[0].folder.find("vdp1_frame02800") != std::string::npos);
+        CHECK(!results[0].folder.empty() && FileOrDirectoryExists(results[0].folder));
         RemoveExport(results[0].message);
     }
     CHECK(TakeResults(panels).empty());   // taken means taken
@@ -298,8 +300,7 @@ void TestMenuRequestExportsTheFrameOnScreen()
     se_destroy(ctx);
 }
 
-// Several requests queued before a Draw all run, and each reports its own result -- App shows
-// them one at a time, so a dropped one would be a silent no-op for the user.
+// Several requests queued before a Draw all run, and each reports its own result for App to show.
 void TestEveryQueuedRequestIsReported()
 {
     se_test::State state(0x200);
@@ -372,6 +373,7 @@ void TestUnloadBeforeAQueuedExportRunsIsReportedNotCrashed()
     if (results.size() == 1)
     {
         CHECK(results[0].error);
+        CHECK(results[0].folder.empty());
         CHECK(results[0].message.find("No data") != std::string::npos);
     }
     // Nothing was written, so there is no folder and no staging debris for frame 500.

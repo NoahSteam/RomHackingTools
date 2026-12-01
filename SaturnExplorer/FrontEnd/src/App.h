@@ -166,6 +166,7 @@ private:
     void DrawVdpOutput(IPlatform& platform);
     void AdoptNewPanels(ImGuiID dockId);
     void DrawLayerPanels(IPlatform& platform);   // per-layer viewer tabs (VDP1 / NBG / RBG0)
+    void DrawTextureExportResults(IPlatform& platform);
     void DrawWatch(IPlatform& platform);   // debugger Watch Window
     void DrawStructs(IPlatform& platform); // Structs window (beside Watch)
     void DrawAssembly();                    // SH-2 Assembly (live disassembly)
@@ -386,11 +387,12 @@ private:
     void DrawVdp2Table();
     void DrawTransportBar();   // prev/play/scrub/next, at the bottom of the VDP Output view
     bool MarkCompareFrame(CompareMarkers::Slot slot);   // snapshot the shown frame as marker A or B
-    // Profiler Memory tab > Diff Prev Frame: why the scrubbed frame cannot be diffed against the frame
-    // recorded before it ("" when it can), and the diff itself, opened at 'address'.
+    // Profiler Memory tab: compare the scrubbed frame with the one recorded before it.
+    // A nonzero block size limits the comparison to that block and leaves the markers alone.
     std::string DiffPrevFrameRefusal() const;
-    void        DiffPrevFrame(uint32_t address);
-    std::shared_ptr<const MemSnapshot> SnapshotRecordedFrame(uint64_t frameNo, std::string* error);
+    void        DiffPrevFrame(uint32_t address, uint32_t blockSize = 0);
+    std::shared_ptr<const MemSnapshot> SnapshotRecordedFrame(uint64_t frameNo, std::string* error,
+                                                             const RegionRef* block, uint32_t blockSize);
     void OpenCompare();                                 // diff the two markers and show the panel
     void ClearCompare();                                // drop the markers and the diff
     void ResetCompareSession();                         // a different emulator run or source
@@ -1054,6 +1056,9 @@ private:
     // Per-layer viewer tabs. Owns its own textures, export folder and grid toggles;
     // App only hands it the context + render options each frame.
     LayerPanels          mLayerPanels;
+    std::vector<LayerPanels::ExportResult> mTextureExportResults;
+    std::string          mTextureExportRevealFailure;
+    bool                 mOpenTextureExportResults = false;
 
     // VDP Output frame texture.
     TextureHandle        mFrameTexture = 0;

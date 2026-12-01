@@ -70,11 +70,12 @@ public:
     // The panel need not be open: the export reads the core, not the view.
     void RequestExport(LayerId layer);
 
-    // What a serviced export had to say. The panel shows its own result under its toolbar, so
-    // these exist for the menu path, whose caller has nowhere else to put it.
+    // What a serviced export had to say, and the folder it wrote on success.
+    // The menu uses this to show the result even when the layer panel is closed.
     struct ExportResult
     {
         std::string message;
+        std::string folder;
         bool        error = false;
     };
 
@@ -114,8 +115,7 @@ private:
     // The shared body behind the panel button and the queued menu request. Records the result
     // on the layer's own view as well as returning it, so a panel that is open shows the same
     // status line whichever way the export was started.
-    bool ExportLayer(LayerId layer, const LayerPanelFrame& frame, IPlatform& platform,
-                     std::string& message);
+    ExportResult ExportLayer(LayerId layer, const LayerPanelFrame& frame, IPlatform& platform);
     // Run every queued RequestExport against 'frame'. Called from Draw, which is where the
     // displayed context is in force.
     void ServiceExportRequests(const LayerPanelFrame& frame, IPlatform& platform);

@@ -160,6 +160,7 @@ DiffStatus Diff(const std::shared_ptr<const MemSnapshot>& a,
     out->a = a;
     out->b = b;
     out->regions.assign(kRegionCount, RegionDiff());
+    out->blockStart = { RegionId::Count, 0 };
     for (size_t i = 0; i < kRegionCount; ++i)
     {
         RegionDiff& rd = out->regions[i];
@@ -184,7 +185,8 @@ DiffStatus Diff(const std::shared_ptr<const MemSnapshot>& a,
 std::vector<DiffRow> BuildRows(const DiffResult& diff, RegionId region, const DiffOptions& opts)
 {
     std::vector<DiffRow> rows;
-    if (!diff.a || !diff.b) return rows;
+    if (!diff.a || !diff.b || (diff.IsBlock() && region != diff.blockStart.id)) return rows;
+    const uint32_t start = diff.IsBlock() ? diff.blockStart.offset : 0;
     // Nothing to show, and nothing worth scanning two 1 MiB buffers for.
     if (opts.changesOnly && diff.regions.size() == kRegionCount && diff.regions[Index(region)].changedBytes == 0)
         return rows;
@@ -219,12 +221,12 @@ std::vector<DiffRow> BuildRows(const DiffResult& diff, RegionId region, const Di
     {
         if (!keep[r]) continue;
         DiffRow row;
-        row.ref = { region, static_cast<uint32_t>(r * kDiffRowBytes) };
+        row.ref = { region, start + static_cast<uint32_t>(r * kDiffRowBytes) };
         row.validMask = MaskOfFirst(static_cast<uint32_t>(std::min<size_t>(kDiffRowBytes, n - r * kDiffRowBytes)));
         row.changedMask = changed[r];
         row.isContext = changed[r] == 0;
         // The previous kept row is rows.back(): a gap is any distance other than the next row.
-        row.gapBefore = rows.empty() ? r != 0 : r != rows.back().ref.offset / kDiffRowBytes + 1;
+        row.gapBefore = rows.empty() ? r != 0 : r != (rows.back().ref.offset - start) / kDiffRowBytes + 1;
         rows.push_back(row);
     }
     return rows;
@@ -264,7 +266,7 @@ CsvExport::CsvExport(const DiffResult& diff, const RegionId* only) : mDiff(diff)
     if (only) mOnly = *only;
     // Without every region's count there is nothing to check the output against, and an export
     // that cannot be checked must not pass for a complete one.
-    if (!diff.a || !diff.b || diff.regions.size() != kRegionCount)
+    if (!diff.a || !diff.b || diff.IsBlock() || diff.regions.size() != kRegionCount)
     {
         mResult = CsvResult::IntegrityError;
         mFinished = true;

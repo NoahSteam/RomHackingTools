@@ -265,12 +265,13 @@ void MemoryComparePanel::EnsureLines(const DiffResult& diff)
 
     mLines.clear();
     DiffOptions o;
-    o.changesOnly = mChangesOnly;
+    o.changesOnly = !diff.IsBlock() && mChangesOnly;
     if (!mShowContext) o.contextRows = 0;
-    const bool all = mRegionSel < 0;
+    const int region = diff.IsBlock() ? static_cast<int>(diff.blockStart.id) : mRegionSel;
+    const bool all = region < 0;
     for (size_t i = 0; i < kRegionCount; ++i)
     {
-        if (!all && static_cast<int>(i) != mRegionSel) continue;
+        if (!all && static_cast<int>(i) != region) continue;
         const RegionId id = static_cast<RegionId>(i);
         const std::vector<DiffRow> rows = BuildRows(diff, id, o);
         if (rows.empty()) continue;
@@ -336,9 +337,16 @@ void MemoryComparePanel::DrawBody(const DiffResult* diff)
         mSelValid = false;
         mRegionSel = -1;
         mHavePendingJump = false;
-        mScrollLine = -1;
+        mScrollLine = diff->IsBlock() ? 0 : -1;
         mStatus.clear();
         mLinesValid = false;
+    }
+
+    if (diff->IsBlock())
+    {
+        EnsureLines(*diff);
+        DrawGrid(*diff);
+        return;
     }
 
     DrawCards(*diff);
@@ -542,13 +550,23 @@ void MemoryComparePanel::DrawGrid(const DiffResult& diff)
                                ImGuiTableFlags_BordersOuter | ImGuiTableFlags_SizingFixedFit;
     if (ImGui::BeginTable("cmpgrid", 5, tf, ImVec2(0.0f, 0.0f)))
     {
-        char hA[48], hB[48];
-        std::snprintf(hA, sizeof(hA), "Frame A (%llu)", static_cast<unsigned long long>(diff.a->origin.frameNo));
-        std::snprintf(hB, sizeof(hB), "Frame B (%llu)", static_cast<unsigned long long>(diff.b->origin.frameNo));
+        std::string blockLabel;
+        const uint32_t start = diff.IsBlock() ? diff.blockStart.offset : 0;
+        if (diff.IsBlock())
+        {
+            const RegionRef begin = diff.blockStart;
+            const auto size = static_cast<uint32_t>(diff.a->regions[static_cast<size_t>(begin.id)].bytes.size());
+            blockLabel = std::string(" - ") + Traits(begin.id).name + " " + RowLabel(begin) + "-" +
+                         RowLabel({ begin.id, start + size - 1 });
+        }
+        const std::string hA = "Frame A (" + std::to_string(diff.a->origin.frameNo) + ")" + blockLabel;
+        const std::string hB = "Frame B (" + std::to_string(diff.b->origin.frameNo) + ")" + blockLabel;
         ImGui::TableSetupScrollFreeze(1, 1);
         ImGui::TableSetupColumn("Address", ImGuiTableColumnFlags_WidthFixed, addrW);
-        ImGui::TableSetupColumn(hA, ImGuiTableColumnFlags_WidthFixed, hexW);
-        ImGui::TableSetupColumn(hB, ImGuiTableColumnFlags_WidthFixed, hexW);
+        ImGui::TableSetupColumn(hA.c_str(), ImGuiTableColumnFlags_WidthFixed,
+                                std::max(hexW, ImGui::CalcTextSize(hA.c_str()).x));
+        ImGui::TableSetupColumn(hB.c_str(), ImGuiTableColumnFlags_WidthFixed,
+                                std::max(hexW, ImGui::CalcTextSize(hB.c_str()).x));
         ImGui::TableSetupColumn("ASCII (A)", ImGuiTableColumnFlags_WidthFixed, asciiW);
         ImGui::TableSetupColumn("ASCII (B)", ImGuiTableColumnFlags_WidthFixed, asciiW);
         ImGui::TableHeadersRow();
@@ -638,7 +656,8 @@ void MemoryComparePanel::DrawGrid(const DiffResult& diff)
                         if (r.changedMask & (1u << k)) dl->AddRectFilled(bp, be, kTint[side]);
                         if (InSelection(r.ref.id, off)) dl->AddRectFilled(bp, be, kColSel());
                         else if (k == hovByte)          dl->AddRectFilled(bp, be, kColHover());
-                        const char digits[2] = { kHex[bytes[off] >> 4], kHex[bytes[off] & 15] };
+                        const uint8_t value = bytes[off - start];
+                        const char digits[2] = { kHex[value >> 4], kHex[value & 15] };
                         dl->AddText(ImVec2(bp.x + kByteGap * 0.5f, bp.y), ByteColor(r, k), digits, digits + 2);
                     }
                     ImGui::PopID();
@@ -656,7 +675,7 @@ void MemoryComparePanel::DrawGrid(const DiffResult& diff)
                         const ImVec2 cp(p.x + k * gm.asciiW, p.y);
                         if (r.changedMask & (1u << k))
                             dl->AddRectFilled(cp, ImVec2(cp.x + gm.asciiW, cp.y + lineH), kTint[side]);
-                        const uint8_t c = bytes[r.ref.offset + static_cast<uint32_t>(k)];
+                        const uint8_t c = bytes[r.ref.offset - start + static_cast<uint32_t>(k)];
                         const char ch = (c >= 0x20 && c < 0x7F) ? static_cast<char>(c) : '.';
                         const float w = advance[ch - 0x20];
                         dl->AddText(ImVec2(cp.x + (gm.asciiW - w) * 0.5f, cp.y), ByteColor(r, k), &ch, &ch + 1);
@@ -668,10 +687,10 @@ void MemoryComparePanel::DrawGrid(const DiffResult& diff)
         ImGui::EndTable();
     }
     if (openPopup) ImGui::OpenPopup(popupId);
-    DrawContextMenu();
+    DrawContextMenu(diff.IsBlock());
 }
 
-void MemoryComparePanel::DrawContextMenu()
+void MemoryComparePanel::DrawContextMenu(bool blockOnly)
 {
     if (!ImGui::BeginPopup("cmpctx")) return;
     if (!mSelValid) { ImGui::EndPopup(); return; }
@@ -695,8 +714,11 @@ void MemoryComparePanel::DrawContextMenu()
     item("Add to Watch", Action::AddWatch, nullptr, "Watches the running game, not the snapshot.");
     item("Break on Write", Action::BreakOnWrite, NoBreakReason(mSelRegion), BreakNote());
     item("View in Assembly", Action::ViewInAssembly, "Only work RAM holds SH-2 code.", nullptr);
-    ImGui::Separator();
-    if (ImGui::MenuItem("Export Diff (this region)")) RaiseExport(false, mSelRegion);
+    if (!blockOnly)
+    {
+        ImGui::Separator();
+        if (ImGui::MenuItem("Export Diff (this region)")) RaiseExport(false, mSelRegion);
+    }
     ImGui::EndPopup();
 }
 

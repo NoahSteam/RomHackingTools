@@ -1,5 +1,5 @@
 // MemoryComparePanel -- the "Memory Compare" window: the byte-exact difference between two frames'
-// memory, as a per-region summary above a side-by-side hex diff. It owns no memory and runs no
+// memory, as a side-by-side hex diff with a summary for full comparisons. It runs no
 // diff: App hands it a DiffResult (which holds the two immutable snapshots) each frame, and the
 // panel reads bytes from those. Design: Docs/MemoryCompare/ComparePanel.md.
 //
@@ -114,7 +114,7 @@ private:
     void DrawToolbar();
     void DrawSummary(const DiffResult& diff, float height);
     void DrawGrid(const DiffResult& diff);
-    void DrawContextMenu();
+    void DrawContextMenu(bool blockOnly);
     void Raise(Action action, Side side);
     void RaiseExport(bool allRegions, RegionId region);
     int  FindLine(const RegionRef& ref) const;

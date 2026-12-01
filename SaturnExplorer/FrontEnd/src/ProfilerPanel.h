@@ -39,6 +39,7 @@ public:
         // either unset the item is not offered.
         std::function<std::string()> diffPrevFrameRefusal;
         std::function<void(uint32_t address)> diffPrevFrame;
+        std::function<void(uint32_t address, uint32_t size)> diffBlockPrevFrame;
         // The caller's monotonic clock in seconds (the same clock that stamped the records), or negative
         // when unknown. Emulation Speed needs it to tell "paused" from "no record yet".
         double   nowSec = -1.0;
@@ -86,6 +87,7 @@ private:
     // is clicked. Entries are 32-bit, so no row's key is the "none" value.
     uint64_t mFnSelected = ~0ull;
     uint32_t mBlockMenuAddress = 0;   // the Memory tab block the context menu was opened on
+    uint32_t mBlockMenuSize = 0;
     // The record does not say NTSC or PAL; Game FPS and Emulation Speed convert frames to seconds with
     // this assumption. 0 = NTSC (59.94 Hz), 1 = PAL (50 Hz).
     int  mDisplayStd = 0;
