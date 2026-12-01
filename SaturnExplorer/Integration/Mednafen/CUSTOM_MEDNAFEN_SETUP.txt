@@ -34,6 +34,14 @@ From the directory containing RomHackingTools, run:
 On Windows, use python instead of python3 if appropriate. Quote paths
 containing spaces. --check reports proposed changes without writing files.
 
+IMPORTANT: The patcher currently ignores unrecognized flags. Use exactly
+--check for a read-only check; --dry-run is an installer flag, NOT a patcher
+flag, and using it instead of --check can modify your source tree.
+
+A message such as "warning: checkout is Mednafen X, but UPSTREAM.json
+records Y" is advisory, not a patch failure. A different base revision
+requires extra verification of the hooks.
+
 Inspect the output for missing anchors or other errors. A successful check
 means the expected source locations were found; it does not guarantee that
 the modified emulator will compile or behave correctly.
@@ -63,7 +71,19 @@ Regenerate the autotools build files using your fork's normal procedure if
 its generated makefiles do not pick up the patched Makefile.am.
 
 On Windows, run these commands in the appropriate MSYS2/MinGW shell if your
-fork uses that toolchain. A custom build system must also compile and link
+fork uses that toolchain. Include the Unicode defines used by the installer:
+
+    CPPFLAGS="$CPPFLAGS -DSE_MDFN_REWIND=1 -DUNICODE=1 -D_UNICODE=1" ./configure --enable-debugger
+    make
+
+Without the Unicode defines, Mednafen can display a misleading Windows 98
+error and exit on startup.
+
+On Apple silicon, explicitly pass --enable-ss to configure as well. The
+installer does this because configure can otherwise omit the Saturn core,
+leading to a link failure on an SE symbol.
+
+A custom build system must also compile and link
 the newly added export and glue sources.
 
 Build options affect the features available to SE:
@@ -74,6 +94,10 @@ Build options affect the features available to SE:
     --enable-debugger:      breakpoints, watchpoints, instruction stepping
                             and tracepoints.
 
+The debugger is enabled by default in standard Mednafen; the explicit
+--enable-debugger above documents the requirement. Do not use
+--disable-debugger if you need CPU debugging.
+
 The standard SE installer enables all three. SE uses reported capabilities
 to enable supported controls.
 
@@ -81,12 +105,12 @@ to enable supported controls.
 -------------------------
 
 Launch the patched Mednafen executable with a Saturn game and your own BIOS.
-Start Saturn Explorer and select File > Connect to emulator (live), or
+Start Saturn Explorer and select Session > Source > Connect to Emulator (live), or
 launch the SE frontend with --live.
 
 A patched build identifies itself in its window title with
 "SaturnExplorer Enabled". If desired, configure the custom executable,
-arguments and working directory in SE's Launch > Launch Settings menu.
+arguments and working directory in SE's Session > Launch Settings... menu.
 
 Check that the live connection succeeds and inspect SE's Log for reported
 capabilities. Verify that snapshots update as the game runs.
@@ -130,8 +154,12 @@ If an ANCHOR MISS or other error occurs:
 
 Key integration areas include src/ss/ss.cpp (load, close, frame lifecycle,
 work RAM and SH-2), vdp1.cpp, vdp2.cpp, sound.cpp, scsp.h, cdb.cpp and
-debug.inc, plus build wiring. Consult apply.py for the complete current
-set of hooks; this list is illustrative.
+debug.inc, plus build wiring. The patcher also touches files outside
+src/ss: src/hw_cpu/m68k/m68k.h and m68k.cpp (68000 profiling), and the SDL
+front-end files src/drivers/video.cpp (window title) and
+src/drivers/input.cpp (keyboard mapping). Forks with a different frontend
+or shared CPU core may need additional adaptations. Consult apply.py for
+the complete current set of hooks; this list is illustrative.
 
 The shared server in Integration/Common implements the live protocol and
 should normally be reused unchanged. The emulator-specific glue and
