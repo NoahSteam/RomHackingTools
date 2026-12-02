@@ -32,6 +32,8 @@
 #else
 #include <pthread.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <sys/socket.h>
@@ -614,16 +616,10 @@ static pthread_t sThread;
 static pthread_t sTcpThread;
 static int sTcpThreadStarted = 0;
 static pthread_mutex_t sLock = PTHREAD_MUTEX_INITIALIZER;
-/* The published listening sockets (-1 = none). Written by a listener thread when it is up and by
- * SeExportDeinit, so both go through SeAtXchg; whoever swaps the fd out owns closing it. Deinit
- * closing a descriptor the thread then closed again (or the thread closing one the emulator had
- * meanwhile been handed the same number for) was a double close; see SeCloseListener. */
-static int sListenFd = -1;
-static int sTcpListenFd = -1;
 /* The accepted client of each listener (-1 = none), so shutdown can interrupt a server thread
- * that is parked in recv()/send() on a client that has gone quiet. Closing the listening socket
- * only wakes accept(); a thread already serving a client never sees it, and the join in
- * SeExportDeinit would wait on that client forever. Guarded by sConnLock; the owning server
+ * that is parked in recv()/send() on a client that has gone quiet. The listener's
+ * bounded poll only handles idle listeners; a thread serving a client needs its I/O
+ * interrupted separately, or SeExportDeinit could wait forever. Guarded by sConnLock; the owning server
  * thread clears its slot under the lock BEFORE closing the fd, so shutdown() can never be
  * called on a descriptor number that has already been reused. */
 static int sActiveFd[2] = { -1, -1 };   /* [0] local socket, [1] TCP */
@@ -3327,6 +3323,17 @@ static void SeUnregisterClient(int which)
     sActiveFd[which] = -1;
     pthread_mutex_unlock(&sConnLock);
 }
+#ifdef SE_EXPORT_TEST_HOOKS
+/* Observe registration, not just connect(): the connection may still be queued. */
+int SeExportTestActiveClients(void)
+{
+    int n;
+    pthread_mutex_lock(&sConnLock);
+    n = (sActiveFd[0] >= 0) + (sActiveFd[1] >= 0);
+    pthread_mutex_unlock(&sConnLock);
+    return n;
+}
+#endif
 /* Wake any server thread blocked on a client socket (shutdown makes its recv/send return). */
 static void SeInterruptClients(void)
 {
@@ -3339,15 +3346,43 @@ static void SeInterruptClients(void)
     pthread_mutex_unlock(&sConnLock);
 }
 
-/* Close a published listening socket exactly once, whichever of the listener thread and
- * SeExportDeinit gets there first: the fd is swapped out atomically and only the swapper closes it
- * (shutdown first, which is what wakes a thread parked in accept()). A listener publishes its fd
- * BEFORE it re-tests sRunning and Deinit clears sRunning BEFORE it swaps, so with seq_cst ops one
- * of the two always sees the other: either the thread notices the stop, or Deinit finds the fd. */
-static void SeCloseListener(int* slot)
+/* The listener owns its descriptor until its thread exits. On macOS/BSD,
+ * shutdown/close from another thread need not wake a blocked accept, and
+ * cross-thread close also permits descriptor reuse before accept starts.
+ * Poll with a bounded wait and make accept nonblocking even after readiness
+ * (e.g. a queued connection can disappear). Only accepted sockets are used
+ * for blocking protocol I/O. */
+static int SeSetNonblocking(int fd, int enabled)
 {
-    int fd = SeAtXchg(slot, -1);
-    if (fd >= 0) { shutdown(fd, SHUT_RDWR); close(fd); }
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0) return -1;
+    return fcntl(fd, F_SETFL, enabled ? (flags | O_NONBLOCK) : (flags & ~O_NONBLOCK));
+}
+
+static int SeAcceptClient(int srv)
+{
+    while (SeAtLoad(&sRunning))
+    {
+        struct pollfd p;
+        int ready, cl;
+        p.fd = srv; p.events = POLLIN; p.revents = 0;
+        ready = poll(&p, 1, 50);
+        if (ready < 0) { if (errno == EINTR) continue; return -1; }
+        if (!SeAtLoad(&sRunning)) return -1;
+        if (!ready) continue;
+        if (!(p.revents & POLLIN)) return -1;
+        cl = accept(srv, NULL, NULL);
+        if (cl < 0)
+        {
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK ||
+                errno == ECONNABORTED) continue;
+            return -1;
+        }
+        /* Some platforms inherit O_NONBLOCK on accept, others do not. */
+        if (SeSetNonblocking(cl, 0) != 0) { close(cl); continue; }
+        return cl;
+    }
+    return -1;
 }
 
 static void* SeServerThread(void* arg)
@@ -3356,7 +3391,7 @@ static void* SeServerThread(void* arg)
     struct sockaddr_un addr;
     int srv = socket(AF_UNIX, SOCK_STREAM, 0);
     (void)arg;
-    if (srv < 0 || !snap) { free(snap); return NULL; }
+    if (srv < 0 || !snap) { if (srv >= 0) close(srv); free(snap); return NULL; }
     unlink(SE_LIVE_DEFAULT_SOCK_PATH);
     memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
@@ -3365,18 +3400,21 @@ static void* SeServerThread(void* arg)
     {
         close(srv); free(snap); return NULL;
     }
-    SeAtStore(&sListenFd, srv);
+    if (SeSetNonblocking(srv, 1) != 0)
+    {
+        close(srv); unlink(SE_LIVE_DEFAULT_SOCK_PATH); free(snap); return NULL;
+    }
     while (SeAtLoad(&sRunning))
     {
-        int cl = accept(srv, NULL, NULL);
-        if (cl < 0) break;   /* closed on deinit */
+        int cl = SeAcceptClient(srv);
+        if (cl < 0) break;   /* shutdown or listener error */
         SeQuietSocket(cl);
         SeRegisterClient(0, cl);
         SeServeClient(cl, snap);   /* releases the debugger state when it was the last */
         SeUnregisterClient(0);
         close(cl);
     }
-    SeCloseListener(&sListenFd);   /* a no-op when Deinit already took (and closed) it */
+    close(srv);
     unlink(SE_LIVE_DEFAULT_SOCK_PATH);
     free(snap);
     return NULL;
@@ -3402,11 +3440,14 @@ static void* SeTcpServerThread(void* arg)
     {
         close(srv); free(snap); return NULL;
     }
-    SeAtStore(&sTcpListenFd, srv);
+    if (SeSetNonblocking(srv, 1) != 0)
+    {
+        close(srv); free(snap); return NULL;
+    }
     while (SeAtLoad(&sRunning))
     {
-        int cl = accept(srv, NULL, NULL);
-        if (cl < 0) break;   /* closed on deinit */
+        int cl = SeAcceptClient(srv);
+        if (cl < 0) break;   /* shutdown or listener error */
         SeQuietSocket(cl);
         {
             /* A reply goes out as many small sends; with Nagle's algorithm on, each waits for the
@@ -3420,7 +3461,7 @@ static void* SeTcpServerThread(void* arg)
         SeUnregisterClient(1);
         close(cl);
     }
-    SeCloseListener(&sTcpListenFd);
+    close(srv);
     free(snap);
     return NULL;
 }
@@ -3571,8 +3612,7 @@ void SeExportDeinit(void)
     DeleteCriticalSection(&sLock);
 #else
     if (sStateWorkerStarted) { pthread_join(sStateWorker, NULL); }
-    SeCloseListener(&sListenFd);
-    SeCloseListener(&sTcpListenFd);
+    /* Idle listeners observe sRunning within their bounded poll; they close their own fds. */
     SeInterruptClients();   /* a client that stopped answering would otherwise pin the joins below */
     if (sStarted) pthread_join(sThread, NULL);   /* Prepare without Start has no thread to join */
     if (sTcpThreadStarted) { pthread_join(sTcpThread, NULL); sTcpThreadStarted = 0; }

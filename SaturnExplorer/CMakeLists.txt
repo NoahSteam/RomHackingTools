@@ -2032,6 +2032,9 @@ if(NOT EMSCRIPTEN OR SE_WEB_LIVE)
         target_link_libraries(SaturnExplorerLivePerfLossTests PRIVATE
             SaturnExplorerLiveDriver SaturnExplorerCore Threads::Threads)
         add_test(NAME SaturnExplorerLivePerfLossTests COMMAND SaturnExplorerLivePerfLossTests)
+        set_tests_properties(SaturnExplorerLivePerfLossTests PROPERTIES TIMEOUT 180)
+        add_test(NAME SaturnExplorerPosixListenerShutdownTests COMMAND SaturnExplorerLivePerfLossTests --shutdown-only)
+        set_tests_properties(SaturnExplorerPosixListenerShutdownTests PROPERTIES TIMEOUT 120 RESOURCE_LOCK live_tap_socket)
 
         # F1: the profiler request is per connection. Real exporter and driver with two clients at
         # once, on a socket and port of their own, plus the driver's restate on reconnect.

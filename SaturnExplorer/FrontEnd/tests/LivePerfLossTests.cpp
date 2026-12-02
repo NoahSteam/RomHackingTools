@@ -18,6 +18,7 @@
 #include <thread>
 #include <vector>
 
+#include <netinet/in.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/un.h>
@@ -25,6 +26,7 @@
 
 extern "C" {
 #include "se_export.h"
+int SeExportTestActiveClients(void);
 void SeExportTestSetPerfSeq(unsigned long long seq);   // se_export.c, SE_EXPORT_TEST_HOOKS builds only
 }
 #include "FakeLiveServer.h"
@@ -624,7 +626,10 @@ uint32_t FirstReplyCaps(bool counters, bool debugger)
     CHECK(SeExportStart() == 0);
     racer.join();                       // returns when the first reply has been read (or failed)
     stop = true;
+    std::fprintf(stderr, "  first reply read (counters=%d debugger=%d ok=%d); deinit\n",
+                 counters, debugger, fr.ok);
     SeExportDeinit();
+    std::fprintf(stderr, "  deinit complete\n");
     CHECK(fr.ok);
     CHECK(fr.version == SE_LIVE_VERSION);
     return fr.ok ? (fr.caps & (SE_LIVE_CAP_PROFILER | SE_LIVE_CAP_PROF_FUNCTIONS)) : 0xDEADu;
@@ -900,15 +905,107 @@ void TestFirstHaltKeepsIdentity()
     for (int i = 0; i < 200; ++i) { SeExportApplyInstalls(); SleepMs(2); }
     SeExportDeinit();
 }
+
+/* Exercise listener shutdown separately from the profiler assertions. The sockets
+ * are the real exporter endpoints; keep clients silent to exercise recv, or
+ * disconnect them and let the listeners return to their idle accept path. */
+int ConnectShutdownClient(bool tcp)
+{
+    for (int i = 0; i < 1000; ++i)
+    {
+        int fd = ::socket(tcp ? AF_INET : AF_UNIX, SOCK_STREAM, 0);
+        if (fd < 0) return -1;
+        int result;
+        if (tcp)
+        {
+            sockaddr_in addr = {};
+            addr.sin_family = AF_INET;
+            addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            addr.sin_port = htons(SE_LIVE_DEFAULT_TCP_PORT);
+            result = ::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr);
+        }
+        else
+        {
+            sockaddr_un addr = {};
+            addr.sun_family = AF_UNIX;
+            std::strncpy(addr.sun_path, kSock, sizeof(addr.sun_path) - 1);
+            result = ::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof addr);
+        }
+        if (result == 0) return fd;
+        ::close(fd);
+        SleepMs(2);
+    }
+    return -1;
+}
+
+void TestListenerShutdown()
+{
+    for (int i = 0; i < 12; ++i)
+    {
+        std::fprintf(stderr, "shutdown iteration %d (mode %d)\n", i, i % 3);
+        if (SeExportInit() != 0) { CHECK(false); return; }
+        if (i % 3 == 0)
+        {
+            // Stop immediately, potentially before either listener starts.
+            SeExportDeinit();
+            CHECK(::access(kSock, F_OK) != 0);
+            continue;
+        }
+        int local = ConnectShutdownClient(false);
+        int tcp = ConnectShutdownClient(true);
+        CHECK(local >= 0 && tcp >= 0);
+        for (int j = 0; j < 1000 && SeExportTestActiveClients() != 2; ++j) SleepMs(2);
+        CHECK(SeExportTestActiveClients() == 2);
+        if (i % 3 == 1)
+        {
+            if (local >= 0) ::close(local);
+            if (tcp >= 0) ::close(tcp);
+            local = tcp = -1;
+            // Both accepted sockets must be released before testing idle shutdown.
+            for (int j = 0; j < 1000 && SeExportTestActiveClients() != 0; ++j) SleepMs(2);
+            CHECK(SeExportTestActiveClients() == 0);
+        }
+        SeExportDeinit();
+        if (local >= 0) ::close(local);
+        if (tcp >= 0) ::close(tcp);
+        // A completed deinit must leave no listener reachable.
+        CHECK(::access(kSock, F_OK) != 0);
+        int probe = ::socket(AF_INET, SOCK_STREAM, 0);
+        CHECK(probe >= 0);
+        if (probe >= 0)
+        {
+            sockaddr_in addr = {};
+            addr.sin_family = AF_INET;
+            addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            addr.sin_port = htons(SE_LIVE_DEFAULT_TCP_PORT);
+            CHECK(::connect(probe, reinterpret_cast<sockaddr*>(&addr), sizeof addr) != 0);
+            ::close(probe);
+        }
+    }
+}
+
+void RunCase(const char* name, void (*fn)())
+{
+    std::fprintf(stderr, "BEGIN %s\n", name);
+    std::fflush(stderr);
+    fn();
+    std::fprintf(stderr, "END %s\n", name);
+    std::fflush(stderr);
+}
 }  // namespace
 
-int main()
+int main(int argc, char** argv)
 {
-    TestSectionBuilder();
-    TestDriverGaps();
-    TestFirstReplyCapabilities();
-    TestIdentityEndToEnd();
-    TestFirstHaltKeepsIdentity();
+    if (argc == 2 && std::strcmp(argv[1], "--shutdown-only") == 0)
+        RunCase("TestListenerShutdown", TestListenerShutdown);
+    else
+    {
+        RunCase("TestSectionBuilder", TestSectionBuilder);
+        RunCase("TestDriverGaps", TestDriverGaps);
+        RunCase("TestFirstReplyCapabilities", TestFirstReplyCapabilities);
+        RunCase("TestIdentityEndToEnd", TestIdentityEndToEnd);
+        RunCase("TestFirstHaltKeepsIdentity", TestFirstHaltKeepsIdentity);
+    }
     if (gFailures) { std::printf("%d check(s) failed\n", gFailures); return 1; }
     std::printf("LivePerfLossTests passed\n");
     return 0;
