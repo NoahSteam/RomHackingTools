@@ -120,7 +120,8 @@ def main():
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         if os.path.exists(args.out):
             os.remove(args.out)
-        run(["hdiutil", "create", "-quiet", "-volname", args.volname, "-srcfolder", stage, "-format", "UDZO", args.out])
+        # Keep hdiutil diagnostics visible in CI if image creation fails.
+        run(["hdiutil", "create", "-volname", args.volname, "-srcfolder", stage, "-format", "UDZO", args.out])
         sign(args.out, identity)
         verify(args.out)
 
