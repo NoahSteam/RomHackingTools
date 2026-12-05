@@ -38,6 +38,8 @@ The current Functions tab retains aggregated self-time for a bounded set of keys
 
 ## 3. Timing contract and first implementation spike
 
+Step 0 results so far, with the edits they propose to this section and section 5, are in [ProfilerTimelineStep0.md](ProfilerTimelineStep0.md).
+
 Resolve this contract before implementing the UI. Incorrect timing would make aligned tracks misleading.
 
 Each capture records the emulator run identity, capture id, source timeline id, requested mode, actual mode, cache mode, timestamp schema and clock metadata. Each display frame records its reserved `(timelineId, frameNo)`, cumulative start tick, pre-rebase `end_ts`, clock divisor and actual master-clock frequency. Obtain frame identity on the emulate thread with `SeExportFrameIdentity`. Frame-close data must be collected before `RebaseTS` and `AdjustTS`, at the existing `FRAME_CLOSE_HOOK` after `SMPC_EndFrame`.

@@ -877,6 +877,11 @@ and DMAC against the real glue; `--drop <key>` for every `SE_HWEV_*` key and `--
 `hwev-wrong-kind` must each fail it) and `check_migration.py` (upgrade from earlier `apply.py` versions). The CD
 block, SMPC and VDP2-display hooks are covered by the placement/compile checks only; they need a whole machine to run.
 
+`component/timeline_spike_harness.cpp` (`--only tl_vdp1 --only tl_sh2 --only tl_dsp`) uses the same hooks as observation
+points for the timeline profiler's step 0: it reads each producer's own clock when a hook fires and pins what
+`Docs/ProfilerTimelineStep0.md` states about it. It adds no hook. The checkout must have been configured
+(`./configure`), as for every harness here: they include `config.h`.
+
 ## Saturn-only build (skip the other console cores)
 
 Mednafen builds **every** console core by default (PSX, SNES, MD, NES, PCE, PC-FX, …),
