@@ -207,6 +207,39 @@ A 68000 execution timeline, per-scanline bus ownership, every bus access, per-in
 
 Main implementation risks are clock alignment across cooperative device updates, timestamp carry across frame rebases, resumable macro restrictions, lost ownership around interrupts/tail transfers, independently owned callback demands, and partial captures that could otherwise appear complete. Each has an explicit completion test above. No real-game performance or timing claim is established by this source investigation.
 
+## 11. Candidate features
+
+Proposals for review, none committed. They are grouped by when they would land. Only two affect the capture contract, and those must be decided before the schema is frozen in step 0.
+
+### Decide before the schema freeze
+
+- **Trigger-based capture start.** Begin on a breakpoint or tracepoint hit, a chosen VBlank, or a frame whose guest duration exceeds a threshold, in addition to "the next N frames". Slow frames are usually intermittent, so this is what makes a bounded capture find them. A duration trigger needs a small pre-trigger ring of completed frames, since the slow frame is only known at its close. This adds a trigger field to the Begin request, an Armed-waiting state, and a rule for which frame is frame 0. If the ring is too costly for the first version, reserve the request field and ship the breakpoint/tracepoint/VBlank triggers only.
+- **Memory access overlay.** Mark reads and writes to a watched address range on the timeline, to answer who touched an address and when. It needs a record kind with address, size, direction and PC, and a producer on the bus-access path, which is per access and must be benchmarked like function mode. Reserve the record kind and track id now. Implement later.
+
+### First version, front-end only
+
+These use the spans and selected-region totals the plan already stores.
+
+- **Aggregated views.** A flame graph and a sortable self/inclusive-time table for the selected time range, per CPU.
+- **Frame-time strip.** One bar per captured frame above the timeline, showing guest duration and whether a VDP1 draw crossed a swap. Clicking a bar fits that frame.
+- **Search and highlight.** Find a function or event kind, highlight every occurrence, step to next and previous.
+- **Measurement and bookmarks.** A ruler between two points, and named markers kept with the capture result.
+
+### Second step
+
+- **Save, load and compare captures.** Section 10 defers file export until the schema is stable. Comparing a capture from before a patch with one after it is the main ROM-hacking use, so it should follow the first version directly. An export to Chrome trace or Perfetto format also gives an existing mature viewer.
+- **Causality links.** Connect a register write to the DMA or draw it started, an SCU interrupt delivery to its SH-2 acceptance, and a draw to the swap that displayed it. The draw, descriptor and span ids already recorded are sufficient. Links are derived on ingestion.
+- **Per-draw VDP1 command list.** Expand a draw span into its commands with the work cycles each was charged, and navigate to the existing VDP1 viewer. Needs one record per command fetch, so it counts against the event budget and is an opt-in track.
+- **Counter tracks.** Line graphs beside the spans for bus accesses, VDP1 work cycles, DMA bytes and interrupt rate. The per-frame counters exist. This needs them sampled at a finer interval, such as per scanline, with the sampling cost measured.
+
+### Later
+
+- **User-defined regions.** Already a follow-up in section 7. Its value rises once aggregated views exist.
+- **Statistical sampling mode.** A PC sample every N cycles as a third capture mode, for long captures where full function tracing is too slow. Results are statistical and must be labeled so.
+- **68000, SCSP and CD block tracks.** For audio and loading stalls. Each needs its own timestamp validation, as section 3 requires for any new producer.
+
+Per-scanline bus ownership and per-instruction DSP traces stay out of scope, as in section 10, unless a specific investigation needs them.
+
 ## Source references
 
 - [Profiler model, lifecycle and validation documentation](https://github.com/NoahSteam/RomHackingTools/blob/d22f0f0/SaturnExplorer/Docs/Codebase/Systems/Profiler.md)
