@@ -1,6 +1,6 @@
 # Timeline profiler step 0: clock and event semantics
 
-Working results for step 0 of [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). Step 0 is not complete. This page records what has been established, what it changes in the plan, and what is still open.
+Working results for step 0 of [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). Step 0 is not complete. This page records what has been established, what it changed in the plan, and what is still open.
 
 Baseline: repository `e7e5d24`, pinned Mednafen `783518d9f596fe2d363bd5c3904f9a02ec39c897` (1.32.1).
 
@@ -11,7 +11,7 @@ Baseline: repository `e7e5d24`, pinned Mednafen `783518d9f596fe2d363bd5c3904f9a0
 | Producer clock audit: SH-2, VDP1, SCU DMA, SCU DSP, frame rebase | Done for the cases below, by component tests on the real patched source |
 | VDP1 completion precision | Done. The uncertainty band in the plan is replaced by an exact rule |
 | Rebase clamp rules | Done. The plan's concern is narrower than stated, see "Frame rebase" |
-| RTE and its delay slot | Done. Recommendation: do not build the completion hook |
+| RTE and its delay slot | Done. Decided: no completion hook |
 | Terminations with no hook today | Listed. Each needs a new timeline fence |
 | SH-2 on-chip DMAC interval timing | Open |
 | Capture containing a clock or video-mode boundary | Open. Needs a whole machine |
@@ -122,7 +122,7 @@ Confirmed by execution: after the RTE dispatch the status register and stack poi
 
 In the test RTE cost 17 cycles and a register-only slot cost 1. A marker taken in the RTE op therefore precedes the true handler end by the slot's cost, which is one cycle for a register operation and more for a slot that touches memory.
 
-**Recommendation.** Keep the first milestone as the plan describes it, an RTE-observed marker labelled as preceding the slot, and do not build the second milestone's completion hook. It would put a test on the instruction path to recover a difference that is normally a few cycles. Exact handler ends remain a Hardware + functions result, where the flow tracker already waits for the slot. This still needs the whole-machine measurement the plan asks for if the decision is contested, but the size of the error no longer justifies the hook by itself.
+**Decision.** Hardware mode keeps the RTE-observed marker, labelled as preceding the slot, and no completion hook is built. It would put a test on the instruction path to recover a difference that is normally a few cycles. Exact handler ends remain a Hardware + functions result, where the flow tracker already waits for the slot.
 
 ## Terminations with no hook
 
@@ -139,14 +139,14 @@ Not yet examined: the SCU's forced early DMA completion path (`ForceDMAFinish`),
 
 ## What this changes in the plan
 
-Proposed edits, not yet applied to the plan. Items 2 and 4 change decisions the plan made and need agreement first:
+Applied to the plan, with the two decisions that changed earlier choices agreed on 2026-12-07:
 
-1. Section 3, timing table: fill in the clocks from the table above. The VDP1 swap-driven start and the swap marker must take `SetHBVB`'s event timestamp. The interrupt-factor DMA start takes `SH7095_mem_timestamp` and is labelled scheduler-observed.
-2. Section 3, VDP1: replace "display a clearly identified observed draw interval, including the scheduler uncertainty" with the decision above.
-3. Section 3, rebase: replace the clamp paragraph with the simpler rule, and drop the matching verification case in section 9.
-4. Section 5, interrupts: drop the second milestone unless a measurement argues for it.
-5. Section 5, VDP1 and DMA: the four terminations above are required new sites, not optional coverage.
-6. Section 5, DSP: record the decision above. A DSP span needs its own start and stop sites, since no existing hook reports either.
+1. Section 3, timing table: the clocks from the table above, including the event timestamp for the swap-driven start and the scheduler-observed label for an interrupt-factor DMA start.
+2. Section 3, VDP1 and DSP: spans run to emulated completion and are labelled exact (emulated). The uncertainty band is gone. (Agreed.)
+3. Section 3, rebase: the clamp paragraph is replaced by the record-at-the-transition rule, and section 9's clamp case by an exact-length case.
+4. Section 5, interrupts: the completion hook is not built. Hardware mode has the RTE-observed marker only, and exact handler ends are a Hardware + functions result. (Agreed.)
+5. Section 5, VDP1 and DMA: the four terminations above are required new sites.
+6. Section 5, DSP: start and stop are new sites, since no existing hook reports either.
 
 ## Open work
 
