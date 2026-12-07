@@ -16,8 +16,8 @@ Baseline: repository `e7e5d24`, pinned Mednafen `783518d9f596fe2d363bd5c3904f9a0
 | SH-2 on-chip DMAC interval timing | Open |
 | Capture containing a clock or video-mode boundary | Open. Needs a whole machine |
 | Per-frame event rates, and the defaults that depend on them | Open. Needs the V1 guest and game scenes on a machine that has them |
-| Record schema, field offsets and protocol encoding frozen | Open. Next after this page is reviewed |
-| Trigger and memory-overlay reservations (plan section 11) | Open. Decided with the schema |
+| Record schema, field offsets and protocol encoding frozen | Drafted in [ProfilerTimelineSchema.md](ProfilerTimelineSchema.md), awaiting review. Limits wait on event rates |
+| Trigger and memory-overlay reservations (plan section 11) | Reserved in the schema draft |
 
 ## Method
 

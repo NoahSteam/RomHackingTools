@@ -145,7 +145,7 @@ Extend `SeSyncCpuHook` with an independent timeline-function demand. Combine it 
 
 Recommended first version uses the existing v27 capability-gated opt-in extension pattern. Add `SE_LIVE_CAP_TIMELINE` and separate function-timeline support. Advertise only supported tracks. A client must read capabilities before sending new verbs. A connection without timeline opt-in receives the existing reply layout. If implementation changes unconditional reply framing, increase the protocol version instead.
 
-Freeze exact encoding before hooks land. Proposed names are provisional.
+Freeze exact encoding before hooks land. The draft encoding, lifecycle table and record schema are in [ProfilerTimelineSchema.md](ProfilerTimelineSchema.md); the names below are provisional until it is reviewed.
 
 | Operation | Contract |
 |---|---|
