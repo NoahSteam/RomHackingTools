@@ -66,13 +66,15 @@ The plan called for a draw interval drawn with scheduler uncertainty until a bet
 - **Emulated completion**, `T_end`: `lastts` when the END hook fires. This is when the emulated machine sets the end bit and raises the draw-end interrupt, so it is what the guest program observes and what decides whether a draw finished before a swap.
 - **Work-model end**, `t0 + W`: the start time plus every cycle debited for the draw.
 
-They are related exactly. With `c_end` the budget left when END is processed and `L` the budget discarded at the cap during the draw:
+They are related exactly. With `c_end` the budget left when END is processed and `L` the budget discarded at the cap for time elapsed after `t0`:
 
 ```
 t0 + W  =  T_end + (263 - c_end) - L
 ```
 
-The harness asserts this for an END-only table, for two sprites with every update on time, for the same table with every update 50 cycles late, and for a draw that crosses a frame rebase. `c_end` was always in 1..247, as the code requires (the 16-cycle fetch debit yields first when the budget runs out).
+`L` excludes credit for time before the start. This matters for a swap-driven start: `SetHBVB` calls `StartDrawing` and then `Update(event)` while `lastts` is still stale, so that first update adds the pre-start interval (69,900 cycles in the test) to the fresh seed and discards all of it. Counting that discard would put the right-hand side 69,900 short. With `t0` the event timestamp and the pre-start discard excluded, the relation holds for a swap start too (70,432 on both sides in the test).
+
+The harness asserts this for an END-only table, for a swap-driven start, for two sprites with every update on time, for the same table with every update 50 cycles late, and for a draw that crosses a frame rebase. `c_end` was always in 1..247, as the code requires (the 16-cycle fetch debit yields first when the budget runs out).
 
 Consequences:
 

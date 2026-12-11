@@ -145,7 +145,8 @@ sscpu_timestamp_t RunToEnd(sscpu_timestamp_t first, int late)
     return t;
 }
 
-// The relation the document states: with t0 the start, W every cycle debited and L the budget lost at the cap,
+// The relation the document states: with t0 the start, W every cycle debited and L the budget lost at the cap
+// for time elapsed after t0 (credit for time before the start is never the draw's),
 //   t0 + W  ==  T_end + (GRAN - c_end) - L
 // where T_end is VDP1's clock when the END hook fires and c_end the budget left at that moment.
 void CheckModel(const char* what, long long t0)
@@ -272,6 +273,16 @@ int main()
             Expect("start: that is 69,900 cycles before the event that caused it", 70000 - st->lastts, 69900);
         }
         Expect("after SetHBVB, lastts is the event timestamp (StartDrawing is followed by Update(event))", VDP1::lastts, 70000);
+        // SetHBVB calls StartDrawing() and then Update(event) with lastts still stale, so that first Update adds
+        // the 69,900 cycles that elapsed BEFORE the draw to the freshly seeded budget and discards all of them at
+        // the cap. That is not the draw's loss: L counts only budget discarded for time after t0. With L defined
+        // that way the relation holds for a swap start with t0 = the event timestamp. Counting the pre-start
+        // discard would put the right-hand side 69,900 short.
+        Expect("budget after the swap start's own Update: the full seed, no more", VDP1::CycleCounter <= GRAN ? 1 : 0, 1);
+        Expect("pre-start elapsed time discarded by that Update (not part of L)", 70000 - before, 69900);
+        gCapLoss = 0;
+        RunToEnd(70263, 0);
+        CheckModel("swap start, t0 = event timestamp", 70000);
     }
 
     std::printf("ENDR ends a draw with NO hook: the timeline needs a site of its own here\n");

@@ -141,11 +141,12 @@ A track is where a record is drawn. A producer is the state machine that emitted
 | 9, 10, 11 | SCU DMA level 0, 1, 2 | 9, 10, 11 | One per level |
 | 12 | SCU DSP | 12 | DSP |
 | 13, 14 | Master, slave on-chip DMAC | 13, 14 | One per CPU |
-| 15 | SCU interrupt delivery | 15 | SCU interrupt line |
+| 15 | SCU interrupt delivery to the master | 15 | SCU master delivery (`CheckDoMasterInt`) |
 | 16, 17 | Reserved: memory access, master and slave | 16, 17 | |
 | 18 | Reserved: counter samples | 18 | |
 | 19 to 21 | Reserved: 68000, SCSP, CD block | 19 to 21 | |
 | 22 | Reserved: trigger | 22 | |
+| 23 | Slave interrupt line | 23 | Slave IRL, driven directly by `SCU_SetHBVB` |
 
 Within one producer, ordinals increase by one per record in append order and end ticks do not decrease. Nothing is promised across producers.
 
@@ -178,9 +179,9 @@ records (recordBytes)
 | 40 | u64 | `recordCount` |
 | 48 | u64 | `recordBytes`, including extensions |
 | 56 | u64 | `totalLen` of the blob |
-| 64 | u64 | `runId`, the emulator run identity |
+| 64 | u64 | `runId`: chosen once per emulator process, kept across reconnects and state loads. 0 means unknown and never matches another capture |
 | 72 | u32 | `timelineId` at arming |
-| 76 | u32 | `patchId`, identifies the `apply.py` hook set |
+| 76 | u32 | `patchId`: a reproducible hash of the `apply.py` hook set the emulator was patched with. 0 means unknown and never matches |
 | 80 | u8 | `triggerKind` |
 | 81 | u8[3] | 0 |
 | 84 | u32 | `triggerFrameIndex`, `0xFFFFFFFF` when there is none |
@@ -226,36 +227,93 @@ Ticks are signed: a producer's frame-relative timestamp plus the frame's `startT
 
 `precision` values: 0 exact, 1 exact as emulated (VDP1 and DSP completion), 2 scheduler-observed, 3 inferred, 4 unknown.
 
-`flags`: 1 open at capture start (start is the capture start, precision unknown), 2 closed by capture end, 4 closed by reset or load, 8 closed for lack of space, 16 marker, 32 exception handler (function spans).
+`flags`: 1 open at capture start (start is the capture start, precision unknown), 2 closed by capture end, 4 closed by reset or load, 8 closed for lack of space, 16 marker, 32 exception handler (function spans), 64 closed by loss of observation.
 
-Extensions follow the base record directly and fill `extUnits * 8` bytes. Each is `u16 type, u16 length` and then `length` bytes, padded to 8. A reader skips types it does not know. The record byte budget counts them.
+Extensions follow the base record directly and fill `extUnits * 8` bytes. Each is `u16 type, u16 length`, then `length` payload bytes, then zero bytes up to the next multiple of 8 counted from the extension's first byte. `length` excludes the 4-byte envelope and the padding. A record carries at most one extension of each type, in ascending type order. A reader skips types it does not know, and reads only the payload fields it knows when `length` is larger than expected. The record byte budget counts extensions. Payload layouts are in section 8.
 
 ## 8. Record kinds
 
-| Kind | Name | Span or marker | `addr` | `arg` | Extensions |
+| Kind | Name | Span or marker | `addr` | `arg` | Extension |
 |---|---|---|---|---|---|
-| 1 | CpuState | span | PC at entry | 1 sleep, 2 standby, 3 bus stall, 4 powered off | |
-| 2 | ExceptionEntry | marker | handler PC | vector | 1: saved PC, SP, SR |
-| 3 | ExceptionReturn | marker, end precision inferred | popped PC | SP before the pop | |
-| 4 | Function | span | entry address | call-site PC | |
-| 5 | FunctionGap | span | 0 | 1 foreign callback, 2 stack overflow, 3 lost ownership | |
-| 6 | Vdp1Draw | span, `spanId` is the draw id | 0 | low byte end reason, next byte start cause, next byte bank | 2: command count, work cycles |
-| 7 | FramebufferSwap | marker | 0 | bank now displayed. `parentId` is the draw shown, when known | |
-| 8 | VBlank | marker | 0 | 1 in, 0 out | |
-| 9 | ScuDma | span | source | bytes requested | 3: destination, route, start cause, end reason, descriptor generation |
-| 10 | ScuDsp | span | start PC | low byte start cause, next byte stop reason | 4: instruction-work cycles |
-| 11 | Sh2Dmac | span | source | bytes requested | 3, with the channel |
-| 12 | ScuInterrupt | marker | 0 | source number and level | |
-| 13 | Reserved: MemoryAccess | marker | address | size and direction | 5: PC |
-| 14 | Reserved: Trigger | marker | | kind | |
-| 15 | Reserved: CounterSample | marker | | counter id | 6: value |
-| 16 | Reserved: Vdp1Command | span | command address | work cycles | |
+| 1 | CpuState | span | fetch pointer (`GSREG_RPC`) when the state was entered. The decode-stage PC is not maintained in the fast loop | state, below | none |
+| 2 | ExceptionEntry | marker | handler PC | vector number | 1, required |
+| 3 | ExceptionReturn | marker, precision inferred | popped PC | SP before the pop | none |
+| 4 | Function | span | entry address | call-site PC, 0 for an unknown root | none |
+| 5 | FunctionGap | span | 0 | reason, below | none |
+| 6 | Vdp1Draw | span, `spanId` is the draw id | 0 | packed, below | 2, required |
+| 7 | FramebufferSwap | marker | 0 | bank now displayed, 0 or 1. `parentId` is the draw shown, 0 when unknown | none |
+| 8 | VBlank | marker | 0 | 1 in, 0 out | none |
+| 9 | ScuDma | span, or a marker when rejected | source address | bytes requested | 3, required |
+| 10 | ScuDsp | span | DSP PC at start | packed, below | 4, required |
+| 11 | Sh2Dmac | span | source address | bytes requested | 3, required |
+| 12 | InterruptLine | marker | 0 | packed, below | none |
+| 13 to 16 | Reserved: MemoryAccess, Trigger, CounterSample, Vdp1Command | | | | opaque until built |
 
-End reasons. Vdp1Draw: 1 END command, 2 ENDR write, 3 invalid command, 4 restarted, 5 swap abort, 6 reset or load. ScuDma: 1 complete, 2 forced stop (register 0x60), 3 forced early completion, 4 reset or load, 5 rejected (a marker). ScuDsp stop: 1 END or ENDI, 2 control register, 3 pause, 4 reset or load.
+Unused bits of a packed `arg` are 0. A writer must set them to 0 and a reader must ignore them.
 
-Start causes. Vdp1Draw: 1 PTMR write, 2 frame-buffer swap. ScuDma: 1 enable write, 2 interrupt factor (start precision scheduler-observed). ScuDsp: 1 control register, 2 resume, 3 single step.
+### `arg` encodings
+
+| Kind | Bits | Field |
+|---|---|---|
+| CpuState | 0 to 7 | 1 sleep, 2 standby, 3 bus stall or external halt, 4 powered off |
+| FunctionGap | 0 to 7 | 1 foreign callback owner, 2 stack depth exceeded, 3 ownership lost (exception, reset, missing records) |
+| Vdp1Draw | 0 to 7 | end reason: 1 END command, 2 ENDR write, 3 invalid command, 4 restarted, 5 swap abort, 6 reset or load, 0 still open at seal |
+| | 8 to 15 | start cause: 1 PTMR write, 2 frame-buffer swap, 0 unknown (open at capture start) |
+| | 16 to 23 | frame buffer bank drawn to, 0 or 1 |
+| ScuDsp | 0 to 7 | start cause: 1 control register, 2 resume from pause, 3 single step, 0 unknown |
+| | 8 to 15 | stop reason: 1 END or ENDI, 2 control register, 3 pause, 4 reset or load, 0 still open at seal |
+| InterruptLine | 0 to 7 | SCU source number, the bit index in the SCU interrupt status register |
+| | 8 to 11 | level delivered to the CPU, 0 to 15 |
+| | 12 | 1 asserted, 0 cleared |
+
+### Extension payloads
+
+All fields are required. `length` is the payload size shown.
+
+Type 1, exception context, `length` 12, 2 units:
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | u32 | saved PC pushed on the stack |
+| 4 | u32 | SP after the push |
+| 8 | u32 | SR pushed on the stack |
+
+Type 2, VDP1 work, `length` 12, 2 units:
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | u32 | commands fetched during the draw |
+| 4 | u64 | command-work cycles debited during the draw |
+
+Type 3, DMA detail, `length` 16, 3 units:
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | u32 | destination address |
+| 4 | u8 | route: high nibble source bus, low nibble destination bus. 0 unknown, 1 A-bus, 2 B-bus, 3 CPU bus. 0 for Sh2Dmac |
+| 5 | u8 | start cause: 1 enable write, 2 interrupt factor (start precision scheduler-observed), 3 run condition met (Sh2Dmac), 0 unknown |
+| 6 | u8 | end reason: 1 complete, 2 forced stop (SCU register 0x60), 3 forced early completion, 4 reset or load, 5 rejected, 0 still open at seal |
+| 7 | u8 | channel: SCU level 0 to 2, or on-chip channel 0 or 1 |
+| 8 | u32 | descriptor generation, increasing per channel within the capture |
+| 12 | u32 | flags: 1 indirect descriptor |
+
+Type 4, DSP work, `length` 8, 2 units:
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | u64 | instruction-work cycles debited during the run |
+
+Worked example, a type 2 extension for 2 commands and 772 work cycles, 16 bytes:
+
+```
+02 00  0C 00  02 00 00 00  04 03 00 00 00 00 00 00
+```
 
 Hardware mode never writes a handler span. The client draws one from an ExceptionEntry and the ExceptionReturn it pairs with by PC and SP, and labels its end as before the delay slot. In Hardware + functions mode the handler is a Function span with the exception-handler flag and an exact end.
+
+### Function depth overflow
+
+The function stack holds 256 open spans per CPU, the same ceiling as the exporter's `SE_CALLSTACK_CAP`. A call that would exceed it does not push. Every open Function span on that CPU is closed at that tick with flag 64, and a FunctionGap with reason 2 opens. The gap ends at the next observed call, which starts a new stack from an unknown root.
 
 ## 9. Limits
 
@@ -264,20 +322,22 @@ Hardware mode never writes a handler span. The client draws one from an Exceptio
 | Record bytes | 64 MiB default and ceiling | Provisional, waits on event rates |
 | Frames | 60 default, 3600 ceiling | Provisional |
 | Frame descriptors | 64 bytes each, outside the record budget | Fixed |
-| Control reserve | 48 bytes x (256 function depth x 2 CPUs + 16 device spans) = 25,344 bytes, outside the record budget | Depth provisional |
+| Control reserve | Sized from the largest encoded record of each kind: 512 Function spans (256 x 2 CPUs) x 48 bytes, plus 16 other open spans x 72 bytes (48 base and a 3-unit extension) = 25,728 bytes, outside the record budget | Fixed with the kinds above |
 | Chunk | 1 MiB | Fixed |
 | Client allocation | Blob plus indices at most 4x the blob | Provisional |
 
 ## 10. Tests owed with the implementation
 
 - Size and offset checks for every table here, in C and in C++, plus a round trip through explicit serialization.
+- Pinned wire bytes for one record of every implemented kind with its extension, including the worked example in section 8.
+- Function depth 257 closes the stack with flag 64 and opens a gap; the next call reseeds.
 - A blob with an unknown kind, an unknown extension and a larger `frameDescLen` parses, and the unknown parts are skipped.
 - Each row of the lifecycle table, including Begin against an unacknowledged generation.
 - A Read at every boundary: offset 0, last byte, past the end, before Ready, wrong capture.
 - A v27 client that never sends `TLN` receives byte-identical replies.
 
-## Open questions for review
+## Decided in review
 
-1. Is 256 the right function-depth ceiling for the control reserve? The existing call-stack block carries 64 frames.
-2. Should `ScuInterrupt` be in the first version? It is one marker per delivery and the V1 guest reaches about 13,500 slave interrupts in a frame.
-3. `runId` and `patchId` do not exist yet. Either they are added in step 1 or the fields stay 0.
+1. Function depth is 256 per CPU, matching `SE_CALLSTACK_CAP`. Overflow behaviour is in section 8.
+2. Interrupt-line markers are in the first version on their own tracks (15 and 23), selectable through `trackMask`. Whether they are in the default mask is decided by the event-rate measurement. The master delivery stream and the slave IRL stream are different paths and are measured separately; the V1 guest's 13,500 per frame is a slave exception count, not a master delivery rate.
+3. `runId` and `patchId` are added in step 1, with 0 reserved for unknown.
