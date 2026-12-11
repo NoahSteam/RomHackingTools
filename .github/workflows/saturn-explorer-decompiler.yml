@@ -24,12 +24,8 @@ on:
       - 'SaturnExplorer/**'
       - '.github/workflows/saturn-explorer-decompiler.yml'
       - '.github/scripts/**'
-  pull_request:
-    branches: [master]
-    paths:
-      - 'SaturnExplorer/**'
-      - '.github/workflows/saturn-explorer-decompiler.yml'
-      - '.github/scripts/**'
+  # No pull_request trigger on purpose: a PR push does not build. Checks run on the push to master after a
+  # merge, and on demand through workflow_dispatch (Actions tab, or `gh workflow run` on any branch).
   # Scheduled workflows run on the default branch only, so the nightly starts once this file is
   # on master. 02:37 UTC: off the hour, when the shared runners are busiest.
   schedule:
