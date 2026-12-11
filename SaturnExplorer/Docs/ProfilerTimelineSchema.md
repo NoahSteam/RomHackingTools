@@ -187,7 +187,9 @@ records (recordBytes)
 | 84 | u32 | `triggerFrameIndex`, `0xFFFFFFFF` when there is none |
 | 88 | i64 | `triggerTick` |
 | 96 | u32 | `crc32` (IEEE) of the whole blob with this field as 0 |
-| 100 | u8[28] | 0 |
+| 100 | i32[2] | `cpuCarryIn`, master then slave: the CPU's frame-relative timestamp at arming. 0 for a powered-off slave |
+| 108 | i32[2] | `cpuCarryOut`, master then slave: the CPU's timestamp minus `end_ts` at the final frame close. 0 for a powered-off slave or a capture sealed on a partial frame |
+| 116 | u8[12] | 0 |
 
 ### Frame descriptor, 64 bytes
 
@@ -223,7 +225,17 @@ Seconds for a frame are `lengthCycles * clockDivisor / masterClockHz`. `startTic
 | 40 | u32 | `addr` |
 | 44 | u32 | `arg` |
 
-Ticks are signed: a producer's frame-relative timestamp plus the frame's `startTick`. A CPU may carry a negative remainder into frame 0, and a seeded span has no known start.
+Ticks are a producer's frame-relative timestamp plus the frame's `startTick`. The type is signed so that the conversion can be checked, but every stored tick lies in the capture range, defined next.
+
+### Capture range and frame assignment
+
+- The capture range is `[0, captureEnd]`, where `captureEnd` is `startTick + lengthCycles` of the last descriptor. With no descriptor it is 0.
+- Frame n owns the half-open range `[startTick_n, startTick_n + lengthCycles_n)`. A tick exactly on a boundary between two frames belongs to the later one. The single exception is `captureEnd`, which belongs to the last descriptor, so no record refers to a descriptor that does not exist.
+- `frameIndex` is the frame that owns `endTick` under that rule. A marker uses the same rule. With no descriptor `frameIndex` is `0xFFFFFFFF`.
+- A span is never split at an interior frame boundary. One record covers it, whatever number of frames it crosses.
+- A span already open when recording starts is written with `startTick` 0 and flag 1. A span still open at seal is written with `endTick` equal to `captureEnd`, flag 2 and its end reason 0.
+- A CPU's clock can be past a frame boundary when the frame closes, because its last step overshot. At an interior boundary nothing is done: the step's time is in the next frame. At `captureEnd` the interval in progress is clipped to `captureEnd` with flag 2, and the overshoot is reported in the header as `cpuCarryOut`. At the start, a CPU whose clock is already past 0 at arming spent that time on a step begun before the capture. It is reported as `cpuCarryIn`, and that CPU's first observed transition cannot be earlier than it.
+- A transition reported with a timestamp past `captureEnd` is clipped to `captureEnd` with flag 2. Device events cannot be, since the final `ForceEventUpdates` runs them at the boundary, but a CPU hook inside an overshooting step can.
 
 `precision` values: 0 exact, 1 exact as emulated (VDP1 and DSP completion), 2 scheduler-observed, 3 inferred, 4 unknown.
 
@@ -330,6 +342,7 @@ The function stack holds 256 open spans per CPU, the same ceiling as the exporte
 
 - Size and offset checks for every table here, in C and in C++, plus a round trip through explicit serialization.
 - Pinned wire bytes for one record of every implemented kind with its extension, including the worked example in section 8.
+- Frame assignment: a one-frame capture that ends with a CPU asleep (one CpuState record, `endTick` equal to `captureEnd`, `frameIndex` 0, flag 2); a marker exactly on an interior boundary (owned by the later frame); a marker exactly at `captureEnd` (owned by the last frame); a slave step overshooting the final boundary (clipped, `cpuCarryOut` set); a capture with zero frames.
 - Function depth 257 closes the stack with flag 64 and opens a gap; the next call reseeds.
 - A blob with an unknown kind, an unknown extension and a larger `frameDescLen` parses, and the unknown parts are skipped.
 - Each row of the lifecycle table, including Begin against an unacknowledged generation.
