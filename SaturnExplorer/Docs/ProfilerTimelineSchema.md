@@ -274,9 +274,17 @@ Unused bits of a packed `arg` are 0. A writer must set them to 0 and a reader mu
 | | 16 to 23 | frame buffer bank drawn to, 0 or 1 |
 | ScuDsp | 0 to 7 | start cause: 1 control register, 2 resume from pause, 3 single step, 0 unknown |
 | | 8 to 15 | stop reason: 1 END or ENDI, 2 control register, 3 pause, 4 reset or load, 0 still open at seal |
-| InterruptLine | 0 to 7 | SCU source number, the bit index in the SCU interrupt status register |
-| | 8 to 11 | level delivered to the CPU, 0 to 15 |
-| | 12 | 1 asserted, 0 cleared |
+| InterruptLine | 0 to 7 | source: on track 15 the bit position `CheckDoMasterInt` selected in the SCU pending word, 0 to 31 (16 and up are external). On track 23 always `0xFF`, no source |
+| | 8 to 11 | new level on the CPU's IRL input, 0 to 15 |
+| | 12 | 1 when the new level is non-zero |
+| | 16 to 19 | previous level |
+| | 20 | track 23 only: HBlank input |
+| | 21 | track 23 only: VBlank input |
+
+The two interrupt-line tracks come from different code and mean different things.
+
+- Track 15, master delivery. One marker each time `CheckDoMasterInt` selects a pending source and raises the master's level. It only runs with the level at 0, so the previous level is always 0 and bit 12 is always 1. The level dropping back when the CPU acknowledges is not a record; acceptance is the ExceptionEntry on the master's interrupt track.
+- Track 23, slave line. `SCU_SetHBVB` sets the slave's level directly from blanking state, `((VB | HB) << 1) | (VB << 2)`, with no SCU source bit involved: 2 for HBlank alone, 6 in VBlank, 0 for neither. One marker is written only when the level changes, including a change between two non-zero levels (2 to 6 entering VBlank during HBlank, 6 to 2 leaving it), which is a single marker carrying both levels. A call that leaves the level unchanged writes nothing.
 
 ### Extension payloads
 
@@ -343,6 +351,7 @@ The function stack holds 256 open spans per CPU, the same ceiling as the exporte
 - Size and offset checks for every table here, in C and in C++, plus a round trip through explicit serialization.
 - Pinned wire bytes for one record of every implemented kind with its extension, including the worked example in section 8.
 - Frame assignment: a one-frame capture that ends with a CPU asleep (one CpuState record, `endTick` equal to `captureEnd`, `frameIndex` 0, flag 2); a marker exactly on an interior boundary (owned by the later frame); a marker exactly at `captureEnd` (owned by the last frame); a slave step overshooting the final boundary (clipped, `cpuCarryOut` set); a capture with zero frames.
+- Slave interrupt line: HBlank alone (0 to 2), VBlank (to 6), a non-zero to non-zero change (one marker, both levels), clear (to 0), and an unchanged level (no marker). Every slave marker has source `0xFF`.
 - Function depth 257 closes the stack with flag 64 and opens a gap; the next call reseeds.
 - A blob with an unknown kind, an unknown extension and a larger `frameDescLen` parses, and the unknown parts are skipped.
 - Each row of the lifecycle table, including Begin against an unacknowledged generation.
