@@ -14,8 +14,8 @@ Baseline: repository `e7e5d24`, pinned Mednafen `783518d9f596fe2d363bd5c3904f9a0
 | RTE and its delay slot | Done. Decided: no completion hook |
 | Terminations with no hook today | Listed. Each needs a new timeline fence |
 | SH-2 on-chip DMAC interval timing | Open |
-| Capture containing a clock or video-mode boundary | Open. Needs a whole machine |
-| Per-frame event rates, and the defaults that depend on them | Open. Needs the V1 guest and game scenes on a machine that has them |
+| Capture containing a clock or video-mode boundary | Observed on a whole machine, see "Event rates". Not yet a timeline capture, since there is no recorder |
+| Per-frame event rates, and the defaults that depend on them | Hardware mode measured, see "Event rates". Function-call rates pending |
 | Record schema, field offsets and protocol encoding frozen | Drafted in [ProfilerTimelineSchema.md](ProfilerTimelineSchema.md), awaiting review. Limits wait on event rates |
 | Trigger and memory-overlay reservations (plan section 11) | Reserved in the schema draft |
 
@@ -150,6 +150,41 @@ The existing sites do not report these. A timeline that pairs starts with ends n
 
 Not yet examined: the SCU's forced early DMA completion path (`ForceDMAFinish`), VDP1 and SCU reset, and state load.
 
+## Event rates
+
+Measured on a whole machine: Windows 11, Mednafen patched from `64c2257` (debugger build), a headless recorder on the live driver API draining the hardware event log and the perf records every frame. All log sources armed, no records lost. Counts include the log's SUPPRESSED remainders, so they are not limited by its 64-per-source cap. Games ran from power-on with no input. Dragon Force was not available; Virtua Fighter 2 and Christmas NiGHTS were used.
+
+Per frame, median / 95th percentile / maximum:
+
+| Scene | Master exceptions | Slave exceptions | VDP1 events | SCU DMA starts | SCU deliveries to master | All log records |
+|---|---|---|---|---|---|---|
+| V1 guest, phases 0 to 3 and 10 to 13 | 1 | 0 | 1 | 0 | 1 | 6 |
+| V1 guest, phases 4 to 8 (VDP1, DMA) | 1 | 0 | 1 to 3 | 0 to 1 | 1 | 8 to 10 |
+| V1 guest, phase 9 (slave on) | 1 | 13,508 | 1 | 0 | 1 | 13,514 |
+| Virtua Fighter 2, about 8,300 frames | 6 / 19 / 22 | 0 | 3 / 3 / 4 | 0 / 453 / 554 | 6 / 19 / 22 | 93 / 571 / 607 |
+| Virtua Fighter 2, 3D stretch (frames 6014 to 8307) | 7 / - / 22 | 0 | 3 | about 300 / 540 / 554 | 7 / - / 22 | about 350 / - / 600 |
+| Christmas NiGHTS, quiet screen (frames 1812 to 7179) | 4 | 0 | 3 | 3 / - / 4 | 4 | 30 / - / 32 |
+
+The V1 guest is identical every frame within a phase. Its phase 9 slave exceptions were all vector 0x43 at level 6 in the sampled records. The Virtua Fighter 2 DMA starts are indirect chains, one start per table entry. NiGHTS reached 659 records in one frame during boot.
+
+What this says about Hardware mode:
+
+- A log record count is an upper bound on timeline records for the same events, since a DMA or draw is one span where the log has a start and an end. CPU state intervals are not in the log and are not counted here; after coalescing they are bounded by the exception count plus a few per frame.
+- The busiest game frame is about 600 records. At 72 bytes each (a base record and the largest extension) that is 43 KiB per frame, 2.6 MiB for 60 frames.
+- The V1 guest's phase 9 is the worst case found: 13,514 records per frame, all 48-byte exception entries plus their returns. Counting two records per exception, 60 frames need about 74 MiB, over the 64 MiB budget. With entries only it is 37 MiB.
+- So 60 frames and 64 MiB are comfortable for games in Hardware mode, by a factor of about 25, and an interrupt storm like phase 9 ends in BufferFull after roughly 50 frames. That is the intended behaviour for a pathological case and does not justify a larger default.
+
+Clock changes observed (SMPC CKCHG352), frame length in cycles from the perf record:
+
+| Game | Frame | Lengths |
+|---|---|---|
+| Virtua Fighter 2 | 680 | 449,204, then 527,748 for one frame, 449,204 for two, then 477,876 |
+| Christmas NiGHTS | 688 | 449,198, then 722,489 for one frame, 449,204 for two, then 477,871 |
+
+The change takes several frames and includes one frame far longer than its neighbours. A capture across it therefore needs the per-frame divisor and length the schema's frame descriptor already carries, and the plan's rule that frame length never serves as a slow-frame signal is confirmed.
+
+Function-call rates need a counter. `se_mednafen_glue.c` now counts completed calls, returns, traps, exception returns and jumps per CPU where the shadow stack applies them, and writes one CSV line per frame when the emulator is started with `SE_TIMELINE_RATE_CSV` naming a file. The counts are only non-zero while the per-instruction hook runs (the Functions profiler on). It is a measurement aid and goes when the recorder lands. Results pending.
+
 ## What this changes in the plan
 
 Applied to the plan, with the two decisions that changed earlier choices agreed on 2026-12-07:
@@ -165,6 +200,6 @@ Applied to the plan, with the two decisions that changed earlier choices agreed 
 
 - **DSP.** The manual single-step bit and a stop with a pending program-RAM DMA.
 - **SH-2 on-chip DMAC.** Interval timing at the recalc hook.
-- **Event rates.** Interrupts, calls and device events per frame in the V1 guest and two game scenes. The existing log caps each source at 64 records per frame, so it cannot supply these counts directly; its suppressed-count record can for sources it covers. Call counts need a counter that does not exist yet. This decides the frame default per mode and the byte budget.
-- **Whole machine.** One capture containing master and slave events, a delayed VDP1 completion, a multi-frame draw and a clock or video-mode boundary.
+- **Function-call rates.** Run the three scenes with the Functions profiler on and `SE_TIMELINE_RATE_CSV` set. This decides the Hardware + functions frame default.
+- **Whole-machine capture.** Master and slave events, a delayed VDP1 completion, a multi-frame draw and the clock change above in one timeline capture. Needs the recorder, so it moves to step 6's verification.
 - **Freeze.** Capture lifecycle, record schema with field offsets, protocol encoding including the chunk reply, and the reservations for triggers and the memory overlay.
