@@ -55,7 +55,8 @@ event_list_entry events[SS_EVENT__COUNT];
 void SS_SetEventNT(event_list_entry*, const sscpu_timestamp_t) {}
 void SS_SetPhysMemMap(uint32, uint32, uint16*, uint32, bool) {}
 void SCU_SetInt(unsigned, bool) {}
-bool SCU_CheckVDP1HaltKludge(void) { return false; }
+static bool gDmaHold;   // a C-bus to VDP1 DMA is holding VDP1: Update() throws its budget away
+bool SCU_CheckVDP1HaltKludge(void) { return gDmaHold; }
 namespace VDP2 { sscpu_timestamp_t Update(sscpu_timestamp_t t) { return t; } }
 namespace VDP1
 {
@@ -94,6 +95,8 @@ enum { GRAN = 263 };   // VDP1_UpdateTimingGran: the budget StartDrawing seeds a
 // Budget Update() threw away at its cap, summed. Computed here from the state before each call, because no hook
 // reports it; a timeline producer that wants the work-model end needs this figure from a hook of its own.
 long long gCapLoss;
+// Budget the CPU-access slowdown paths debit outside the command-work counter. No hook or counter reports it.
+long long gSlowdown;
 sscpu_timestamp_t Upd(sscpu_timestamp_t ts)
 {
     const long long before = VDP1::CycleCounter, cycles = ts - VDP1::lastts;
@@ -110,6 +113,8 @@ void Fresh()
     SH7095_mem_timestamp = 0;
     gSeen.clear();
     gCapLoss = 0;
+    gSlowdown = 0;
+    gDmaHold = false;
     SeSsHwEvMask = SE_HWEV_EN_VDP1;
 }
 void Cmd(unsigned n, uint16 w0) { VDP1::VRAM[n * 16] = w0; }
@@ -145,9 +150,12 @@ sscpu_timestamp_t RunToEnd(sscpu_timestamp_t first, int late)
     return t;
 }
 
-// The relation the document states: with t0 the start, W every cycle debited and L the budget lost at the cap
-// for time elapsed after t0 (credit for time before the start is never the draw's),
-//   t0 + W  ==  T_end + (GRAN - c_end) - L
+// The relation the document states. With t0 the start, W every cycle debited as command work, L the budget lost at
+// the cap for time elapsed after t0 (credit for time before the start is never the draw's), H the budget discarded
+// while a DMA held VDP1, and S the budget debited by the CPU-access slowdown,
+//   t0 + W  ==  T_end + (GRAN - c_end) - L - H - S
+// It is budget conservation, so it holds only where the budget is a running balance: not in instant-draw mode,
+// which replaces the budget outright.
 // where T_end is VDP1's clock when the END hook fires and c_end the budget left at that moment.
 void CheckModel(const char* what, long long t0)
 {
@@ -157,8 +165,9 @@ void CheckModel(const char* what, long long t0)
     Expect(nm, e != nullptr, 1);
     if (!e) return;
     const long long W = (long long)SeSsPerfC[SE_PERF_VDP1_WORK_CYCLES];
-    std::snprintf(nm, sizeof nm, "%s: work-model end t0 + W equals T_end + (263 - c_end) - cap loss", what);
-    Expect(nm, e->lastts + (GRAN - e->cycleCounter) - gCapLoss, t0 + W);
+    const long long H = (long long)SeSsPerfC[SE_PERF_VDP1_DMA_DISCARDED];
+    std::snprintf(nm, sizeof nm, "%s: work-model end t0 + W equals T_end + (263 - c_end) - L - H - S", what);
+    Expect(nm, e->lastts + (GRAN - e->cycleCounter) - gCapLoss - H - gSlowdown, t0 + W);
     // END is acted on only with budget left: the fetch debit yields first when it runs out.
     std::snprintf(nm, sizeof nm, "%s: budget left at the END command", what);
     ExpectRange(nm, e->cycleCounter, 1, GRAN - 16);
@@ -225,6 +234,50 @@ int main()
         const sscpu_timestamp_t tEnd = RunToEnd(5001, 50);
         CheckModel("two sprites, late Updates", 5000);
         std::printf("       (T_end = %d, cap loss = %lld)\n", (int)tEnd, gCapLoss);
+    }
+
+    std::printf("a DMA holds VDP1 for one Update: the discarded budget is a term of its own, H\n");
+    Fresh();
+    Cmd(0, SPRITE); Cmd(1, SPRITE); Cmd(2, END);
+    StartAt(5000);
+    {
+        gDmaHold = true;
+        Upd(5001);                                 // 263 + 1, capped to 263 (L = 1), then all 263 thrown away
+        gDmaHold = false;
+        Expect("budget discarded by the hold, H", SeSsPerfC[SE_PERF_VDP1_DMA_DISCARDED], 263);
+        Expect("no work was done while held", SeSsPerfC[SE_PERF_VDP1_WORK_CYCLES], 0);
+        const sscpu_timestamp_t tEnd = RunToEnd(5264, 0);
+        CheckModel("two sprites, one held Update", 5000);
+        // Without H the right-hand side is 263 too large: the identity must fail if the term is ignored.
+        const Seen* e = Find(SE_HWEV_K_VDP1_DRAW_END);
+        if (e) Expect("the same sum without H overshoots by exactly H",
+                      e->lastts + (GRAN - e->cycleCounter) - gCapLoss - (5000 + (long long)SeSsPerfC[SE_PERF_VDP1_WORK_CYCLES]), 263);
+        std::printf("       (T_end = %d: the elapsed draw includes the DMA wait, the command work does not)\n", (int)tEnd);
+    }
+
+    std::printf("CPU access during a draw (slowdown hack on): the debit is outside command work, a term of its own, S\n");
+    Fresh();
+    Cmd(0, SPRITE); Cmd(1, SPRITE); Cmd(2, END);
+    StartAt(5000);
+    {
+        ss_horrible_hacks = HORRIBLEHACK_VDP1RWDRAWSLOWDOWN;
+        const sscpu_timestamp_t nt = Upd(5001);
+        Expect("still drawing at the accesses", VDP1::DrawingActive ? 1 : 0, 1);
+        const long long workBefore = (long long)SeSsPerfC[SE_PERF_VDP1_WORK_CYCLES];
+        int c = VDP1::CycleCounter;
+        VDP1::Write_CheckDrawSlowdown(0x05C00000, 5100);   // VRAM write: up to 25 cycles
+        Expect("a VRAM write debits 25", c - VDP1::CycleCounter, 25);
+        gSlowdown += c - VDP1::CycleCounter;
+        c = VDP1::CycleCounter;
+        VDP1::Read_CheckDrawSlowdown(0x05C80000, 5120);    // frame-buffer read: 44, limited to the 20 cycles since
+        Expect("a frame-buffer read 20 cycles later debits 20", c - VDP1::CycleCounter, 20);
+        gSlowdown += c - VDP1::CycleCounter;
+        Expect("the work counter does not see either debit", (long long)SeSsPerfC[SE_PERF_VDP1_WORK_CYCLES], workBefore);
+        RunToEnd(nt, 0);
+        CheckModel("two sprites, two CPU accesses", 5000);
+        const Seen* e = Find(SE_HWEV_K_VDP1_DRAW_END);
+        if (e) Expect("the same sum without S overshoots by exactly S",
+                      e->lastts + (GRAN - e->cycleCounter) - gCapLoss - (5000 + (long long)SeSsPerfC[SE_PERF_VDP1_WORK_CYCLES]), 45);
     }
 
     std::printf("a draw that crosses the frame rebase: AdjustTS shifts lastts linearly, nothing is clamped\n");

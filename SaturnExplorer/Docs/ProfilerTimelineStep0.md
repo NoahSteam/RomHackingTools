@@ -66,22 +66,33 @@ The plan called for a draw interval drawn with scheduler uncertainty until a bet
 - **Emulated completion**, `T_end`: `lastts` when the END hook fires. This is when the emulated machine sets the end bit and raises the draw-end interrupt, so it is what the guest program observes and what decides whether a draw finished before a swap.
 - **Work-model end**, `t0 + W`: the start time plus every cycle debited for the draw.
 
-They are related exactly. With `c_end` the budget left when END is processed and `L` the budget discarded at the cap for time elapsed after `t0`:
+They are related exactly, by conservation of the budget. With `c_end` the budget left when END is processed:
 
 ```
-t0 + W  =  T_end + (263 - c_end) - L
+t0 + W  =  T_end + (263 - c_end) - L - H - S
 ```
+
+| Term | Meaning | Reported today |
+|---|---|---|
+| `W` | Command-work cycles debited | Yes, the work counter |
+| `L` | Budget discarded at the 263 cap for time elapsed after `t0` | No |
+| `H` | Positive budget discarded by an update while a C-bus to VDP1 DMA holds VDP1 (`SCU_CheckVDP1HaltKludge`) | Yes, the DMA-discarded counter |
+| `S` | Budget debited by `Write_CheckDrawSlowdown` and `Read_CheckDrawSlowdown` when the CPU touches VDP1 during a draw. Only with the per-game slowdown hack flag | No |
+
+The relation does not apply in instant-draw mode (`HORRIBLEHACK_VDP1INSTANT`), which replaces the budget outright instead of keeping a balance. That mode is not covered by the spike beyond the existing counter test.
 
 `L` excludes credit for time before the start. This matters for a swap-driven start: `SetHBVB` calls `StartDrawing` and then `Update(event)` while `lastts` is still stale, so that first update adds the pre-start interval (69,900 cycles in the test) to the fresh seed and discards all of it. Counting that discard would put the right-hand side 69,900 short. With `t0` the event timestamp and the pre-start discard excluded, the relation holds for a swap start too (70,432 on both sides in the test).
 
-The harness asserts this for an END-only table, for a swap-driven start, for two sprites with every update on time, for the same table with every update 50 cycles late, and for a draw that crosses a frame rebase. `c_end` was always in 1..247, as the code requires (the 16-cycle fetch debit yields first when the budget runs out).
+A held update shows why the terms matter. Two sprites started at 5000 with one update held by a DMA finished 263 cycles later than without the hold, and the sum without `H` overshot `t0 + W` (5848) by exactly 263. Two CPU accesses with the slowdown flag set debited 25 and 20 cycles that the work counter never saw, and the sum without `S` overshot by exactly 45. So an elapsed draw includes DMA waiting and access slowdown, while command work excludes both.
+
+The harness asserts this for an END-only table, for a swap-driven start, for a held update, for CPU-access slowdown, for two sprites with every update on time, for the same table with every update 50 cycles late, and for a draw that crosses a frame rebase. `c_end` was always in 1..247, as the code requires (the 16-cycle fetch debit yields first when the budget runs out).
 
 Consequences:
 
-- Emulated completion leads the work-model end by `263 - c_end - L`, between 16 and 262 cycles when no budget is lost. In the two-sprite test the lead was 15 on-time (one cycle lost at the first update) and 221 with late updates.
+- With no hold and no slowdown, emulated completion leads the work-model end by `263 - c_end - L`, between 16 and 262 cycles when no budget is lost. A hold or slowdown moves emulated completion later by `H + S`, without limit. In the two-sprite test the lead was 15 on-time (one cycle lost at the first update) and 221 with late updates.
 - The lead depends on scheduling, not on the draw. The late-update run finished 206 cycles sooner than the on-time one, because the on-time run reached a budget of exactly 0 and waited a whole quantum.
 
-**Decision.** The timeline draws a VDP1 span from the start clock to emulated completion and labels it exact (emulated). That is the time the guest can observe, and it is the quantity the question "did the draw finish before the swap" is about. Command-work cycles stay a span detail, as the plan already says. The work-model end is not drawn. If it is ever wanted, the producer needs `c_end` (available at the END site) and `L`, which no hook reports today.
+**Decision.** The timeline draws a VDP1 span from the start clock to emulated completion and labels it exact (emulated). That is the time the guest can observe, and it is the quantity the question "did the draw finish before the swap" is about. Command-work cycles stay a span detail, as the plan already says. The work-model end is not drawn. If it is ever wanted, the producer needs `c_end` (available at the END site), `H` (counted today), and `L` and `S`, which no hook reports today.
 
 ## SCU DSP
 
