@@ -1775,6 +1775,13 @@ if(BUILD_TESTING)
                              ${SE_MEDNAFEN_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/bus_component_test ${SE_CXX_FOR_HOOKTEST}
                              --only f8_bus --skip-if-missing)
             set_tests_properties(SaturnExplorerMednafenBusComponent PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+            # Timeline profiler step 0: the producer clocks at the existing hook sites, on the real patched vdp1.cpp
+            # and ss.cpp (Docs/ProfilerTimelineStep0.md). Skipped, like the one above, without a checkout.
+            add_test(NAME SaturnExplorerMednafenTimelineSpike
+                     COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/Integration/Mednafen/check_component.py
+                             ${SE_MEDNAFEN_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/timeline_spike_test ${SE_CXX_FOR_HOOKTEST}
+                             --only tl_vdp1 --only tl_sh2 --only tl_dsp --skip-if-missing)
+            set_tests_properties(SaturnExplorerMednafenTimelineSpike PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
         endif()
         # apply.py's line endings: apply/--revert byte-exact on an LF and a CRLF tree, no CR added to LF, with
         # Windows' text-mode newline translation simulated (so the Windows bug is caught on Linux).

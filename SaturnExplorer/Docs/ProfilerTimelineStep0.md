@@ -1,0 +1,170 @@
+# Timeline profiler step 0: clock and event semantics
+
+Working results for step 0 of [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). Step 0 is not complete. This page records what has been established, what it changed in the plan, and what is still open.
+
+Baseline: repository `e7e5d24`, pinned Mednafen `783518d9f596fe2d363bd5c3904f9a02ec39c897` (1.32.1).
+
+## Status
+
+| Step 0 item | State |
+|---|---|
+| Producer clock audit: SH-2, VDP1, SCU DMA, SCU DSP, frame rebase | Done for the cases below, by component tests on the real patched source |
+| VDP1 completion precision | Done. The uncertainty band in the plan is replaced by an exact rule |
+| Rebase clamp rules | Done. The plan's concern is narrower than stated, see "Frame rebase" |
+| RTE and its delay slot | Done. Decided: no completion hook |
+| Terminations with no hook today | Listed. Each needs a new timeline fence |
+| SH-2 on-chip DMAC interval timing | Open |
+| Capture containing a clock or video-mode boundary | Open. Needs a whole machine |
+| Per-frame event rates, and the defaults that depend on them | Open. Needs the V1 guest and game scenes on a machine that has them |
+| Record schema, field offsets and protocol encoding frozen | Drafted in [ProfilerTimelineSchema.md](ProfilerTimelineSchema.md), awaiting review. Limits wait on event rates |
+| Trigger and memory-overlay reservations (plan section 11) | Reserved in the schema draft |
+
+## Method
+
+`Integration/Mednafen/component/timeline_spike_harness.cpp` includes the patched `vdp1.cpp` and `ss.cpp` themselves, as the existing component harnesses do. A third program links the emulator's own `scu_dsp_*.cpp` so that real DSP programs run. It adds no hook. The hardware-event hooks `apply.py` already injects are used as observation points: when one fires, the harness reads the producer's own clock from the emulator's state (`VDP1::lastts`, `VDP1::CycleCounter`, `CPU[n].timestamp`, `SH7095_mem_timestamp`, `SCU_DMA_TimeCounter`, each level's `FinishTime`, `DSP.LastTS`, `DSP.CycleCounter`). Every figure in the tables below is an assertion in that file.
+
+Run it with a pinned checkout that has been through `./configure` (the harnesses need `include/config.h`):
+
+```
+python3 Integration/Mednafen/check_component.py <mednafen root> <scratch dir> --only tl_vdp1 --only tl_sh2 --only tl_dsp
+```
+
+It is also the CTest `SaturnExplorerMednafenTimelineSpike`, skipped when there is no checkout. All three programs pass at the baseline above (Linux, g++ 13).
+
+Limits of the method. The devices around each unit are stubbed, so these are statements about one unit's arithmetic, driven the way the scheduler drives it. Nothing here ran a whole machine, a BIOS or a game. Where a statement comes from reading the source and is not asserted by the harness, it is marked "read, not tested".
+
+## Timing table
+
+"Hook" means the existing hardware-event site. "Exact" means equal to the emulator's own modelled time for that transition, not to real hardware.
+
+| Transition | Clock to record | Relation to the hook call | Precision |
+|---|---|---|---|
+| SH-2 exception entry, master | `CPU[0].timestamp` at the hook | Inside the step. In the test the step ran 5000 to 5020 and the hook saw 5006 | Exact |
+| SH-2 exception entry, slave | `CPU[1].timestamp` at the hook | Inside the slave's own step (9000 to 9025, hook at 9006) | Exact |
+| SH-2 sleep step | `timestamp` before and after the 3-cycle add | 100 consecutive idle steps advanced the clock by exactly 300, each by 3, with no gap | Exact, and adjacent steps coalesce |
+| RTE | `timestamp` at an RTE-op site | The slot instruction runs in the next dispatch. RTE cost 17 cycles, a register-only slot 1 | Exact for the marker. Precedes the handler's true end by the slot |
+| VDP1 draw start, PTMR write | `VDP1::lastts` at the hook | Equal to `SH7095_mem_timestamp`, the bus time of the write | Exact |
+| VDP1 draw start, frame-buffer swap | The `event_timestamp` argument of `SetHBVB` | `lastts` at the hook is the previous `Update`, 69,900 cycles early in the test | Exact, but only from the event argument |
+| VDP1 frame-buffer swap | The same `event_timestamp` | As above | Exact, from the event argument |
+| VDP1 draw end, END command | `VDP1::lastts` at the hook | Equal to the timestamp of the `Update` in which it ended | Exact as emulated completion, see below |
+| SCU DMA start, enable write | `SCU_DMA_TimeCounter` at the hook | Equal to `SH7095_mem_timestamp` | Exact |
+| SCU DMA start, interrupt factor | `SH7095_mem_timestamp` at the hook | `SCU_DMA_TimeCounter` is the last update, 50 cycles behind in the test and at most one DMA granule (127) behind | Scheduler-observed, within 127 cycles plus one instruction |
+| SCU DMA end | The level's `FinishTime` at the hook | The hook fires in the update called at exactly `FinishTime` | Exact |
+| SCU DSP start, stop, pause, resume by the control register | `DSP.LastTS` after the write's own update | Equal to the bus time of the write | Exact |
+| SCU DSP END instruction | `DSP.LastTS` when `SCU_UpdateDSP` finds it stopped | Equal to the timestamp of that update | Exact as emulated stop, see below |
+
+### The log stamps the wrong clock for slave events
+
+The existing Hardware Events log stamps every record with the master's timestamp. With the master at 5000 and the slave at 9006, a slave exception was logged at 5000. The size of that gap in the test is an artefact of how the test set the two clocks. The point is the direction: inside a run slice the slave's clock differs from the master's, and the timeline must read the clock of the CPU that took the exception. This confirms the plan's reason for not reusing the log's records.
+
+## VDP1 completion
+
+The plan called for a draw interval drawn with scheduler uncertainty until a better reconstruction was derived and tested. This is that reconstruction.
+
+`StartDrawing` seeds a 263-cycle budget. `Update(ts)` adds the elapsed cycles, caps the budget at 263, and runs commands until the budget is spent. Work is therefore done in bursts ahead of the clock. Two different times can be called "the end":
+
+- **Emulated completion**, `T_end`: `lastts` when the END hook fires. This is when the emulated machine sets the end bit and raises the draw-end interrupt, so it is what the guest program observes and what decides whether a draw finished before a swap.
+- **Work-model end**, `t0 + W`: the start time plus every cycle debited for the draw.
+
+They are related exactly, by conservation of the budget. With `c_end` the budget left when END is processed:
+
+```
+t0 + W  =  T_end + (263 - c_end) - L - H - S
+```
+
+| Term | Meaning | Reported today |
+|---|---|---|
+| `W` | Command-work cycles debited | Yes, the work counter |
+| `L` | Budget discarded at the 263 cap for time elapsed after `t0` | No |
+| `H` | Positive budget discarded by an update while a C-bus to VDP1 DMA holds VDP1 (`SCU_CheckVDP1HaltKludge`) | Yes, the DMA-discarded counter |
+| `S` | Budget debited by `Write_CheckDrawSlowdown` and `Read_CheckDrawSlowdown` when the CPU touches VDP1 during a draw. Only with the per-game slowdown hack flag | No |
+
+The relation does not apply in instant-draw mode (`HORRIBLEHACK_VDP1INSTANT`), which replaces the budget outright instead of keeping a balance. That mode is not covered by the spike beyond the existing counter test.
+
+`L` excludes credit for time before the start. This matters for a swap-driven start: `SetHBVB` calls `StartDrawing` and then `Update(event)` while `lastts` is still stale, so that first update adds the pre-start interval (69,900 cycles in the test) to the fresh seed and discards all of it. Counting that discard would put the right-hand side 69,900 short. With `t0` the event timestamp and the pre-start discard excluded, the relation holds for a swap start too (70,432 on both sides in the test).
+
+A held update shows why the terms matter. Two sprites started at 5000 with one update held by a DMA finished 263 cycles later than without the hold, and the sum without `H` overshot `t0 + W` (5848) by exactly 263. Two CPU accesses with the slowdown flag set debited 25 and 20 cycles that the work counter never saw, and the sum without `S` overshot by exactly 45. So an elapsed draw includes DMA waiting and access slowdown, while command work excludes both.
+
+The harness asserts this for an END-only table, for a swap-driven start, for a held update, for CPU-access slowdown, for two sprites with every update on time, for the same table with every update 50 cycles late, and for a draw that crosses a frame rebase. `c_end` was always in 1..247, as the code requires (the 16-cycle fetch debit yields first when the budget runs out).
+
+Consequences:
+
+- With no hold and no slowdown, emulated completion leads the work-model end by `263 - c_end - L`, between 16 and 262 cycles when no budget is lost. Cap loss, a hold or slowdown moves emulated completion later by `L + H + S`, without limit: an END-only list started at 5000 whose first update comes at 10000 completes at 10000 while `t0 + W` is 5016. In the two-sprite test the lead was 15 on-time (one cycle lost at the first update) and 221 with late updates.
+- The lead depends on scheduling, not on the draw. The late-update run finished 206 cycles sooner than the on-time one, because the on-time run reached a budget of exactly 0 and waited a whole quantum.
+
+**Decision.** The timeline draws a VDP1 span from the start clock to emulated completion and labels it exact (emulated). That is the time the guest can observe, and it is the quantity the question "did the draw finish before the swap" is about. Command-work cycles stay a span detail, as the plan already says. The work-model end is not drawn. If it is ever wanted, the producer needs `c_end` (available at the END site), `H` (counted today), and `L` and `S`, which no hook reports today.
+
+## SCU DSP
+
+The DSP has no hook today, so these were read from its state after each call.
+
+- A start by the control register runs the DSP's update at the bus time first, so `DSP.LastTS` is the bus time. Pause, resume and execute-stop behave the same way.
+- An idle DSP keeps accruing budget up to the 64-cycle cap, so a start after any idle stretch begins with a full quantum. The event is scheduled half a quantum (32 cycles) after the write.
+- END is noticed inside `SCU_UpdateDSP`, in the update that dispatched it. Ten NOPs and END, started at 40000, stopped in the update at 40032.
+- The same relation as VDP1 holds with a 64-cycle quantum: `t0 + W = T_end + (seed - c_end) - L`. Here the work-model end was 40024, earlier than the emulated stop, because budget was lost at the cap.
+- `W` was 24 cycles for the 11 instructions loaded: the loop counts dispatches, and the instruction after END is still dispatched.
+
+**Decision.** As for VDP1: a DSP span runs from the start clock to the emulated stop and is labelled exact (emulated). Instruction-work cycles stay a span detail. The stop edge is observable in `SCU_UpdateDSP` after its loop, as the plan already proposes, with no fence in `scu_dsp_misc.cpp`.
+
+Not covered: the manual single-step bit, and a program stopped while its program-RAM DMA buffer is non-empty.
+
+## Frame rebase
+
+The frame-close sequence is `ForceEventUpdates(end_ts)`, `SMPC_EndFrame`, `RebaseTS(end_ts)`, then each device's adjust.
+
+| Clock | What the rebase does | Tested |
+|---|---|---|
+| `CPU[n].timestamp` | Shifts by `-end_ts`. Signed carry kept: master `end_ts - 2` became -2, slave `end_ts + 5` became 5. A powered-off slave keeps the disabled marker | Yes |
+| `VDP1::lastts` | Shifts linearly. The budget is untouched. A draw open across the boundary reported one start and one end, and the completion relation held with the start expressed as a negative frame-relative time | Yes |
+| `SCU_DMA_TimeCounter`, `SCU_DMA_RunUntil` | Shift linearly, never clamped | Yes |
+| A level's `FinishTime` | Shifts only while the level is waiting to end (`Active < 0`). Otherwise it is left alone and is not meaningful | Yes |
+| `DSP.LastTS` | Shifts, then clamped at 0 | Yes |
+| SH-2 `DMA_Timestamp` and related | Shift, clamped at -1,000,000 | Yes |
+| CD block and SMPC `lastts` | Set to 0 (`CDB_ResetTS`, `SMPC_ResetTS`) | Read, not tested |
+
+**Correction to the plan.** Section 3 says a producer whose clock was clamped must not be converted by base addition, and asks for pre-rebase capture and clamp detection for every producer with an open interval. The clamps are narrower than that:
+
+- `ForceEventUpdates(end_ts)` runs every scheduled event handler before the rebase (read, not tested: the harness calls the handler itself). The DSP event is scheduled whenever the DSP is running, including after a resume, and was still scheduled at the end of a frame of continuous running. A running DSP therefore reaches the rebase with `LastTS == end_ts`, which becomes exactly 0 with the budget untouched and the DSP still running. The clamp only moves a stale `LastTS` of an idle DSP, which has no open interval.
+- The SH-2 clamp only acts on a value more than 1,000,000 cycles in the past, which is more than two frames stale. A value 300 cycles old shifted linearly.
+
+So base addition is valid for every clock the timeline records at a transition. The rule that remains is simpler: a producer records its clock at the transition, and never recomputes an old transition's time from a clock read later. The plan's pre-rebase capture and clamp-detection requirement, and its verification case for it, can be dropped.
+
+## RTE
+
+Confirmed by execution: after the RTE dispatch the status register and stack pointer are restored and the slot instruction has not run. It runs in the next dispatch, and the first instruction at the return address in the one after.
+
+In the test RTE cost 17 cycles and a register-only slot cost 1. A marker taken in the RTE op therefore precedes the true handler end by the slot's cost, which is one cycle for a register operation and more for a slot that touches memory.
+
+**Decision.** Hardware mode keeps the RTE-observed marker, labelled as preceding the slot, and no completion hook is built. It would put a test on the instruction path to recover a difference that is normally a few cycles. Exact handler ends remain a Hardware + functions result, where the flow tracker already waits for the slot.
+
+## Terminations with no hook
+
+The existing sites do not report these. A timeline that pairs starts with ends needs a fence at each.
+
+| Case | Observed |
+|---|---|
+| VDP1 draw ended by an ENDR write | Drawing stops, no draw-end event. A negative budget is clamped to 0. `lastts` is the bus time of the write |
+| VDP1 draw ended by an invalid command (low nibble 0xC or above) | Drawing stops, no draw-end event |
+| VDP1 draw restarted while active | No end event. The second start carries "previous draw still active" in its second argument, so the end can be derived from it |
+| SCU DMA forced stop, register 0x60 | The level goes inactive, a start was reported, no end event |
+
+Not yet examined: the SCU's forced early DMA completion path (`ForceDMAFinish`), VDP1 and SCU reset, and state load.
+
+## What this changes in the plan
+
+Applied to the plan, with the two decisions that changed earlier choices agreed on 2026-12-07:
+
+1. Section 3, timing table: the clocks from the table above, including the event timestamp for the swap-driven start and the scheduler-observed label for an interrupt-factor DMA start.
+2. Section 3, VDP1 and DSP: spans run to emulated completion and are labelled exact (emulated). The uncertainty band is gone. (Agreed.)
+3. Section 3, rebase: the clamp paragraph is replaced by the record-at-the-transition rule, and section 9's clamp case by an exact-length case.
+4. Section 5, interrupts: the completion hook is not built. Hardware mode has the RTE-observed marker only, and exact handler ends are a Hardware + functions result. (Agreed.)
+5. Section 5, VDP1 and DMA: the four terminations above are required new sites.
+6. Section 5, DSP: start and stop are new sites, since no existing hook reports either.
+
+## Open work
+
+- **DSP.** The manual single-step bit and a stop with a pending program-RAM DMA.
+- **SH-2 on-chip DMAC.** Interval timing at the recalc hook.
+- **Event rates.** Interrupts, calls and device events per frame in the V1 guest and two game scenes. The existing log caps each source at 64 records per frame, so it cannot supply these counts directly; its suppressed-count record can for sources it covers. Call counts need a counter that does not exist yet. This decides the frame default per mode and the byte budget.
+- **Whole machine.** One capture containing master and slave events, a delayed VDP1 completion, a multi-frame draw and a clock or video-mode boundary.
+- **Freeze.** Capture lifecycle, record schema with field offsets, protocol encoding including the chunk reply, and the reservations for triggers and the memory overlay.

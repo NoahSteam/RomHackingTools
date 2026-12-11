@@ -16,7 +16,7 @@ from the checkout's repository HEAD, patches a scratch copy with the CURRENT app
 Usage: check_component.py <mednafen root> <scratch dir> [c++ compiler] [--drop KEY ...] [--mutate NAME ...]
                           [--only HARNESS ...] [--skip-if-missing]
 Exit status 0 = all checks passed.
---only f4_vdp1|f5_m68k|f2_sh2|f8_bus|hwev_vdp1|hwev_sh2 runs just those harnesses (and no text checks).
+--only f4_vdp1|f5_m68k|f2_sh2|f8_bus|hwev_vdp1|hwev_sh2|tl_vdp1|tl_sh2|tl_dsp runs just those harnesses (and no text checks).
 --skip-if-missing exits 77 (CTest's SKIP_RETURN_CODE) when there is no Mednafen checkout at <root>, so the
 caller can be a ctest that is skipped on machines without one.
 
@@ -51,7 +51,12 @@ Hardware event log (component/hwev_harness.cpp: hwev_vdp1 on the patched vdp1.cp
 the real glue). --drop takes every key apply.py writes for it (apply.HWEV_KEYS: SE_HWEV_FWD, SE_HWEV_HOOK_*); dropping any of them must make the run fail -- by the harnesses where they reach the site, and by
 hwev_text_checks (present exactly once, behind a SeSsHwEvMask test, in the right file) where they cannot (CD block,
 SMPC, VDP2 display). Mutations: "hwev-mask-ignored" (the sites fire with the mask clear: VDP1, an exception, the DMAC,
-the SCU) and "hwev-wrong-kind" (a site reports another kind); every harness they touch must fail."""
+the SCU) and "hwev-wrong-kind" (a site reports another kind); every harness they touch must fail.
+
+Timeline profiler, step 0 (component/timeline_spike_harness.cpp: tl_vdp1 on the patched vdp1.cpp, tl_sh2 on the patched
+ss.cpp, tl_dsp the same with the emulator's real SCU DSP instruction tables). It adds no hook: at each existing hardware-event hook it reads the producer's own clock from the emulator's
+state and pins what Docs/ProfilerTimelineStep0.md states about it (which clock is exact, how far the hook call can be
+from it, what the frame rebase does to it, which terminations have no hook)."""
 import os
 import subprocess
 import sys
@@ -398,13 +403,27 @@ def main():
         print("the stub does not compile:\n" + r.stderr[-800:])
         return 1
     hw_objs = [hw_o, glue_objs[1]]
+    # The SCU DSP's instruction implementations are translation units of their own. apply.py does not patch them;
+    # tl_dsp links them so the timing spike runs real DSP programs instead of the empty tables the others stub.
+    dsp_objs = []
+    if not mutates and (not only or "tl_dsp" in only):
+        for n in ("scu_dsp_gen", "scu_dsp_mvi", "scu_dsp_jmp", "scu_dsp_misc"):
+            o = os.path.join(scratch, n + ".o")
+            r = subprocess.run([cxx] + flags + ["-c", os.path.join(ss, n + ".cpp"), "-o", o], capture_output=True, text=True, cwd=ss)
+            if r.returncode:
+                print("%s.cpp does not compile:\n%s" % (n, r.stderr[-1500:]))
+                return 1
+            dsp_objs.append(o)
     for name, define, src, extra in (
             ("f4_vdp1", "SE_VDP1_CPP", "perf_vdp1_harness.cpp", [stub_o]),
             ("f5_m68k", "SE_SOUND_CPP", "perf_m68k_harness.cpp", [m68k_o]),
             ("f2_sh2", "SE_SS_CPP", "perf_sh2_harness.cpp", glue_objs + ["-lpthread"]),
             ("f8_bus", "SE_SS_CPP", "perf_bus_harness.cpp", glue_objs + ["-lpthread"]),
             ("hwev_vdp1", "SE_VDP1_CPP", "hwev_harness.cpp", []),
-            ("hwev_sh2", "SE_SS_CPP", "hwev_harness.cpp", hw_objs + ["-lpthread"])):
+            ("hwev_sh2", "SE_SS_CPP", "hwev_harness.cpp", hw_objs + ["-lpthread"]),
+            ("tl_vdp1", "SE_VDP1_CPP", "timeline_spike_harness.cpp", []),
+            ("tl_sh2", "SE_SS_CPP", "timeline_spike_harness.cpp", hw_objs + ["-lpthread"]),
+            ("tl_dsp", "SE_SS_CPP", "timeline_spike_harness.cpp", ["-DSE_TL_REAL_DSP=1"] + dsp_objs + hw_objs + ["-lpthread"])):
         if only and name not in only:
             continue
         if mutates and name not in mutated_harnesses:
