@@ -89,7 +89,7 @@ The harness asserts this for an END-only table, for a swap-driven start, for a h
 
 Consequences:
 
-- With no hold and no slowdown, emulated completion leads the work-model end by `263 - c_end - L`, between 16 and 262 cycles when no budget is lost. A hold or slowdown moves emulated completion later by `H + S`, without limit. In the two-sprite test the lead was 15 on-time (one cycle lost at the first update) and 221 with late updates.
+- With no hold and no slowdown, emulated completion leads the work-model end by `263 - c_end - L`, between 16 and 262 cycles when no budget is lost. Cap loss, a hold or slowdown moves emulated completion later by `L + H + S`, without limit: an END-only list started at 5000 whose first update comes at 10000 completes at 10000 while `t0 + W` is 5016. In the two-sprite test the lead was 15 on-time (one cycle lost at the first update) and 221 with late updates.
 - The lead depends on scheduling, not on the draw. The late-update run finished 206 cycles sooner than the on-time one, because the on-time run reached a budget of exactly 0 and waited a whole quantum.
 
 **Decision.** The timeline draws a VDP1 span from the start clock to emulated completion and labels it exact (emulated). That is the time the guest can observe, and it is the quantity the question "did the draw finish before the swap" is about. Command-work cycles stay a span detail, as the plan already says. The work-model end is not drawn. If it is ever wanted, the producer needs `c_end` (available at the END site), `H` (counted today), and `L` and `S`, which no hook reports today.
