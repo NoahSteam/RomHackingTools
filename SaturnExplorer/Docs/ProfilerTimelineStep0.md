@@ -15,7 +15,7 @@ Baseline: repository `e7e5d24`, pinned Mednafen `783518d9f596fe2d363bd5c3904f9a0
 | Terminations with no hook today | Listed. Each needs a new timeline fence |
 | SH-2 on-chip DMAC interval timing | Open |
 | Capture containing a clock or video-mode boundary | Observed on a whole machine, see "Event rates". Not yet a timeline capture, since there is no recorder |
-| Per-frame event rates, and the defaults that depend on them | Hardware mode measured, see "Event rates". Function-call rates pending |
+| Per-frame event rates, and the defaults that depend on them | Measured for both modes, see "Event rates". 60 frames and 64 MiB hold for both |
 | Record schema, field offsets and protocol encoding frozen | Drafted in [ProfilerTimelineSchema.md](ProfilerTimelineSchema.md), awaiting review. Limits wait on event rates |
 | Trigger and memory-overlay reservations (plan section 11) | Reserved in the schema draft |
 
@@ -183,7 +183,42 @@ Clock changes observed (SMPC CKCHG352), frame length in cycles from the perf rec
 
 The change takes several frames and includes one frame far longer than its neighbours. A capture across it therefore needs the per-frame divisor and length the schema's frame descriptor already carries, and the plan's rule that frame length never serves as a slow-frame signal is confirmed.
 
-Function-call rates need a counter. `se_mednafen_glue.c` now counts completed calls, returns, traps, exception returns and jumps per CPU where the shadow stack applies them, and writes one CSV line per frame when the emulator is started with `SE_TIMELINE_RATE_CSV` naming a file. The counts are only non-zero while the per-instruction hook runs (the Functions profiler on). It is a measurement aid and goes when the recorder lands. Results pending.
+### Hardware + functions
+
+Function-call rates needed a counter. `se_mednafen_glue.c` counts completed calls, returns, traps, exception returns and jumps per CPU where the shadow stack applies them, and writes one CSV line per frame when the emulator is started with `SE_TIMELINE_RATE_CSV` naming a file. The counts are only non-zero while the per-instruction hook runs. It is a measurement aid and goes when the recorder lands.
+
+Same machine and scenes, emulator rebuilt from `d8c264c`, Functions profiler on for the whole run. Per frame, median / 95th percentile / maximum. No frame went unobserved once the profiler had applied, and TRAP was 0 everywhere.
+
+| Scene | CPU | Calls | Returns | Exception returns | Jumps | Instructions presented |
+|---|---|---|---|---|---|---|
+| V1 guest, most phases | master | 1 | 1 | 1 | 1 | about 150,000 |
+| V1 guest, phase 2 (FUNC) | master | 4 | 4 | 1 | 1 | 152,400 |
+| V1 guest, phase 3 (BUS) | master | 2 | 2 | 1 | 21 | 143,900 |
+| V1 guest, phase 9 (slave on) | slave | 0 | 0 | 13,508 | 109,209 | 231,926 |
+| Virtua Fighter 2, 3D stretch | master | 794 / 1,247 / 5,968 | 793 / 1,246 / 5,967 | 7 / 19 / 22 | 1,585 / 2,581 / 14,662 | 259,062 / 267,102 / 366,050 |
+| Virtua Fighter 2, 3D stretch | slave | 274 / 523 / 660 | 274 / 523 / 660 | 0 | 1,924 / 2,364 / 2,500 | 243,198 / 261,900 / 264,302 |
+| Christmas NiGHTS, quiet screen | master | 59 / 101 / 101 | 59 / 101 / 101 | 4 | 27 / 33 / 33 | about 241,000 |
+| Christmas NiGHTS, quiet screen | slave | 1 / 2 / 2 | 1 / 2 / 2 | 0 | 2 / 4 / 4 | about 121,000 |
+
+Checks on the numbers:
+
+- Calls and returns balance: exactly in the V1 guest, NiGHTS (316,594 each) and the Virtua Fighter 2 slave, and within 0.14% on the Virtua Fighter 2 master (1,827,678 against 1,825,209).
+- The slave's 13,508 exception returns in phase 9 equal the exception count the hardware log gave for the same frames.
+- Turning the Functions profiler on changed no hardware-event count: frame-by-frame comparison with the earlier runs matched on every frame but the edge of each capture.
+
+What this says about Hardware + functions mode:
+
+- One call is one 48-byte Function span. Jumps are counted for reference and do not each produce a record: a span is split only where evidence shows a tail call.
+- Virtua Fighter 2, both CPUs together: 1,068 calls in a median frame, 1,770 at the 95th percentile, 6,628 in the worst frame. That is 51, 85 and 318 KiB of function spans, on top of at most 43 KiB of hardware records.
+- 60 frames at the 95th percentile need 7.5 MiB. 60 frames that were all as heavy as the single worst frame would need 21 MiB. So function mode holds the 60-frame default inside 64 MiB with a factor of 3 to spare in the worst case measured, and the plan's fallback of a smaller function-mode default is not needed.
+- At the median rate 64 MiB holds roughly 800 frames of Virtua Fighter 2.
+- The interrupt storm of phase 9 costs more here, since each exception is an entry marker with its context extension (64 bytes) and a handler span (48 bytes): about 1.4 MiB per frame, so BufferFull after about 44 frames.
+
+Cost of the mode itself, Virtua Fighter 2 unthrottled on the same machine: 98 frames per second with the Functions profiler off, 33 with it on, and 73 against 29 in the 3D stretch. So the per-instruction hook costs a factor of 2.5 to 3 before the timeline recorder adds anything, and that scene cannot hold real time in function mode on that machine. This is the existing profiler's cost, not a timeline measurement, but it is the floor for the Hardware + functions benchmark in section 9 of the plan.
+
+### Scene repeatability
+
+Both games read the emulator's backup-RAM file, which Mednafen writes on exit. A second NiGHTS run with a save file present took a different path entirely (65 times the CD-block events, about 6,000 master calls per frame), and Virtua Fighter 2 differed on most frames. A repeatable scene must start from the same backup-RAM state or from a save state. The figures above are like for like: the NiGHTS runs from a clean start, the Virtua Fighter 2 runs from the same backup state.
 
 ## What this changes in the plan
 
@@ -200,6 +235,5 @@ Applied to the plan, with the two decisions that changed earlier choices agreed 
 
 - **DSP.** The manual single-step bit and a stop with a pending program-RAM DMA.
 - **SH-2 on-chip DMAC.** Interval timing at the recalc hook.
-- **Function-call rates.** Run the three scenes with the Functions profiler on and `SE_TIMELINE_RATE_CSV` set. This decides the Hardware + functions frame default.
 - **Whole-machine capture.** Master and slave events, a delayed VDP1 completion, a multi-frame draw and the clock change above in one timeline capture. Needs the recorder, so it moves to step 6's verification.
 - **Freeze.** Capture lifecycle, record schema with field offsets, protocol encoding including the chunk reply, and the reservations for triggers and the memory overlay.
