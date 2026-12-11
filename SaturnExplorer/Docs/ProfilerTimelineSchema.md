@@ -2,7 +2,7 @@
 
 Draft for review, the "freeze" item of step 0 in [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). Nothing here is implemented. It becomes the frozen contract once reviewed, and the constants move into `Integration/Common/SeTimeline.h` and `SeLiveProtocol.h` in step 1. Timing rules come from [ProfilerTimelineStep0.md](ProfilerTimelineStep0.md).
 
-Two things are deliberately not final. The limits marked provisional wait on the event-rate measurement. The reserved trigger and memory-overlay fields have their layout fixed here and their behaviour defined when they are built.
+Two things are deliberately not final. The limits marked provisional are chosen defaults. Measured event rates for the streams countable today are consistent with them (the step 0 page, "Event rates"), and they are confirmed or changed when the recorder can sum encoded bytes. The reserved trigger and memory-overlay fields have their layout fixed here and their behaviour defined when they are built.
 
 All multi-byte fields are little-endian. Nothing is serialized from a native struct. A reader takes each length from the stream, reads the fields it knows and skips the rest.
 
@@ -329,7 +329,7 @@ Worked example, a type 2 extension for 2 commands and 772 work cycles, 16 bytes:
 02 00  0C 00  02 00 00 00  04 03 00 00 00 00 00 00
 ```
 
-Hardware mode never writes a handler span. The client draws one from an ExceptionEntry and the ExceptionReturn it pairs with by PC and SP, and labels its end as before the delay slot. In Hardware + functions mode the handler is a Function span with the exception-handler flag and an exact end.
+Hardware mode never writes a handler span. The client draws one from an ExceptionEntry and the ExceptionReturn it pairs with by PC and SP, and labels its end as before the delay slot. In Hardware + functions mode the handler is a Function span with the exception-handler flag and an exact end, and the ExceptionReturn marker is not written for a return the function stack matched to that span. An unmatched `rte` still writes the marker in both modes.
 
 ### Function depth overflow
 
@@ -339,8 +339,8 @@ The function stack holds 256 open spans per CPU, the same ceiling as the exporte
 
 | Limit | Value | Status |
 |---|---|---|
-| Record bytes | 64 MiB default and ceiling | Provisional, waits on event rates |
-| Frames | 60 default, 3600 ceiling | Provisional |
+| Record bytes | 64 MiB default and ceiling | Provisional. Consistent with the measured subset; final sizing open |
+| Frames | 60 default in both modes, 3600 ceiling | Provisional, as above |
 | Frame descriptors | 64 bytes each, outside the record budget | Fixed |
 | Control reserve | Sized from the largest encoded record of each kind: 512 Function spans (256 x 2 CPUs) x 48 bytes, plus 16 other open spans x 72 bytes (48 base and a 3-unit extension) = 25,728 bytes, outside the record budget | Fixed with the kinds above |
 | Chunk | 1 MiB | Fixed |

@@ -36,6 +36,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 /* The profiler's per-frame totals (v26, v27 layout), in SePerfCounters.h order. The code apply.py injects
  * into the ss core adds to these where the work happens; SeMdfnPerfEndFrame hands them over and
@@ -552,6 +553,16 @@ static void SeMdfnLandingRegs(int cpu, unsigned int* sp, unsigned int* pr)
 #endif
 }
 
+/* Timeline profiler step 0 (Docs/ProfilerTimelineStep0.md, "Event rates"): how many flow events a frame holds
+ * decides the Hardware + functions capture's record budget, and nothing else counts them. Completed flow
+ * instructions per CPU, by kind, since the last frame close. Only meaningful while the per-instruction hook
+ * runs (the Functions profiler, a breakpoint or a tracepoint), so 'seen' -- instructions presented -- says
+ * whether a frame was observed at all. Dumped by SeMdfnRateDump when SE_TIMELINE_RATE_CSV names a file;
+ * otherwise these are a handful of increments on a path that already runs per instruction. A measurement
+ * aid: it goes when the timeline recorder lands. */
+enum { SE_RATE_CALL, SE_RATE_RETURN, SE_RATE_TRAP, SE_RATE_EXC_RETURN, SE_RATE_JUMP, SE_RATE_SEEN, SE_RATE_COUNT };
+static unsigned long long sSeRate[2][SE_RATE_COUNT];
+
 /* Apply one instruction's effect on the shadow stack. Split from SeMdfnTrackFlow — which
  * reads the opcode and the register file through the injected accessors — so the model
  * can be driven from a host test with a synthetic instruction stream (see
@@ -565,6 +576,15 @@ static void SeMdfnApplyFlow(int cpu, SeFlowKind kind, unsigned int pc, unsigned 
     const unsigned int ret = pc + 4;   /* past the delay slot: where a call comes back to */
     unsigned int target = 0;
     int isCall = 1;
+    switch (kind)
+    {
+        case SeFlowCallDisp: case SeFlowCallPcRelReg: case SeFlowCallReg: sSeRate[cpu ? 1 : 0][SE_RATE_CALL]++; break;
+        case SeFlowReturn:    sSeRate[cpu ? 1 : 0][SE_RATE_RETURN]++; break;
+        case SeFlowTrap:      sSeRate[cpu ? 1 : 0][SE_RATE_TRAP]++; break;
+        case SeFlowExcReturn: sSeRate[cpu ? 1 : 0][SE_RATE_EXC_RETURN]++; break;
+        case SeFlowJump:      sSeRate[cpu ? 1 : 0][SE_RATE_JUMP]++; break;
+        case SeFlowNone:      break;
+    }
     switch (kind)
     {
         case SeFlowCallDisp:
@@ -746,6 +766,7 @@ static void SeMdfnTrackFlow(int cpu, unsigned int pc)
     unsigned short op;
     SeFlowKind kind;
     unsigned int rn = 0, sp = 0, handler = 0;
+    sSeRate[cpu ? 1 : 0][SE_RATE_SEEN]++;
     if (SeMdfnFlowAdvance(cpu, pc)) return;   /* a pending flow instruction's repeat or delay slot */
     op = SsDbgReadOpcode(pc);
     kind = SeMdfnClassifyFlow(op);
@@ -1242,11 +1263,48 @@ void SeMednafenStateLoaded(int slaveOn)
     SeMdfnHwEvForget();
 }
 
+/* One CSV line per frame of the flow counters above, then clear them. The file is named by the environment
+ * variable SE_TIMELINE_RATE_CSV, read once; unset (the normal case) this only clears. Emulate thread. */
+static void SeMdfnRateDump(int end_ts)
+{
+#if !defined(_MSC_VER)   /* the emulator is built with gcc; MSVC only compiles this file into host tests */
+    static int sTried;
+    static FILE* sFile;
+    if (!sTried)
+    {
+        const char* path = getenv("SE_TIMELINE_RATE_CSV");
+        sTried = 1;
+        if (path && path[0]) sFile = fopen(path, "w");
+        if (sFile)
+            fputs("timeline,frame,cycles,m_seen,m_call,m_return,m_trap,m_excret,m_jump,"
+                  "s_seen,s_call,s_return,s_trap,s_excret,s_jump\n", sFile);
+    }
+    if (sFile)
+    {
+        unsigned int timeline = 0;
+        unsigned long long frame = 0;
+        int c;
+        SeExportFrameIdentity(&timeline, &frame);
+        fprintf(sFile, "%u,%llu,%d", timeline, frame, end_ts);
+        for (c = 0; c < 2; c++)
+            fprintf(sFile, ",%llu,%llu,%llu,%llu,%llu,%llu", sSeRate[c][SE_RATE_SEEN], sSeRate[c][SE_RATE_CALL],
+                    sSeRate[c][SE_RATE_RETURN], sSeRate[c][SE_RATE_TRAP], sSeRate[c][SE_RATE_EXC_RETURN],
+                    sSeRate[c][SE_RATE_JUMP]);
+        fputc('\n', sFile);
+        fflush(sFile);
+    }
+#else
+    (void)end_ts;
+#endif
+    memset(sSeRate, 0, sizeof sSeRate);
+}
+
 /* The frame's emulation is over, BEFORE the timestamps are rebased: 'end_ts' is its length and
  * 'ts0' / 'ts1' the CPUs' timestamps (ts1 meaningless while the slave is off). */
 void SeMednafenFrameClose(int end_ts, int ts0, int ts1, int slaveOn)
 {
     slaveOn = slaveOn ? 1 : 0;
+    SeMdfnRateDump(end_ts);
     /* Slave on-time: close the open interval at end_ts. Only trusted when our record agrees with the
      * CPU; then reopen at 0 from what the CPU actually is. */
     if (sSlaveOn == 1 && slaveOn) SeMdfnSlaveAccumulate(end_ts);

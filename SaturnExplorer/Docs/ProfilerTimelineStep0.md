@@ -14,8 +14,8 @@ Baseline: repository `e7e5d24`, pinned Mednafen `783518d9f596fe2d363bd5c3904f9a0
 | RTE and its delay slot | Done. Decided: no completion hook |
 | Terminations with no hook today | Listed. Each needs a new timeline fence |
 | SH-2 on-chip DMAC interval timing | Open |
-| Capture containing a clock or video-mode boundary | Open. Needs a whole machine |
-| Per-frame event rates, and the defaults that depend on them | Open. Needs the V1 guest and game scenes on a machine that has them |
+| Capture containing a clock or video-mode boundary | Observed on a whole machine, see "Event rates". Not yet a timeline capture, since there is no recorder |
+| Per-frame event rates, and the defaults that depend on them | Measured for the streams that can be counted today, see "Event rates". 60 frames and 64 MiB stay provisional until the recorder can sum encoded bytes |
 | Record schema, field offsets and protocol encoding frozen | Drafted in [ProfilerTimelineSchema.md](ProfilerTimelineSchema.md), awaiting review. Limits wait on event rates |
 | Trigger and memory-overlay reservations (plan section 11) | Reserved in the schema draft |
 
@@ -150,6 +150,79 @@ The existing sites do not report these. A timeline that pairs starts with ends n
 
 Not yet examined: the SCU's forced early DMA completion path (`ForceDMAFinish`), VDP1 and SCU reset, and state load.
 
+## Event rates
+
+Measured on a whole machine: Windows 11, Mednafen patched from `64c2257` (debugger build), a headless recorder on the live driver API draining the hardware event log and the perf records every frame. All log sources armed, no records lost. Counts include the log's SUPPRESSED remainders, so they are not limited by its 64-per-source cap. Games ran from power-on with no input. Dragon Force was not available; Virtua Fighter 2 and Christmas NiGHTS were used.
+
+Per frame, median / 95th percentile / maximum:
+
+| Scene | Master exceptions | Slave exceptions | VDP1 events | SCU DMA starts | SCU deliveries to master | All log records |
+|---|---|---|---|---|---|---|
+| V1 guest, phases 0 to 3 and 10 to 13 | 1 | 0 | 1 | 0 | 1 | 6 |
+| V1 guest, phases 4 to 8 (VDP1, DMA) | 1 | 0 | 1 to 3 | 0 to 1 | 1 | 8 to 10 |
+| V1 guest, phase 9 (slave on) | 1 | 13,508 | 1 | 0 | 1 | 13,514 |
+| Virtua Fighter 2, about 8,300 frames | 6 / 19 / 22 | 0 | 3 / 3 / 4 | 0 / 453 / 554 | 6 / 19 / 22 | 93 / 571 / 607 |
+| Virtua Fighter 2, 3D stretch (frames 6014 to 8307) | 7 / - / 22 | 0 | 3 | about 300 / 540 / 554 | 7 / - / 22 | about 350 / - / 600 |
+| Christmas NiGHTS, quiet screen (frames 1812 to 7179) | 4 | 0 | 3 | 3 / - / 4 | 4 | 30 / - / 32 |
+
+The V1 guest is identical every frame within a phase. Its phase 9 slave exceptions were all vector 0x43 at level 6 in the sampled records. The Virtua Fighter 2 DMA starts are indirect chains, one start per table entry. NiGHTS reached 659 records in one frame during boot.
+
+What this says about Hardware mode, and what it does not:
+
+- These are estimates for the measured subset, not a bound on timeline output. A log record count is an upper bound on timeline records for the same events, since a DMA or draw is one span where the log has a start and an end. Not counted at all: CPU state intervals, which are not bounded by the exception count (DMA and external-halt stalls can alternate with execution without any exception), and the timeline-only producers the log has no source for, the DSP run state and the slave interrupt line.
+- For the measured streams, the busiest game frame is about 600 records. At 72 bytes each (a base record and the largest extension) that is 43 KiB per frame, 2.6 MiB for 60 frames.
+- The V1 guest's phase 9 is the worst case found: 13,508 slave interrupts per frame. Each is an entry marker with its required context extension, 64 bytes, and a 48-byte return marker: 1,512,896 bytes per frame, 86.6 MiB for 60 frames. 44 complete frames fit in 64 MiB before any other track. Entries alone would be 49.5 MiB for 60 frames.
+- So for the measured streams, games sit far below the budget and an interrupt storm like phase 9 ends in BufferFull after about 44 frames. That is the intended behaviour for a pathological case. 60 frames and 64 MiB remain the chosen provisional defaults.
+
+Clock changes observed (SMPC CKCHG352), frame length in cycles from the perf record:
+
+| Game | Frame | Lengths |
+|---|---|---|
+| Virtua Fighter 2 | 680 | 449,204, then 527,748 for one frame, 449,204 for two, then 477,876 |
+| Christmas NiGHTS | 688 | 449,198, then 722,489 for one frame, 449,204 for two, then 477,871 |
+
+The change takes several frames and includes one frame far longer than its neighbours. A capture across it therefore needs the per-frame divisor and length the schema's frame descriptor already carries, and the plan's rule that frame length never serves as a slow-frame signal is confirmed.
+
+### Hardware + functions
+
+Function-call rates needed a counter. `se_mednafen_glue.c` counts completed calls, returns, traps, exception returns and jumps per CPU where the shadow stack applies them, and writes one CSV line per frame when the emulator is started with `SE_TIMELINE_RATE_CSV` naming a file. The counts are only non-zero while the per-instruction hook runs. It is a measurement aid and goes when the recorder lands.
+
+Same machine and scenes, emulator rebuilt from `d8c264c`, Functions profiler on for the whole run. Per frame, median / 95th percentile / maximum. No frame went unobserved once the profiler had applied, and TRAP was 0 everywhere.
+
+| Scene | CPU | Calls | Returns | Exception returns | Jumps | Instructions presented |
+|---|---|---|---|---|---|---|
+| V1 guest, most phases | master | 1 | 1 | 1 | 1 | about 150,000 |
+| V1 guest, phase 2 (FUNC) | master | 4 | 4 | 1 | 1 | 152,400 |
+| V1 guest, phase 3 (BUS) | master | 2 | 2 | 1 | 21 | 143,900 |
+| V1 guest, phase 9 (slave on) | slave | 0 | 0 | 13,508 | 109,209 | 231,926 |
+| Virtua Fighter 2, 3D stretch | master | 794 / 1,247 / 5,968 | 793 / 1,246 / 5,967 | 7 / 19 / 22 | 1,585 / 2,581 / 14,662 | 259,062 / 267,102 / 366,050 |
+| Virtua Fighter 2, 3D stretch | slave | 274 / 523 / 660 | 274 / 523 / 660 | 0 | 1,924 / 2,364 / 2,500 | 243,198 / 261,900 / 264,302 |
+| Christmas NiGHTS, quiet screen | master | 59 / 101 / 101 | 59 / 101 / 101 | 4 | 27 / 33 / 33 | about 241,000 |
+| Christmas NiGHTS, quiet screen | slave | 1 / 2 / 2 | 1 / 2 / 2 | 0 | 2 / 4 / 4 | about 121,000 |
+
+Checks on the numbers:
+
+- Calls and returns balance: exactly in the V1 guest, NiGHTS (316,594 each) and the Virtua Fighter 2 slave, and within 0.14% on the Virtua Fighter 2 master (1,827,678 against 1,825,209).
+- The slave's 13,508 exception returns in phase 9 equal the exception count the hardware log gave for the same frames.
+- Turning the Functions profiler on changed no hardware-event count: frame-by-frame comparison with the earlier runs matched on every frame but the edge of each capture.
+
+What this says about Hardware + functions mode, with the same caveat:
+
+- One call is one 48-byte Function span. The jump column counts every completed jump before ownership analysis. It is neither the number of spans split by a proven tail call nor the number of ownership gaps, both of which add records and neither of which is counted yet.
+- Virtua Fighter 2, both CPUs together: 1,068 calls in a median frame, 1,770 at the 95th percentile, 6,628 in the worst frame. That is 51, 85 and 318 KiB of call spans, on top of about 43 KiB of measured hardware records.
+- For these streams, 60 frames at the 95th percentile need 7.5 MiB, and 60 frames all as heavy as the single worst frame would need 21 MiB. This suggests the 60-frame default fits function mode, and gives no reason yet to adopt the plan's smaller fallback, but it is not a margin on total output until the uncounted producers are included.
+- In this mode a matched exception return is not written as a marker: the handler's Function span carries the exact end. An interrupt is then an entry marker (64 bytes) and a handler span (48 bytes), 112 bytes, the same as Hardware mode, so phase 9 also reaches BufferFull after about 44 frames. Writing the marker as well would make it 160 bytes and about 31 frames.
+
+Cost of the mode itself, Virtua Fighter 2 unthrottled on the same machine: 98 frames per second with the Functions profiler off, 33 with it on, and 73 against 29 in the 3D stretch. So the per-instruction hook costs a factor of 2.5 to 3 before the timeline recorder adds anything, and that scene cannot hold real time in function mode on that machine. This is the existing profiler's cost, not a timeline measurement, but it is the floor for the Hardware + functions benchmark in section 9 of the plan.
+
+### Scene repeatability
+
+Both games read the emulator's backup-RAM file, which Mednafen writes on exit. A second NiGHTS run with a save file present took a different path entirely (65 times the CD-block events, about 6,000 master calls per frame), and Virtua Fighter 2 differed on most frames. A repeatable scene must start from the same backup-RAM state or from a save state. The figures above are like for like: the NiGHTS runs from a clean start, the Virtua Fighter 2 runs from the same backup state.
+
+### Sizing still to verify
+
+The final check needs encoded bytes, not event counts: sum the bytes each producer would write per frame and per 60-frame window, including coalesced CPU-state closures, tail-call splits, ownership gaps, DSP state and slave-line markers. That is only possible once the producers exist, so it is a completion gate of the recorder steps (1, 2 and 5), run on the same three scenes. If it shows a game scene near the budget, the defaults change then.
+
 ## What this changes in the plan
 
 Applied to the plan, with the two decisions that changed earlier choices agreed on 2026-12-07:
@@ -165,6 +238,6 @@ Applied to the plan, with the two decisions that changed earlier choices agreed 
 
 - **DSP.** The manual single-step bit and a stop with a pending program-RAM DMA.
 - **SH-2 on-chip DMAC.** Interval timing at the recalc hook.
-- **Event rates.** Interrupts, calls and device events per frame in the V1 guest and two game scenes. The existing log caps each source at 64 records per frame, so it cannot supply these counts directly; its suppressed-count record can for sources it covers. Call counts need a counter that does not exist yet. This decides the frame default per mode and the byte budget.
-- **Whole machine.** One capture containing master and slave events, a delayed VDP1 completion, a multi-frame draw and a clock or video-mode boundary.
+- **Sizing verification.** Encoded bytes per frame and per 60-frame window from the real producers, see "Sizing still to verify".
+- **Whole-machine capture.** Master and slave events, a delayed VDP1 completion, a multi-frame draw and the clock change above in one timeline capture. Needs the recorder, so it moves to step 6's verification.
 - **Freeze.** Capture lifecycle, record schema with field offsets, protocol encoding including the chunk reply, and the reservations for triggers and the memory overlay.
