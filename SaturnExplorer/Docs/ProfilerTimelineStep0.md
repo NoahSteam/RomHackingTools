@@ -1,6 +1,6 @@
 # Timeline profiler step 0: clock and event semantics
 
-Working results for step 0 of [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). Step 0 is not complete. This page records what has been established, what it changed in the plan, and what is still open.
+Results of step 0 of [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). Step 0 is complete. Two checks that need the recorder itself moved to later steps and are listed under "Carried forward".
 
 Baseline: repository `e7e5d24`, pinned Mednafen `783518d9f596fe2d363bd5c3904f9a02ec39c897` (1.32.1).
 
@@ -13,10 +13,11 @@ Baseline: repository `e7e5d24`, pinned Mednafen `783518d9f596fe2d363bd5c3904f9a0
 | Rebase clamp rules | Done. The plan's concern is narrower than stated, see "Frame rebase" |
 | RTE and its delay slot | Done. Decided: no completion hook |
 | Terminations with no hook today | Listed. Each needs a new timeline fence |
-| SH-2 on-chip DMAC interval timing | Open |
+| SH-2 on-chip DMAC interval timing | Done, see "Remaining device cases" |
+| DSP single step, END with a pending program-RAM DMA, SCU forced early DMA completion | Done, see "Remaining device cases" |
 | Capture containing a clock or video-mode boundary | Observed on a whole machine, see "Event rates". Not yet a timeline capture, since there is no recorder |
 | Per-frame event rates, and the defaults that depend on them | Measured for the streams that can be counted today, see "Event rates". 60 frames and 64 MiB stay provisional until the recorder can sum encoded bytes |
-| Record schema, field offsets and protocol encoding frozen | Drafted in [ProfilerTimelineSchema.md](ProfilerTimelineSchema.md), awaiting review. Limits wait on event rates |
+| Record schema, field offsets and protocol encoding frozen | Frozen in [ProfilerTimelineSchema.md](ProfilerTimelineSchema.md). Limits stay provisional |
 | Trigger and memory-overlay reservations (plan section 11) | Reserved in the schema draft |
 
 ## Method
@@ -106,7 +107,7 @@ The DSP has no hook today, so these were read from its state after each call.
 
 **Decision.** As for VDP1: a DSP span runs from the start clock to the emulated stop and is labelled exact (emulated). Instruction-work cycles stay a span detail. The stop edge is observable in `SCU_UpdateDSP` after its loop, as the plan already proposes, with no fence in `scu_dsp_misc.cpp`.
 
-Not covered: the manual single-step bit, and a program stopped while its program-RAM DMA buffer is non-empty.
+The manual single-step bit and END with a pending program-RAM DMA are under "Remaining device cases".
 
 ## Frame rebase
 
@@ -148,7 +149,23 @@ The existing sites do not report these. A timeline that pairs starts with ends n
 | VDP1 draw restarted while active | No end event. The second start carries "previous draw still active" in its second argument, so the end can be derived from it |
 | SCU DMA forced stop, register 0x60 | The level goes inactive, a start was reported, no end event |
 
-Not yet examined: the SCU's forced early DMA completion path (`ForceDMAFinish`), VDP1 and SCU reset, and state load.
+The SCU's forced early completion is under "Remaining device cases". Device reset and state load need no timing rule: both end the capture (MachineReset, StateLoad), and open spans are closed at the capture end with the reset-or-load flag.
+
+## Remaining device cases
+
+Asserted by the same harness (`tl_sh2`, `tl_dsp`).
+
+**SCU forced early DMA completion.** When the CPU accesses the A-bus or B-bus while an SCU DMA is active, `SCU_FromSH2_BusRW_DB` calls `ForceDMAFinish`, which runs the whole remaining transfer with no time limit and ends it inside the bus access. The existing end hook fires, but the level's `FinishTime` then holds where the transfer would have ended, not when it did: a 0xFFF-byte transfer started at 100000 and forced at 100010 had `FinishTime` 126624. The clock for this end is `SH7095_mem_timestamp`, exact, and the end reason is forced early completion. The existing end site cannot tell this case from a natural end, so the timeline needs a site in `ForceDMAFinish` itself.
+
+**SH-2 on-chip DMAC.** The interval is on the DMAC's own clock, `DMA_Timestamp`, and that clock is not bus time.
+
+- The enabling write runs `DMA_Update(bus time)` first, which pulls an idle DMA clock up only to bus time minus 128. With the clock stale, a channel enabled at 30000 was seen at the recalc hook with `DMA_Timestamp` 29872. With the clock 10 cycles old it stayed at its own value.
+- Transfers then run from that clock, so the first are stamped before the write that enabled them. Four longword transfers cost 20 cycles each and the finishing recalc saw `DMA_Timestamp` 29952, earlier than the enabling write.
+- Rule: the start is the bus time of the write that made the channel runnable, exact. The end is `DMA_Timestamp` at the finishing recalc, labelled scheduler-observed with a bound of 128 cycles, and never drawn earlier than the start.
+
+**SCU DSP single step.** A control write with bit 17 runs one instruction, only when the DSP is neither executing nor paused. The DSP is never running: `IsRunning()` is false before and after, no event is scheduled, and `DSP.LastTS` is the bus time. The instruction is not counted in the scheduled instruction-work counter. Stepping through END changes nothing (the budget END subtracts to leave the loop is put back). With the execute bit in the same write the DSP starts and the step does nothing. So a step is a marker at the bus time, never a span.
+
+**SCU DSP END with a program-RAM DMA pending.** END does not stop the DSP in this case: `DSP_FinishPRAMDMA` loads the buffered words, moves the PC to TOP and execution continues. `IsRunning()` stays true across it. Observing the running-to-stopped edge in `SCU_UpdateDSP`, as the plan has it, handles this correctly; an observer that keyed on the END instruction would not.
 
 ## Event rates
 
@@ -234,10 +251,9 @@ Applied to the plan, with the two decisions that changed earlier choices agreed 
 5. Section 5, VDP1 and DMA: the four terminations above are required new sites.
 6. Section 5, DSP: start and stop are new sites, since no existing hook reports either.
 
-## Open work
+## Carried forward
 
-- **DSP.** The manual single-step bit and a stop with a pending program-RAM DMA.
-- **SH-2 on-chip DMAC.** Interval timing at the recalc hook.
-- **Sizing verification.** Encoded bytes per frame and per 60-frame window from the real producers, see "Sizing still to verify".
-- **Whole-machine capture.** Master and slave events, a delayed VDP1 completion, a multi-frame draw and the clock change above in one timeline capture. Needs the recorder, so it moves to step 6's verification.
-- **Freeze.** Capture lifecycle, record schema with field offsets, protocol encoding including the chunk reply, and the reservations for triggers and the memory overlay.
+Step 0 has nothing left open. Two checks need the recorder and are gates of later steps:
+
+- **Sizing verification.** Encoded bytes per frame and per 60-frame window from the real producers, see "Sizing still to verify". Steps 1, 2 and 5.
+- **Whole-machine capture.** Master and slave events, a delayed VDP1 completion, a multi-frame draw and the clock change above in one timeline capture. Step 6.

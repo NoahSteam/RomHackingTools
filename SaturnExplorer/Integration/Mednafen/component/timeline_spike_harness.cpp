@@ -402,9 +402,15 @@ void SeMednafenHwEvent(unsigned kind, int cpu, unsigned pc, unsigned a0, unsigne
     gSeen.push_back(s);
     SeHarnessGlueEvent(kind, cpu, pc, a0, a1, a2, a3);
 }
+// The on-chip DMAC's recalc hook: which channels can run, and the clocks at that moment.
+struct DmacSeen { int cpu; unsigned runMask; int32 dmaTs, memTs, cpuTs; };
+static std::vector<DmacSeen> gDmac;
 void SeMednafenDmacRecalc(int cpu, unsigned runMask, unsigned ch0chcr, unsigned sar0, unsigned dar0, unsigned tcr0,
                           unsigned ch1chcr, unsigned sar1, unsigned dar1, unsigned tcr1)
 {
+    using namespace MDFN_IEN_SS;
+    DmacSeen d = { cpu, runMask, CPU[cpu].DMA_Timestamp, SH7095_mem_timestamp, CPU[cpu].timestamp };
+    gDmac.push_back(d);
     SeHarnessGlueDmac(cpu, runMask, ch0chcr, sar0, dar0, tcr0, ch1chcr, sar1, dar1, tcr1);
 }
 void SeHarnessHwSink(const SeHwEvent* ev) { gLog.push_back(*ev); }
@@ -727,6 +733,101 @@ void ScuDma()
     Expect("inactive after the stop", DMALevel[1].Active != 0 ? 1 : 0, 0);
     Expect("a start was reported", Find(SE_HWEV_K_SCU_DMA_START) != nullptr ? 1 : 0, 1);
     Expect("no end event for a forced stop", Find(SE_HWEV_K_SCU_DMA_END) == nullptr ? 1 : 0, 1);
+
+    std::printf("SCU DMA forced early completion: an SH-2 access to the A- or B-bus finishes the transfer on the spot\n");
+    Dma1Program(0xFFF, 7);
+    DmaIdleTo(99950);
+    gSeen.clear();
+    SH7095_mem_timestamp = 100000;
+    Sreg(0x30, 0x101);
+    Expect("active before the access", DMALevel[1].Active != 0 ? 1 : 0, 1);
+    {
+        // The CPU writes a B-bus device while the DMA is active: SCU_FromSH2_BusRW_DB calls CheckForceDMAFinish first.
+        SH7095_mem_timestamp = 100010;
+        uint32 db = 0;
+        SCU_FromSH2_BusRW_DB<uint16, true>(SCSP_A, &db, nullptr);
+        Expect("inactive after the access", DMALevel[1].Active != 0 ? 1 : 0, 0);
+        const Seen* e = Find(SE_HWEV_K_SCU_DMA_END);
+        Expect("the end hook fired inside the bus access", e != nullptr ? 1 : 0, 1);
+        if (e)
+        {
+            Expect("end: the bus time at the hook is the access", e->memTs, 100010);
+            // ForceDMAFinish runs the whole transfer with no time limit, so FinishTime is where the transfer WOULD
+            // have ended. The machine ended it now. The existing end site cannot tell the two cases apart.
+            Expect("end: FinishTime at the hook is later than the access (the natural end, not this one)",
+                   e->finish[1] > 100010 ? 1 : 0, 1);
+            std::printf("       (forced at %d, FinishTime %d: %d cycles of modelled transfer skipped)\n",
+                        (int)e->memTs, (int)e->finish[1], (int)(e->finish[1] - e->memTs));
+        }
+        Expect("one start and one end", (Find(SE_HWEV_K_SCU_DMA_START) && !Find(SE_HWEV_K_SCU_DMA_START, 1) &&
+                                         Find(SE_HWEV_K_SCU_DMA_END) && !Find(SE_HWEV_K_SCU_DMA_END, 1)) ? 1 : 0, 1);
+    }
+    SeMednafenSetHwEvents(0);
+}
+
+// ---- SH-2 on-chip DMAC ----
+void OnChipDmac()
+{
+    std::printf("on-chip DMAC start: the DMA clock at the recalc hook can be up to 128 cycles BEHIND the enabling write\n");
+    Fresh(0, 30000);
+    SeMednafenSetHwEvents(SE_HWEV_EN_SH2_DMAC);
+    const uint32 chcr = 1 | 0x200 | (2u << 10) | (1u << 12) | (1u << 14);   // enable, auto-request, longwords, both ++
+    CPU[0].MWFP32[7](0xFFFFFF80, WRAMH_A + 0x8000);
+    CPU[0].MWFP32[7](0xFFFFFF84, WRAML_A);
+    CPU[0].MWFP32[7](0xFFFFFF88, 4);
+    CPU[0].MWFP32[7](0xFFFFFF8C, chcr);
+    CPU[0].DMA_Timestamp = 29000;                    // idle for a while: the DMA clock is stale
+    gDmac.clear();
+    SH7095_mem_timestamp = 30000;
+    CPU[0].MWFP32[7](0xFFFFFFB0, 1);                 // DMAOR.DME: channel 0 can run
+    {
+        const DmacSeen* st = nullptr;
+        for (auto& d : gDmac) if (d.runMask & 1) { st = &d; break; }
+        Expect("a recalc saw channel 0 able to run", st != nullptr ? 1 : 0, 1);
+        if (st)
+        {
+            Expect("start: the bus time at the hook is the write", st->memTs, 30000);
+            // The write runs DMA_Update(bus time) first, which only pulls an idle DMA clock up to bus time - 128.
+            Expect("start: DMA_Timestamp at the hook is the write minus 128", st->dmaTs, 30000 - 128);
+        }
+        // The event handler passes event_time. Transfers run while the DMA clock is behind it, so the first ones
+        // are stamped BEFORE the write that enabled them.
+        const int32 startDma = CPU[0].DMA_Timestamp;
+        const size_t n0 = gDmac.size();
+        int32 et = 30032, calls = 0;
+        while ((CPU[0].DMACH[0].CHCR & 3) == 1 && calls < 1000) { et = CPU[0].DMA_Update(et); calls++; }
+        const DmacSeen* en = nullptr;
+        for (size_t i = n0; i < gDmac.size(); i++) if (!(gDmac[i].runMask & 1)) { en = &gDmac[i]; break; }
+        Expect("a recalc saw channel 0 finished", en != nullptr ? 1 : 0, 1);
+        if (en)
+        {
+            const int32 cost = en->dmaTs - startDma;
+            Expect("end: the DMA clock advanced by the bus cost of 4 longword transfers, 20 each", cost, 80);
+            Expect("end: DMA_Timestamp at the hook is the start clock plus that cost, whatever the update's time",
+                   en->dmaTs, startDma + cost);
+            std::printf("       (enabled at 30000, DMA clock %d at the hook, 4 longwords cost %d cycles, modelled end %d, "
+                        "%d update(s))\n", (int)startDma, (int)cost, (int)en->dmaTs, (int)calls);
+            Expect("a short transfer's modelled end is BEFORE the write that enabled it: not a bus-time interval",
+                   en->dmaTs < 30000 ? 1 : 0, 1);
+        }
+    }
+
+    std::printf("on-chip DMAC start with a fresh DMA clock: the hook's clock is not moved\n");
+    Fresh(0, 40000);
+    CPU[0].MWFP32[7](0xFFFFFF80, WRAMH_A + 0x8000);
+    CPU[0].MWFP32[7](0xFFFFFF84, WRAML_A);
+    CPU[0].MWFP32[7](0xFFFFFF88, 8);
+    CPU[0].MWFP32[7](0xFFFFFF8C, chcr);
+    CPU[0].DMA_Timestamp = 39990;
+    gDmac.clear();
+    SH7095_mem_timestamp = 40000;
+    CPU[0].MWFP32[7](0xFFFFFFB0, 1);
+    {
+        const DmacSeen* st = nullptr;
+        for (auto& d : gDmac) if (d.runMask & 1) { st = &d; break; }
+        Expect("a recalc saw channel 0 able to run", st != nullptr ? 1 : 0, 1);
+        if (st) Expect("start: DMA_Timestamp at the hook is its own last value, 10 behind the write", st->dmaTs, 39990);
+    }
     SeMednafenSetHwEvents(0);
 }
 
@@ -814,6 +915,58 @@ void ScuDsp()
     Dreg(10, 0x80, 0);                               // execute stop
     Expect("stopped by the control register", DSP.IsRunning() ? 1 : 0, 0);
     Expect("stop: DSP.LastTS is the bus time, in the new frame", DSP.LastTS, 10);
+
+    std::printf("SCU DSP single step (control bit 17): one instruction at the bus time, and the DSP is never running\n");
+    DSP_Reset(true);
+    DSP.LastTS = 0;
+    DspLoad(70000, 2, END);                          // NOP, NOP, END
+    std::memset(SeSsPerfC, 0, sizeof(unsigned long long) * SE_PERF_COUNT);
+    {
+        const unsigned pc0 = DSP.PC;
+        Dreg(71000, 0x80, 1u << 17);
+        Expect("after a step: not running", DSP.IsRunning() ? 1 : 0, 0);
+        Expect("after a step: the event stays off", DspEventOn() ? 1 : 0, 0);
+        Expect("after a step: DSP.LastTS is the bus time", DSP.LastTS, 71000);
+        Expect("after a step: one instruction was fetched", (unsigned)(uint8)(DSP.PC - pc0), 1);
+        Expect("a step is not counted as scheduled instruction work", (long long)SeSsPerfC[SE_PERF_DSP_CYCLES], 0);
+        Dreg(71010, 0x80, 1u << 17);
+        const int32 ccBefore = DSP.CycleCounter;
+        Dreg(71020, 0x80, 1u << 17);                 // dispatches END
+        Dreg(71030, 0x80, 1u << 17);
+        Expect("stepping through END: still not running, nothing to stop", DSP.IsRunning() ? 1 : 0, 0);
+        Expect("stepping through END: the budget END subtracts to leave the loop is put back", DSP.CycleCounter, ccBefore);
+        // With the execute bit in the same write the DSP starts, so the step branch (State == 0) does not run.
+        const unsigned pc1 = DSP.PC;
+        Dreg(71100, 0x80, (1u << 16) | (1u << 17));
+        Expect("execute and step together: the DSP is running, the step did nothing", DSP.IsRunning() ? 1 : 0, 1);
+        Expect("execute and step together: no instruction fetched by the write", (unsigned)(uint8)(DSP.PC - pc1), 0);
+        Dreg(71110, 0x80, 0);
+    }
+
+    std::printf("SCU DSP END with a program-RAM DMA pending: the program is replaced and the DSP keeps running\n");
+    DSP_Reset(true);
+    DSP.LastTS = 0;
+    DspLoad(80000, 255, 0x00000000);                 // NOPs everywhere
+    Dreg(80000, 0x80, 1u << 15);
+    Dreg(80000, 0x84, 0x00000000);
+    Dreg(80000, 0x84, END);                          // NOP, END at 0 and 1
+    Dreg(80000, 0x80, 1u << 15);
+    DSP.TOP = 0x40;                                  // where execution resumes: NOPs
+    DSP.PRAMDMABuf[0] = 0x00000000;
+    DSP.PRAMDMABufCount = 1;                         // as a DMA to program RAM leaves it
+    {
+        // PC load clears the pending count ("Kludgy~"), so start without it.
+        Dreg(81000, 0x80, 1u << 16);
+        Expect("running", DSP.IsRunning() ? 1 : 0, 1);
+        Expect("the pending DMA survived the start", DSP.PRAMDMABufCount, 1);
+        const int32 te = events[SS_EVENT_SCU_DSP].event_time;
+        SH7095_mem_timestamp = te;
+        SCU_UpdateDSP(te);
+        Expect("END was reached: the pending DMA was consumed", DSP.PRAMDMABufCount, 0);
+        Expect("but the DSP is STILL running: this END is not a stop edge", DSP.IsRunning() ? 1 : 0, 1);
+        Dreg(te + 10, 0x80, 0);
+        Expect("stopped by the control register", DSP.IsRunning() ? 1 : 0, 0);
+    }
 }
 #endif
 
@@ -890,6 +1043,7 @@ int main()
     SleepSteps();
     RteSlot();
     ScuDma();
+    OnChipDmac();
     Rebase();
 #endif
 

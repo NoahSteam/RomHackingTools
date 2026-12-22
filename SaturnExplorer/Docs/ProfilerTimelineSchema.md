@@ -1,6 +1,6 @@
 # Timeline profiler: capture lifecycle, record schema and wire encoding
 
-Draft for review, the "freeze" item of step 0 in [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). Nothing here is implemented. It becomes the frozen contract once reviewed, and the constants move into `Integration/Common/SeTimeline.h` and `SeLiveProtocol.h` in step 1. Timing rules come from [ProfilerTimelineStep0.md](ProfilerTimelineStep0.md).
+Frozen: the "freeze" item of step 0 in [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). Nothing here is implemented yet. The constants move into `Integration/Common/SeTimeline.h` and `SeLiveProtocol.h` in step 1, and from then on a change to any layout or value on this page is a schema version change. Timing rules come from [ProfilerTimelineStep0.md](ProfilerTimelineStep0.md).
 
 Two things are deliberately not final. The limits marked provisional are chosen defaults. Measured event rates for the streams countable today are consistent with them (the step 0 page, "Event rates"), and they are confirmed or changed when the recorder can sum encoded bytes. The reserved trigger and memory-overlay fields have their layout fixed here and their behaviour defined when they are built.
 
@@ -256,8 +256,8 @@ Extensions follow the base record directly and fill `extUnits * 8` bytes. Each i
 | 7 | FramebufferSwap | marker | 0 | bank now displayed, 0 or 1. `parentId` is the draw shown, 0 when unknown | none |
 | 8 | VBlank | marker | 0 | 1 in, 0 out | none |
 | 9 | ScuDma | span, or a marker when rejected | source address | bytes requested | 3, required |
-| 10 | ScuDsp | span | DSP PC at start | packed, below | 4, required |
-| 11 | Sh2Dmac | span | source address | bytes requested | 3, required |
+| 10 | ScuDsp | span, or a marker for a single step | DSP PC at start | packed, below | 4, required |
+| 11 | Sh2Dmac | span, end precision scheduler-observed | source address | bytes requested | 3, required |
 | 12 | InterruptLine | marker | 0 | packed, below | none |
 | 13 to 16 | Reserved: MemoryAccess, Trigger, CounterSample, Vdp1Command | | | | opaque until built |
 
@@ -285,6 +285,12 @@ The two interrupt-line tracks come from different code and mean different things
 
 - Track 15, master delivery. One marker each time `CheckDoMasterInt` selects a pending source and raises the master's level. It only runs with the level at 0, so the previous level is always 0 and bit 12 is always 1. The level dropping back when the CPU acknowledges is not a record; acceptance is the ExceptionEntry on the master's interrupt track.
 - Track 23, slave line. `SCU_SetHBVB` sets the slave's level directly from blanking state, `((VB | HB) << 1) | (VB << 2)`, with no SCU source bit involved: 2 for HBlank alone, 6 in VBlank, 0 for neither. One marker is written only when the level changes, including a change between two non-zero levels (2 to 6 entering VBlank during HBlank, 6 to 2 leaving it), which is a single marker carrying both levels. A call that leaves the level unchanged writes nothing.
+
+A DSP single step (control bit 17) is a ScuDsp record with the marker flag: start and end are the bus time of the write, start cause 3, stop reason 0, and the type 4 extension carries 0. The DSP is not running during a step, so it is never a span.
+
+An Sh2Dmac span starts at the bus time of the write that made the channel runnable (start cause 3, exact). Its end is the DMAC's own clock at the finishing recalc, which can lag the bus by up to 128 cycles: the end is written as the later of that clock and the start, with end precision scheduler-observed.
+
+A ScuDma record with end reason 3 ends at the bus time of the CPU access that forced it, exact. The level's `FinishTime` is not used for it.
 
 ### Extension payloads
 
