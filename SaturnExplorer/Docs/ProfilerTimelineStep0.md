@@ -149,7 +149,7 @@ The existing sites do not report these. A timeline that pairs starts with ends n
 | VDP1 draw restarted while active | No end event. The second start carries "previous draw still active" in its second argument, so the end can be derived from it |
 | SCU DMA forced stop, register 0x60 | The level goes inactive, a start was reported, no end event |
 
-The SCU's forced early completion is under "Remaining device cases". Device reset and state load need no timing rule: both end the capture (MachineReset, StateLoad), and open spans are closed at the capture end with the reset-or-load flag.
+The SCU's forced early completion is under "Remaining device cases". A whole-machine reset and a state load need no timing rule: both end the capture (MachineReset, StateLoad), and open spans are closed at the capture end with the reset-or-load flag. A reset or power-off of one CPU does not end the capture; its effect on that CPU's DMAC spans is under "Remaining device cases".
 
 ## Remaining device cases
 
@@ -172,7 +172,7 @@ The same missing boundary exists without forcing: a non-final descriptor that co
 - Transfers then run from that clock, so the first are stamped before the write that enabled them. Four longword transfers cost 20 cycles each and the finishing recalc saw `DMA_Timestamp` 29952, earlier than the enabling write and earlier than the 30032 the update was called for.
 - No numeric bound is claimed for the end. The 128 above is an idle catch-up rule applied after the transfer loop; the spike did not establish a bound between the DMAC clock at an end and any reference clock.
 
-The run condition is DMAOR `DME` set with `NMIF` and `AE` clear, and CHCR `DE` set with `TE` clear. It falls for four reasons, and only the first is a completion:
+The run condition is DMAOR `DME` set with `NMIF` and `AE` clear, and CHCR `DE` set with `TE` clear. It falls for five reasons, and only the first is a completion:
 
 | Cause | Seen in the spike | End clock | End reason |
 |---|---|---|---|
@@ -180,6 +180,9 @@ The run condition is DMAOR `DME` set with `NMIF` and `AE` clear, and CHCR `DE` s
 | Control write clears `DE` or `DME` | `DME` cleared at 50100 with 4090 of 4096 longwords left; `TE` clear; nothing moved while disabled | bus time of the write (the hook saw 50105: the write is charged a few cycles while a DMA is in progress), exact | disabled by a control write |
 | NMI sets `NMIF` | `TE` clear, count untouched; `SetNMI` runs no `DMA_Update`, so `DMA_Timestamp` at the hook is the last update's value | DMAC clock at the recalc, scheduler-observed | NMI |
 | Address error sets `AE` | Not run; read from `DMA_DoTransfer`, which recalcs inside the transfer | DMAC clock at the recalc, scheduler-observed | address error |
+| Reset or power-off of this CPU alone | Reset at CPU time 60050 mid-transfer: one recalc, no channel runnable, `TE` clear, DMAOR cleared, count left where it stopped | the CPU's clock passed to the reset fence, exact | reset or load |
+
+A local reset covers `Reset` however it is reached: a power-on or manual reset, the watchdog, and the slave being switched on or off through `SetActive`. The recalc it causes cannot be classified from DMAC state, since `TE` is clear and no guest write happened. `SeMednafenCpuReset` is called at the top of `Reset`, before the DMAC is cleared, so the timeline closes both channels of that CPU there and marks them not running. The recalc that follows then finds nothing open, which gives exactly one close per channel. The other CPU's spans and the capture are untouched. Step 2 owes a recorder test for this: reset and slave power-off mid-transfer, then a re-enable, with one close per channel and a new span after.
 
 Every end is written as the later of its clock and the span's start. NMIF and AE are not per channel, so one edge ends both channels' spans.
 

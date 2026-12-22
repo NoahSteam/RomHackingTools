@@ -917,6 +917,44 @@ void OnChipDmac()
         if (nmi) Expect("NMI: DMA_Timestamp at the hook was not advanced to the edge", nmi->dmaTs, dmaBefore);
         Expect("NMI: mid-transfer, some count remains", (tcrC > 0 && tcrC < tcrB) ? 1 : 0, 1);
     }
+
+    std::printf("on-chip DMAC: a reset of this CPU alone drops the run condition (not a completion, not a guest write)\n");
+    Fresh(0, 60000);
+    CPU[0].MWFP32[7](0xFFFFFF80, WRAMH_A + 0x8000);
+    CPU[0].MWFP32[7](0xFFFFFF84, WRAML_A);
+    CPU[0].MWFP32[7](0xFFFFFF88, 0x1000);
+    CPU[0].MWFP32[7](0xFFFFFF8C, chcr);
+    CPU[0].DMA_Timestamp = 59990;
+    SH7095_mem_timestamp = 60000;
+    CPU[0].MWFP32[7](0xFFFFFFB0, 1);
+    CPU[0].DMA_Update(60032);
+    {
+        const uint32 tcrA = CPU[0].DMACH[0].TCR;
+        Expect("partly run before the reset", (tcrA > 0 && tcrA < 0x1000) ? 1 : 0, 1);
+        gDmac.clear();
+        CPU[0].timestamp = 60050;
+        CPU[0].Reset(true, false);
+        Expect("reset: exactly one recalc", gDmac.size(), 1);
+        if (!gDmac.empty())
+        {
+            Expect("reset: it saw no channel able to run", gDmac[0].runMask, 0);
+            Expect("reset: the CPU's own clock at the hook is the reset", gDmac[0].cpuTs, 60050);
+        }
+        // Nothing at this edge says why the transfer was cut short: TE is clear and there was no control write.
+        // Only the reset fence (SeMednafenCpuReset, called at the top of Reset) can name it.
+        Expect("reset: TE is clear", (int)(CPU[0].DMACH[0].CHCR & 2), 0);
+        Expect("reset: DMAOR is cleared", (int)CPU[0].DMAOR, 0);
+        Expect("reset: only the control bits are cleared, the count is left where it stopped", CPU[0].DMACH[0].TCR, tcrA);
+        // Reprogrammed afterwards, the channel gives an ordinary rising edge.
+        CPU[0].MWFP32[7](0xFFFFFF80, WRAMH_A + 0x8000);
+        CPU[0].MWFP32[7](0xFFFFFF84, WRAML_A);
+        CPU[0].MWFP32[7](0xFFFFFF88, 4);
+        CPU[0].MWFP32[7](0xFFFFFF8C, chcr);
+        gDmac.clear();
+        SH7095_mem_timestamp = 60200;
+        CPU[0].MWFP32[7](0xFFFFFFB0, 1);
+        Expect("after the reset: a recalc saw channel 0 able to run", (!gDmac.empty() && (gDmac.back().runMask & 1)) ? 1 : 0, 1);
+    }
     SeMednafenSetHwEvents(0);
 }
 

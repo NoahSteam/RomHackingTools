@@ -257,7 +257,7 @@ Extensions follow the base record directly and fill `extUnits * 8` bytes. Each i
 | 8 | VBlank | marker | 0 | 1 in, 0 out | none |
 | 9 | ScuDma | span, or a marker when rejected | source address | bytes requested | 3, required |
 | 10 | ScuDsp | span, or a marker for a single step | DSP PC at start | packed, below | 4, required |
-| 11 | Sh2Dmac | span, end precision scheduler-observed | source address | bytes requested | 3, required |
+| 11 | Sh2Dmac | span, end precision by end reason, below | source address | bytes to move at the start, below | 3, required |
 | 12 | InterruptLine | marker | 0 | packed, below | none |
 | 13 to 16 | Reserved: MemoryAccess, Trigger, CounterSample, Vdp1Command | | | | opaque until built |
 
@@ -288,7 +288,9 @@ The two interrupt-line tracks come from different code and mean different things
 
 A DSP single step (control bit 17) is a ScuDsp record with the marker flag: start and end are the bus time of the write, start cause 3, stop reason 0, and the type 4 extension carries 0. The DSP is not running during a step, so it is never a span.
 
-An Sh2Dmac span starts at the bus time of the write that made the channel runnable (start cause 3, exact). It ends when the run condition falls, for any reason. End reason 6 (a control write cleared DE or DME) ends at the bus time of that write, exact. End reasons 1, 7 and 8 (count reached zero, NMI, address error) end at the DMAC's own clock at the recalc, with end precision scheduler-observed; no bound on that clock against bus time is stated. Every end is written as the later of its clock and the start. NMI and address error end both channels' spans. A later rising edge is a new record with the next generation, and its `b` is the count remaining at that edge. No field is read from SAR, DAR or TCR at an end, because the emulator caches them inside a transfer.
+An Sh2Dmac span starts at the bus time of the write that made the channel runnable (start cause 3, exact). It ends when the run condition falls, for any reason. End reason 6 (a control write cleared DE or DME) ends at the bus time of that write, exact. End reason 4 on a capture that goes on is a reset or power-off of that CPU alone: both of its channels end at the CPU clock of the reset, exact, each closed once, and the other CPU's records are unaffected. End reasons 1, 7 and 8 (count reached zero, NMI, address error) end at the DMAC's own clock at the recalc, with end precision scheduler-observed; no bound on that clock against bus time is stated. Every end is written as the later of its clock and the start. NMI and address error end both channels' spans. A later rising edge is a new record with the next generation.
+
+An Sh2Dmac record's `arg` is in bytes: the TCR value at the rising edge, with 0 read as 0x1000000, times the unit size CHCR selects (TS 0 one byte, 1 two, 2 four, and 3 also four, since the 16-byte mode counts longwords). For a record that follows a control-write end it is therefore the amount still to move, not the amount first programmed, which is the `arg` of the channel's earlier record. No field is read from SAR, DAR or TCR at an end, because the emulator caches them inside a transfer.
 
 A ScuDma record is one descriptor. Each indirect descriptor is closed at its own boundary, before the next one starts, so within a level the order is always end, then start. A record with end reason 3 ends at the bus time of the CPU access that forced it, exact, and the level's `FinishTime` is not used for it; when that descriptor was not the chain's last, the next record starts at the same time. A descriptor is closed exactly once.
 
@@ -360,6 +362,7 @@ The function stack holds 256 open spans per CPU, the same ceiling as the exporte
 - Slave interrupt line: HBlank alone (0 to 2), VBlank (to 6), a non-zero to non-zero change (one marker, both levels), clear (to 0), and an unchanged level (no marker). Every slave marker has source `0xFF`.
 - Function depth 257 closes the stack with flag 64 and opens a gap; the next call reseeds.
 - A blob with an unknown kind, an unknown extension and a larger `frameDescLen` parses, and the unknown parts are skipped.
+- Sh2Dmac `arg` for each transfer size, for TCR 0, and for a re-enabled channel; end precision exact for reasons 4 and 6 and scheduler-observed for 1, 7 and 8.
 - Each row of the lifecycle table, including Begin against an unacknowledged generation.
 - A Read at every boundary: offset 0, last byte, past the end, before Ready, wrong capture.
 - A v27 client that never sends `TLN` receives byte-identical replies.
