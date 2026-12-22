@@ -1735,6 +1735,17 @@ if(BUILD_TESTING)
     target_include_directories(SaturnExplorerHwEventsHeaderTests PRIVATE Integration/Common)
     add_test(NAME SaturnExplorerHwEventsHeaderTests COMMAND SaturnExplorerHwEventsHeaderTests)
 
+    # The timeline profiler's recorder and wire layouts: the capture state machine and the bounded builder
+    # with the test as both server and emulate thread, every offset pinned in C and compiled as C++14.
+    add_executable(SaturnExplorerTimelineRecorderTests
+        Integration/tests/TimelineRecorderTests.c
+        Integration/tests/TimelineHeaderCxx.cpp
+        Integration/Mednafen/se_timeline_capture.c
+    )
+    target_include_directories(SaturnExplorerTimelineRecorderTests
+        PRIVATE Integration/Common Integration/Mednafen)
+    add_test(NAME SaturnExplorerTimelineRecorderTests COMMAND SaturnExplorerTimelineRecorderTests)
+
     # F7: the per-frame function table's Other, per CPU and by cause (not admitted / evicted), with the
     # real glue table and end-of-frame code and the publication replaced by a capture.
     add_executable(SaturnExplorerProfilerOtherTests

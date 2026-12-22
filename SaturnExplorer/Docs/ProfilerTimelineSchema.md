@@ -1,6 +1,6 @@
 # Timeline profiler: capture lifecycle, record schema and wire encoding
 
-Frozen: the "freeze" item of step 0 in [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). Nothing here is implemented yet. The constants move into `Integration/Common/SeTimeline.h` and `SeLiveProtocol.h` in step 1, and from then on a change to any layout or value on this page is a schema version change. Timing rules come from [ProfilerTimelineStep0.md](ProfilerTimelineStep0.md).
+Frozen: the "freeze" item of step 0 in [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). The layouts and constants are in `Integration/Common/SeTimeline.h`, and the capture state machine and blob builder in `Integration/Mednafen/se_timeline_capture.c` (step 1). No emulator hook feeds the recorder and no server answers `TLN` yet. A change to any layout or value on this page is a schema version change. Timing rules come from [ProfilerTimelineStep0.md](ProfilerTimelineStep0.md).
 
 Two things are deliberately not final. The limits marked provisional are chosen defaults. Measured event rates for the streams countable today are consistent with them (the step 0 page, "Event rates"), and they are confirmed or changed when the recorder can sum encoded bytes. The reserved trigger and memory-overlay fields have their layout fixed here and their behaviour defined when they are built.
 
@@ -56,6 +56,8 @@ A server that does not implement a trigger kind answers Unsupported and starts n
 
 A repeated request with the same `requestId` on the same connection returns the first result and has no second effect.
 
+A `byteLimit` above the ceiling, a `frameCount` outside its range and an unknown `mode` are BadRequest. A `trackMask` naming no supported track is Unsupported; unsupported bits beside supported ones are dropped, and the header's `trackMask` says what was recorded.
+
 ## 3. Status section
 
 The first `TLN` on a connection opts it into a trailing status section on every ordinary reply from then on, placed after the perf section and after the hardware event section if that is also present. Every op except Read is answered with an ordinary reply.
@@ -99,7 +101,7 @@ The reply to Read, and only to Read. It carries no snapshot and no optional sect
 | 24 | u64 | `totalLen` |
 | 32 | u32 | `length` of the bytes that follow, at most `maxLen` |
 
-then `length` bytes of the capture blob. A failed Read has `length` 0. Reads are repeatable and may be issued in any order. Integrity is checked once, by the blob's own checksum, after the last chunk. The client interleaves Reads with ordinary polls.
+then `length` bytes of the capture blob. A failed Read has `length` 0. An `offset` equal to `totalLen` succeeds with `length` 0, and a larger one is BadRequest. A `maxLen` above the chunk limit is treated as the limit. Reads are repeatable and may be issued in any order. Integrity is checked once, by the blob's own checksum, after the last chunk. The client interleaves Reads with ordinary polls.
 
 ## 5. Lifecycle
 

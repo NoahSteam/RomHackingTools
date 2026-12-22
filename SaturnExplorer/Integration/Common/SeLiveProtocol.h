@@ -628,6 +628,11 @@
                                       * event section"). Set from the first reply when the emulator
                                       * registered its enable hook (SeExportSetHwEventHook); a build
                                       * without hooks leaves it clear and the verb is never sent. */
+#define SE_LIVE_CAP_TIMELINE   2048u /* reserved for the timeline profiler's TLN verb (Hardware mode). Not
+                                      * advertised by any server yet: the recorder exists (SeTimeline.h,
+                                      * se_timeline_capture.c) but the verb is not served. Contract:
+                                      * Docs/ProfilerTimelineSchema.md. */
+#define SE_LIVE_CAP_TIMELINE_FUNCTIONS 4096u /* reserved: the timeline's Hardware + functions mode */
 #define SE_LIVE_MINVER_CAPS     24u  /* servers older than this report only SE_LIVE_CAP_VDP_POKE */
 #define SE_LIVE_MINVER_POKEINFO 23u  /* servers older than this send no poke counters or caps */
 #define SE_LIVE_SH2_REGS_LEN    92u        /* one CPU: 23 u32 (R[16],SR,GBR,VBR,MACH,MACL,PR,PC) */
