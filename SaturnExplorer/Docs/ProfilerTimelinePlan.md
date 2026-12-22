@@ -38,7 +38,7 @@ The current Functions tab retains aggregated self-time for a bounded set of keys
 
 ## 3. Timing contract and first implementation spike
 
-The step 0 timing spike is done and its results are applied below and in section 5. The measurements behind them, and the step 0 items still open, are in [ProfilerTimelineStep0.md](ProfilerTimelineStep0.md).
+Step 0 is complete and its results are applied below and in section 5. The measurements behind them are in [ProfilerTimelineStep0.md](ProfilerTimelineStep0.md).
 
 Resolve this contract before implementing the UI. Incorrect timing would make aligned tracks misleading.
 
@@ -123,13 +123,13 @@ VBlank IN/OUT and framebuffer swaps are markers. A Display track records the ban
 
 ### DMA
 
-Record SCU descriptor start/end at the validated transfer sites in `scu.inc`, maintaining identity by level plus descriptor generation. Indirect chains create separate descriptors. A forced stop through SCU register 0x60 deactivates a level with no end event today and needs a required new fence. Add restart, reset, forced early completion (`ForceDMAFinish`) and rejected-transfer outcomes. A descriptor interval means transfer lifetime and may include waiting. It cannot be labeled continuous bus ownership. Retain source, destination, bus route and requested byte count. Record actual transferred bytes only after independently validating a transfer-unit hook.
+Record SCU descriptor start/end at the validated transfer sites in `scu.inc`, maintaining identity by level plus descriptor generation. Indirect chains create separate descriptors. A forced stop through SCU register 0x60 deactivates a level with no end event today and needs a required new fence. A non-final indirect descriptor has no end event today, forced or not: close each descriptor at its own boundary with a required site in `UpdateDMAInner` before `NextIndirect`, and the final one once at the existing end site. A CPU access to the A-bus or B-bus during a transfer ends the current descriptor at once through `ForceDMAFinish`, where the level's `FinishTime` is wrong for it; a required site there sets a forced context carrying the bus time, which the close and any following start use. Add restart, reset and rejected-transfer outcomes. A descriptor interval means transfer lifetime and may include waiting. It cannot be labeled continuous bus ownership. Retain source, destination, bus route and requested byte count. Record actual transferred bytes only after independently validating a transfer-unit hook.
 
-The current SH-2 DMAC log seeds a run shadow and may omit a start when capture begins mid-transfer. Timeline capture must emit initial state or an unknown-start interval. Its run-condition interval also needs an observed/approximate label. Add a read-only accessor for initial channel state if required.
+The current SH-2 DMAC log seeds a run shadow and may omit a start when capture begins mid-transfer. Timeline capture must emit initial state or an unknown-start interval. Its interval is on the DMAC's own clock, which is not bus time and can place a short transfer's end before the write that enabled it. Start at the bus time of the enabling write, exact. The run condition also falls when a control write clears DE or DME, on NMI and on an address error; none is a completion and each has its own end reason. A control-write end is at the write's bus time, exact; the others are at the DMAC clock of the recalc, scheduler-observed. A reset or power-off of one CPU closes both of its channels once, at the existing reset fence, and leaves the capture running. No end is earlier than its start, and a re-enable is a new span. Add a read-only accessor for initial channel state if required.
 
 ### SCU DSP
 
-Seed from `DSP.IsRunning()` and observe changes at the DSP control register path in `scu.inc` (including its single-step branch), in `SCU_UpdateDSP`, at reset and at load. Observe END/ENDI as the running-to-stopped edge inside `SCU_UpdateDSP`, which already tests `IsRunning()` before and after its instruction loop. Do not hook `scu_dsp_misc.cpp`: `apply.py` neither patches nor reverts that file today, and the edge is fully visible from `scu.inc`. No existing hook reports a DSP start or stop, so both are new sites. A span runs from the start clock to the emulated stop and is labeled exact (emulated), with instruction-work cycles as a separate detail. PAUSE, manual step and DMA-related waits must have explicit definitions. Per-instruction DSP nesting and exact execution micro-timing are later extensions.
+Seed from `DSP.IsRunning()` and observe changes at the DSP control register path in `scu.inc` (including its single-step branch), in `SCU_UpdateDSP`, at reset and at load. Observe END/ENDI as the running-to-stopped edge inside `SCU_UpdateDSP`, which already tests `IsRunning()` before and after its instruction loop. Do not hook `scu_dsp_misc.cpp`: `apply.py` neither patches nor reverts that file today, and the edge is fully visible from `scu.inc`. No existing hook reports a DSP start or stop, so both are new sites. A span runs from the start clock to the emulated stop and is labeled exact (emulated), with instruction-work cycles as a separate detail. A pause ends a span and a resume starts one, both at the bus time. A manual step never makes the DSP run and is a marker at its bus time. END with a program-RAM DMA pending does not stop the DSP and is not an edge. Per-instruction DSP nesting and exact execution micro-timing are later extensions.
 
 ### Nested SH-2 functions
 
@@ -145,7 +145,7 @@ Extend `SeSyncCpuHook` with an independent timeline-function demand. Combine it 
 
 Recommended first version uses the existing v27 capability-gated opt-in extension pattern. Add `SE_LIVE_CAP_TIMELINE` and separate function-timeline support. Advertise only supported tracks. A client must read capabilities before sending new verbs. A connection without timeline opt-in receives the existing reply layout. If implementation changes unconditional reply framing, increase the protocol version instead.
 
-Freeze exact encoding before hooks land. The draft encoding, lifecycle table and record schema are in [ProfilerTimelineSchema.md](ProfilerTimelineSchema.md); the names below are provisional until it is reviewed.
+Freeze exact encoding before hooks land. The frozen encoding, lifecycle table and record schema are in [ProfilerTimelineSchema.md](ProfilerTimelineSchema.md), which is authoritative where it and the summary below differ.
 
 | Operation | Contract |
 |---|---|
@@ -166,7 +166,7 @@ Single-owner capture avoids trying to merge incompatible frame counts and modes 
 
 Add `Debug/TimelineModel.h/.cpp` and `TimelineView.h/.cpp`. Keep parsing/capture control in the driver and recording logic in emulator glue. `ProfilerPanel` owns tab/view controls and delegates drawing. `App` owns capture results and lifecycle integration.
 
-TimelineModel owns immutable frame descriptors, events, per-track interval indices, nested span relationships and gap markers. It supports time-window queries, hit testing, selected-region totals and exact identity lookup. Validate monotonicity per source, parent/child relations and clipping flags once on ingestion. Do not reconstruct continuity across loss or timeline replacement.
+TimelineModel owns immutable frame descriptors, events, per-track interval indices, nested span relationships and gap markers. It supports time-window queries, hit testing, selected-region totals and exact identity lookup. Validate ordering per source as the schema defines it (ordinals for every producer; end ticks too, except for the DMA producers, which close on two clocks), parent/child relations and clipping flags once on ingestion. Do not reconstruct continuity across loss or timeline replacement.
 
 Timeline controls are mode, display-frame count, Capture, Stop, Cancel and recording status. After capture, show completed frames, duration and terminal reason. Provide Fit Capture, Fit Frame, zoom under cursor, horizontal pan, track expansion and a time-range selection. Use cycles by default and milliseconds when actual clock metadata exists. Frame boundaries and VBlank markers remain distinct.
 

@@ -1,6 +1,6 @@
 # Timeline profiler: capture lifecycle, record schema and wire encoding
 
-Draft for review, the "freeze" item of step 0 in [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). Nothing here is implemented. It becomes the frozen contract once reviewed, and the constants move into `Integration/Common/SeTimeline.h` and `SeLiveProtocol.h` in step 1. Timing rules come from [ProfilerTimelineStep0.md](ProfilerTimelineStep0.md).
+Frozen: the "freeze" item of step 0 in [ProfilerTimelinePlan.md](ProfilerTimelinePlan.md). Nothing here is implemented yet. The constants move into `Integration/Common/SeTimeline.h` and `SeLiveProtocol.h` in step 1, and from then on a change to any layout or value on this page is a schema version change. Timing rules come from [ProfilerTimelineStep0.md](ProfilerTimelineStep0.md).
 
 Two things are deliberately not final. The limits marked provisional are chosen defaults. Measured event rates for the streams countable today are consistent with them (the step 0 page, "Event rates"), and they are confirmed or changed when the recorder can sum encoded bytes. The reserved trigger and memory-overlay fields have their layout fixed here and their behaviour defined when they are built.
 
@@ -148,7 +148,9 @@ A track is where a record is drawn. A producer is the state machine that emitted
 | 22 | Reserved: trigger | 22 | |
 | 23 | Slave interrupt line | 23 | Slave IRL, driven directly by `SCU_SetHBVB` |
 
-Within one producer, ordinals increase by one per record in append order and end ticks do not decrease. Nothing is promised across producers.
+Within one producer, ordinals increase by one per record in append order. End ticks do not decrease in append order, except in the DMA producers (9, 10, 11, 13 and 14). Nothing is promised across producers.
+
+The DMA producers close records on two clocks, the device's own and the bus, and the rules in section 8 pick one per end reason. Two valid ends can therefore be appended in the order they happened with the later one carrying the earlier tick: one DMAOR write completed channel 0 at DMAC tick 70119 and then disabled channel 1 at bus tick 70101. Neither tick is altered to hide this. For these producers a reader requires consecutive ordinals and start not after end in every record, and must not require ordered end ticks; it orders records for display by start tick, then ordinal. Append order remains the order in which the emulator made the changes.
 
 ## 7. Capture blob
 
@@ -256,8 +258,8 @@ Extensions follow the base record directly and fill `extUnits * 8` bytes. Each i
 | 7 | FramebufferSwap | marker | 0 | bank now displayed, 0 or 1. `parentId` is the draw shown, 0 when unknown | none |
 | 8 | VBlank | marker | 0 | 1 in, 0 out | none |
 | 9 | ScuDma | span, or a marker when rejected | source address | bytes requested | 3, required |
-| 10 | ScuDsp | span | DSP PC at start | packed, below | 4, required |
-| 11 | Sh2Dmac | span | source address | bytes requested | 3, required |
+| 10 | ScuDsp | span, or a marker for a single step | DSP PC at start | packed, below | 4, required |
+| 11 | Sh2Dmac | span, end precision by end reason, below | source address | bytes to move at the start, below | 3, required |
 | 12 | InterruptLine | marker | 0 | packed, below | none |
 | 13 to 16 | Reserved: MemoryAccess, Trigger, CounterSample, Vdp1Command | | | | opaque until built |
 
@@ -286,6 +288,14 @@ The two interrupt-line tracks come from different code and mean different things
 - Track 15, master delivery. One marker each time `CheckDoMasterInt` selects a pending source and raises the master's level. It only runs with the level at 0, so the previous level is always 0 and bit 12 is always 1. The level dropping back when the CPU acknowledges is not a record; acceptance is the ExceptionEntry on the master's interrupt track.
 - Track 23, slave line. `SCU_SetHBVB` sets the slave's level directly from blanking state, `((VB | HB) << 1) | (VB << 2)`, with no SCU source bit involved: 2 for HBlank alone, 6 in VBlank, 0 for neither. One marker is written only when the level changes, including a change between two non-zero levels (2 to 6 entering VBlank during HBlank, 6 to 2 leaving it), which is a single marker carrying both levels. A call that leaves the level unchanged writes nothing.
 
+A DSP single step (control bit 17) is a ScuDsp record with the marker flag: start and end are the bus time of the write, start cause 3, stop reason 0, and the type 4 extension carries 0. The DSP is not running during a step, so it is never a span.
+
+An Sh2Dmac span starts at the bus time of the write that made the channel runnable (start cause 3, exact). It ends when the run condition falls, for any reason. End reason 6 (a control write cleared DE or DME) ends at the bus time of that write, exact. End reason 4 on a capture that goes on is a reset or power-off of that CPU alone: both of its channels end at the CPU clock of the reset, exact, each closed once, and the other CPU's records are unaffected. End reasons 1, 7 and 8 (count reached zero, NMI, address error) end at the DMAC's own clock at the recalc, with end precision scheduler-observed; no bound on that clock against bus time is stated. Every end is written as the later of its clock and the start. NMI and address error end both channels' spans. A later rising edge is a new record with the next generation.
+
+An Sh2Dmac record's `arg` is in bytes: the TCR value at the rising edge, with 0 read as 0x1000000, times the unit size CHCR selects (TS 0 one byte, 1 two, 2 four, and 3 also four, since the 16-byte mode counts longwords). For a record that follows a control-write end it is therefore the amount still to move, not the amount first programmed, which is the `arg` of the channel's earlier record. No field is read from SAR, DAR or TCR at an end, because the emulator caches them inside a transfer.
+
+A ScuDma record is one descriptor. Each indirect descriptor is closed at its own boundary, before the next one starts, so within a level the order is always end, then start. A record with end reason 3 ends at the bus time of the CPU access that forced it, exact, and the level's `FinishTime` is not used for it; when that descriptor was not the chain's last, the next record starts at the same time. A descriptor is closed exactly once.
+
 ### Extension payloads
 
 All fields are required. `length` is the payload size shown.
@@ -312,7 +322,7 @@ Type 3, DMA detail, `length` 16, 3 units:
 | 0 | u32 | destination address |
 | 4 | u8 | route: high nibble source bus, low nibble destination bus. 0 unknown, 1 A-bus, 2 B-bus, 3 CPU bus. 0 for Sh2Dmac |
 | 5 | u8 | start cause: 1 enable write, 2 interrupt factor (start precision scheduler-observed), 3 run condition met (Sh2Dmac), 0 unknown |
-| 6 | u8 | end reason: 1 complete, 2 forced stop (SCU register 0x60), 3 forced early completion, 4 reset or load, 5 rejected, 0 still open at seal |
+| 6 | u8 | end reason: 1 complete, 2 forced stop (SCU register 0x60), 3 forced early completion, 4 reset or load, 5 rejected, 6 disabled by a control write (Sh2Dmac), 7 NMI (Sh2Dmac), 8 address error (Sh2Dmac), 0 still open at seal |
 | 7 | u8 | channel: SCU level 0 to 2, or on-chip channel 0 or 1 |
 | 8 | u32 | descriptor generation, increasing per channel within the capture |
 | 12 | u32 | flags: 1 indirect descriptor |
@@ -354,6 +364,8 @@ The function stack holds 256 open spans per CPU, the same ceiling as the exporte
 - Slave interrupt line: HBlank alone (0 to 2), VBlank (to 6), a non-zero to non-zero change (one marker, both levels), clear (to 0), and an unchanged level (no marker). Every slave marker has source `0xFF`.
 - Function depth 257 closes the stack with flag 64 and opens a gap; the next call reseeds.
 - A blob with an unknown kind, an unknown extension and a larger `frameDescLen` parses, and the unknown parts are skipped.
+- Sh2Dmac `arg` for each transfer size, for TCR 0, and for a re-enabled channel; end precision exact for reasons 4 and 6 and scheduler-observed for 1, 7 and 8.
+- A DMA producer whose second record ends before its first (the two-channel DMAOR case above, and a CPU reset close after a DMAC-clock completion) passes the reader; the same pair in any other producer is rejected.
 - Each row of the lifecycle table, including Begin against an unacknowledged generation.
 - A Read at every boundary: offset 0, last byte, past the end, before Ready, wrong capture.
 - A v27 client that never sends `TLN` receives byte-identical replies.
