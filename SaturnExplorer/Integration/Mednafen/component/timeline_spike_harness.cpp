@@ -955,6 +955,42 @@ void OnChipDmac()
         CPU[0].MWFP32[7](0xFFFFFFB0, 1);
         Expect("after the reset: a recalc saw channel 0 able to run", (!gDmac.empty() && (gDmac.back().runMask & 1)) ? 1 : 0, 1);
     }
+
+    std::printf("on-chip DMAC, two channels: one write completes channel 0 on the DMA clock, then disables channel 1 on the bus clock\n");
+    Fresh(0, 70000);
+    CPU[0].MWFP32[7](0xFFFFFF80, WRAMH_A + 0x8000);
+    CPU[0].MWFP32[7](0xFFFFFF84, WRAML_A);
+    CPU[0].MWFP32[7](0xFFFFFF88, 1);                 // channel 0: one longword left
+    CPU[0].MWFP32[7](0xFFFFFF8C, chcr);
+    CPU[0].MWFP32[7](0xFFFFFF90, WRAMH_A + 0x9000);
+    CPU[0].MWFP32[7](0xFFFFFF94, WRAML_A + 0x1000);
+    CPU[0].MWFP32[7](0xFFFFFF98, 0x100);             // channel 1: plenty left
+    CPU[0].MWFP32[7](0xFFFFFF9C, chcr);
+    SH7095_mem_timestamp = 70000;
+    CPU[0].MWFP32[7](0xFFFFFFB0, 1);                 // both can run, channel 0 has priority
+    {
+        Expect("both channels able to run", (!gDmac.empty() && gDmac.back().runMask == 3) ? 1 : 0, 1);
+        CPU[0].DMA_Timestamp = 70099;                // the DMA clock is one cycle behind the write that follows
+        gDmac.clear();
+        SH7095_mem_timestamp = 70100;
+        CPU[0].MWFP32[7](0xFFFFFFB0, 0);             // DMAOR.DME cleared: DMA_Update(bus time) runs first
+        const DmacSeen* done0 = nullptr; const DmacSeen* off1 = nullptr;
+        for (auto& d : gDmac)
+        {
+            if (!done0 && d.runMask == 2) done0 = &d;
+            else if (done0 && !off1 && d.runMask == 0) off1 = &d;
+        }
+        Expect("inside the write: first a recalc with channel 0 finished and channel 1 still able to run", done0 != nullptr ? 1 : 0, 1);
+        Expect("inside the write: then a recalc with channel 1 disabled", off1 != nullptr ? 1 : 0, 1);
+        Expect("channel 0 completed (TE set)", (int)(CPU[0].DMACH[0].CHCR & 2), 2);
+        Expect("channel 1 did not (TE clear, count untouched)", (int)(CPU[0].DMACH[1].CHCR & 2) * 0x1000 + (int)CPU[0].DMACH[1].TCR, 0x100);
+        if (done0 && off1)
+        {
+            std::printf("       (channel 0 ends at DMA clock %d, then channel 1 ends at bus time %d)\n", (int)done0->dmaTs, (int)off1->memTs);
+            // Both are valid ends on the clocks the rules select, in hook order, and the second is EARLIER.
+            Expect("the later close has the earlier end time: ends are not ordered within the CPU's DMAC", off1->memTs < done0->dmaTs ? 1 : 0, 1);
+        }
+    }
     SeMednafenSetHwEvents(0);
 }
 

@@ -148,7 +148,9 @@ A track is where a record is drawn. A producer is the state machine that emitted
 | 22 | Reserved: trigger | 22 | |
 | 23 | Slave interrupt line | 23 | Slave IRL, driven directly by `SCU_SetHBVB` |
 
-Within one producer, ordinals increase by one per record in append order and end ticks do not decrease. Nothing is promised across producers.
+Within one producer, ordinals increase by one per record in append order. End ticks do not decrease in append order, except in the DMA producers (9, 10, 11, 13 and 14). Nothing is promised across producers.
+
+The DMA producers close records on two clocks, the device's own and the bus, and the rules in section 8 pick one per end reason. Two valid ends can therefore be appended in the order they happened with the later one carrying the earlier tick: one DMAOR write completed channel 0 at DMAC tick 70119 and then disabled channel 1 at bus tick 70101. Neither tick is altered to hide this. For these producers a reader requires consecutive ordinals and start not after end in every record, and must not require ordered end ticks; it orders records for display by start tick, then ordinal. Append order remains the order in which the emulator made the changes.
 
 ## 7. Capture blob
 
@@ -363,6 +365,7 @@ The function stack holds 256 open spans per CPU, the same ceiling as the exporte
 - Function depth 257 closes the stack with flag 64 and opens a gap; the next call reseeds.
 - A blob with an unknown kind, an unknown extension and a larger `frameDescLen` parses, and the unknown parts are skipped.
 - Sh2Dmac `arg` for each transfer size, for TCR 0, and for a re-enabled channel; end precision exact for reasons 4 and 6 and scheduler-observed for 1, 7 and 8.
+- A DMA producer whose second record ends before its first (the two-channel DMAOR case above, and a CPU reset close after a DMAC-clock completion) passes the reader; the same pair in any other producer is rejected.
 - Each row of the lifecycle table, including Begin against an unacknowledged generation.
 - A Read at every boundary: offset 0, last byte, past the end, before Ready, wrong capture.
 - A v27 client that never sends `TLN` receives byte-identical replies.

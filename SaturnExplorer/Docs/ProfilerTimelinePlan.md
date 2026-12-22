@@ -166,7 +166,7 @@ Single-owner capture avoids trying to merge incompatible frame counts and modes 
 
 Add `Debug/TimelineModel.h/.cpp` and `TimelineView.h/.cpp`. Keep parsing/capture control in the driver and recording logic in emulator glue. `ProfilerPanel` owns tab/view controls and delegates drawing. `App` owns capture results and lifecycle integration.
 
-TimelineModel owns immutable frame descriptors, events, per-track interval indices, nested span relationships and gap markers. It supports time-window queries, hit testing, selected-region totals and exact identity lookup. Validate monotonicity per source, parent/child relations and clipping flags once on ingestion. Do not reconstruct continuity across loss or timeline replacement.
+TimelineModel owns immutable frame descriptors, events, per-track interval indices, nested span relationships and gap markers. It supports time-window queries, hit testing, selected-region totals and exact identity lookup. Validate ordering per source as the schema defines it (ordinals for every producer; end ticks too, except for the DMA producers, which close on two clocks), parent/child relations and clipping flags once on ingestion. Do not reconstruct continuity across loss or timeline replacement.
 
 Timeline controls are mode, display-frame count, Capture, Stop, Cancel and recording status. After capture, show completed frames, duration and terminal reason. Provide Fit Capture, Fit Frame, zoom under cursor, horizontal pan, track expansion and a time-range selection. Use cycles by default and milliseconds when actual clock metadata exists. Frame boundaries and VBlank markers remain distinct.
 
