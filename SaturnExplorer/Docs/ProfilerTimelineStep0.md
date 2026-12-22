@@ -155,13 +155,35 @@ The SCU's forced early completion is under "Remaining device cases". Device rese
 
 Asserted by the same harness (`tl_sh2`, `tl_dsp`).
 
-**SCU forced early DMA completion.** When the CPU accesses the A-bus or B-bus while an SCU DMA is active, `SCU_FromSH2_BusRW_DB` calls `ForceDMAFinish`, which runs the whole remaining transfer with no time limit and ends it inside the bus access. The existing end hook fires, but the level's `FinishTime` then holds where the transfer would have ended, not when it did: a 0xFFF-byte transfer started at 100000 and forced at 100010 had `FinishTime` 126624. The clock for this end is `SH7095_mem_timestamp`, exact, and the end reason is forced early completion. The existing end site cannot tell this case from a natural end, so the timeline needs a site in `ForceDMAFinish` itself.
+**SCU forced early DMA completion.** When the CPU accesses the A-bus or B-bus while an SCU DMA is active, `SCU_FromSH2_BusRW_DB` calls `ForceDMAFinish`, which runs the highest active level's current descriptor to its end with no time limit, inside the bus access.
+
+- Direct transfer, or the final descriptor of an indirect chain: the existing end hook fires, but the level's `FinishTime` then holds where the transfer would have ended, not when it did. A 0xFFF-byte transfer started at 100000 and forced at 100010 had `FinishTime` 126624.
+- Non-final indirect descriptor: no end event at all. `UpdateDMAInner` calls `NextIndirect`, which starts the next descriptor inside the same access, and the level stays active. A two-entry chain forced at 200010 produced a second start event at bus time 200010 and no end; a second access at 200020 then forced the final descriptor and produced the chain's one end event.
+
+The same missing boundary exists without forcing: a non-final descriptor that completes naturally also goes straight to `NextIndirect`. So the timeline closes descriptors at the per-descriptor boundary, not at the level's end:
+
+- A required site in `UpdateDMAInner`, before `NextIndirect`, closes the finished descriptor. The next descriptor's start comes after it, from the existing start site, so the order is always old end, then new start.
+- The final descriptor is closed once, at the existing site in `SCU_DoDMAEnd`.
+- `ForceDMAFinish` closes nothing itself. A required site there sets a forced context holding the bus time for the duration of the call. A close made while it is set uses that bus time, exact, with end reason forced early completion, and a start made while it is set uses the same time. Without it a non-final close uses `SCU_DMA_TimeCounter` and the final close uses the existing rule. One close per descriptor follows from this: there is no second close to suppress.
 
 **SH-2 on-chip DMAC.** The interval is on the DMAC's own clock, `DMA_Timestamp`, and that clock is not bus time.
 
 - The enabling write runs `DMA_Update(bus time)` first, which pulls an idle DMA clock up only to bus time minus 128. With the clock stale, a channel enabled at 30000 was seen at the recalc hook with `DMA_Timestamp` 29872. With the clock 10 cycles old it stayed at its own value.
-- Transfers then run from that clock, so the first are stamped before the write that enabled them. Four longword transfers cost 20 cycles each and the finishing recalc saw `DMA_Timestamp` 29952, earlier than the enabling write.
-- Rule: the start is the bus time of the write that made the channel runnable, exact. The end is `DMA_Timestamp` at the finishing recalc, labelled scheduler-observed with a bound of 128 cycles, and never drawn earlier than the start.
+- Transfers then run from that clock, so the first are stamped before the write that enabled them. Four longword transfers cost 20 cycles each and the finishing recalc saw `DMA_Timestamp` 29952, earlier than the enabling write and earlier than the 30032 the update was called for.
+- No numeric bound is claimed for the end. The 128 above is an idle catch-up rule applied after the transfer loop; the spike did not establish a bound between the DMAC clock at an end and any reference clock.
+
+The run condition is DMAOR `DME` set with `NMIF` and `AE` clear, and CHCR `DE` set with `TE` clear. It falls for four reasons, and only the first is a completion:
+
+| Cause | Seen in the spike | End clock | End reason |
+|---|---|---|---|
+| Count reached zero (`TE` set) | 4 longwords, above | DMAC clock at the recalc, scheduler-observed | complete |
+| Control write clears `DE` or `DME` | `DME` cleared at 50100 with 4090 of 4096 longwords left; `TE` clear; nothing moved while disabled | bus time of the write (the hook saw 50105: the write is charged a few cycles while a DMA is in progress), exact | disabled by a control write |
+| NMI sets `NMIF` | `TE` clear, count untouched; `SetNMI` runs no `DMA_Update`, so `DMA_Timestamp` at the hook is the last update's value | DMAC clock at the recalc, scheduler-observed | NMI |
+| Address error sets `AE` | Not run; read from `DMA_DoTransfer`, which recalcs inside the transfer | DMAC clock at the recalc, scheduler-observed | address error |
+
+Every end is written as the later of its clock and the span's start. NMIF and AE are not per channel, so one edge ends both channels' spans.
+
+A later rising edge is a new span with the next generation, not a continuation: after `DME` was set again at 50200 the channel resumed from the remaining count, 4090. Its requested size is the count at that edge. `DMA_DoTransfer` caches SAR, DAR and TCR in locals, so at a falling edge inside a transfer the registers are stale: nothing in the record is read from them at an end.
 
 **SCU DSP single step.** A control write with bit 17 runs one instruction, only when the DSP is neither executing nor paused. The DSP is never running: `IsRunning()` is false before and after, no event is scheduled, and `DSP.LastTS` is the bus time. The instruction is not counted in the scheduled instruction-work counter. Stepping through END changes nothing (the budget END subtracts to leave the loop is put back). With the execute bit in the same write the DSP starts and the step does nothing. So a step is a marker at the bus time, never a span.
 

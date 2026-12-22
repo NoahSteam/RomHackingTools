@@ -288,9 +288,9 @@ The two interrupt-line tracks come from different code and mean different things
 
 A DSP single step (control bit 17) is a ScuDsp record with the marker flag: start and end are the bus time of the write, start cause 3, stop reason 0, and the type 4 extension carries 0. The DSP is not running during a step, so it is never a span.
 
-An Sh2Dmac span starts at the bus time of the write that made the channel runnable (start cause 3, exact). Its end is the DMAC's own clock at the finishing recalc, which can lag the bus by up to 128 cycles: the end is written as the later of that clock and the start, with end precision scheduler-observed.
+An Sh2Dmac span starts at the bus time of the write that made the channel runnable (start cause 3, exact). It ends when the run condition falls, for any reason. End reason 6 (a control write cleared DE or DME) ends at the bus time of that write, exact. End reasons 1, 7 and 8 (count reached zero, NMI, address error) end at the DMAC's own clock at the recalc, with end precision scheduler-observed; no bound on that clock against bus time is stated. Every end is written as the later of its clock and the start. NMI and address error end both channels' spans. A later rising edge is a new record with the next generation, and its `b` is the count remaining at that edge. No field is read from SAR, DAR or TCR at an end, because the emulator caches them inside a transfer.
 
-A ScuDma record with end reason 3 ends at the bus time of the CPU access that forced it, exact. The level's `FinishTime` is not used for it.
+A ScuDma record is one descriptor. Each indirect descriptor is closed at its own boundary, before the next one starts, so within a level the order is always end, then start. A record with end reason 3 ends at the bus time of the CPU access that forced it, exact, and the level's `FinishTime` is not used for it; when that descriptor was not the chain's last, the next record starts at the same time. A descriptor is closed exactly once.
 
 ### Extension payloads
 
@@ -318,7 +318,7 @@ Type 3, DMA detail, `length` 16, 3 units:
 | 0 | u32 | destination address |
 | 4 | u8 | route: high nibble source bus, low nibble destination bus. 0 unknown, 1 A-bus, 2 B-bus, 3 CPU bus. 0 for Sh2Dmac |
 | 5 | u8 | start cause: 1 enable write, 2 interrupt factor (start precision scheduler-observed), 3 run condition met (Sh2Dmac), 0 unknown |
-| 6 | u8 | end reason: 1 complete, 2 forced stop (SCU register 0x60), 3 forced early completion, 4 reset or load, 5 rejected, 0 still open at seal |
+| 6 | u8 | end reason: 1 complete, 2 forced stop (SCU register 0x60), 3 forced early completion, 4 reset or load, 5 rejected, 6 disabled by a control write (Sh2Dmac), 7 NMI (Sh2Dmac), 8 address error (Sh2Dmac), 0 still open at seal |
 | 7 | u8 | channel: SCU level 0 to 2, or on-chip channel 0 or 1 |
 | 8 | u32 | descriptor generation, increasing per channel within the capture |
 | 12 | u32 | flags: 1 indirect descriptor |

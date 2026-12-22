@@ -762,6 +762,45 @@ void ScuDma()
         Expect("one start and one end", (Find(SE_HWEV_K_SCU_DMA_START) && !Find(SE_HWEV_K_SCU_DMA_START, 1) &&
                                          Find(SE_HWEV_K_SCU_DMA_END) && !Find(SE_HWEV_K_SCU_DMA_END, 1)) ? 1 : 0, 1);
     }
+
+    std::printf("forced completion of a NON-final indirect descriptor: no end event, the next descriptor starts in the access\n");
+    for (auto& d : DMALevel) { d.Active = false; d.GoGoGadget = false; d.Enable = false; }
+    SCU_DMA_ReadOverhead = 0;
+    {
+        const uint32 tab = WRAMH_A + 0x6000;
+        W32(tab + 0, 0x800);  W32(tab + 4, SCSP_A);          W32(tab + 8, WRAMH_A + 0x4000);                 // count, dest, src
+        W32(tab + 12, 0x800); W32(tab + 16, SCSP_A + 0x1000); W32(tab + 20, (WRAMH_A + 0x5000) | 0x80000000); // final
+        Sreg(0x24, tab);
+        Sreg(0x2C, (1u << 8) | 1u);
+        Sreg(0x34, (1u << 24) | 7);                      // indirect, start on the enable write
+        DmaIdleTo(199950);
+        gSeen.clear();
+        SH7095_mem_timestamp = 200000;
+        Sreg(0x30, 0x101);
+        Expect("indirect: the first descriptor started", Find(SE_HWEV_K_SCU_DMA_START) != nullptr ? 1 : 0, 1);
+        if (const Seen* a = Find(SE_HWEV_K_SCU_DMA_START))
+            Expect("indirect: first descriptor's source", a->a[1], WRAMH_A + 0x4000);
+        SH7095_mem_timestamp = 200010;
+        uint32 db = 0;
+        SCU_FromSH2_BusRW_DB<uint16, true>(SCSP_A, &db, nullptr);
+        Expect("after the access: the level is STILL active (on the second descriptor)", DMALevel[1].Active > 0 ? 1 : 0, 1);
+        Expect("after the access: NO end event, the first descriptor's end has no hook", Find(SE_HWEV_K_SCU_DMA_END) == nullptr ? 1 : 0, 1);
+        const Seen* b = Find(SE_HWEV_K_SCU_DMA_START, 1);
+        Expect("after the access: a second start event, for the next descriptor", b != nullptr ? 1 : 0, 1);
+        if (b)
+        {
+            Expect("second start: source is the second table entry", b->a[1], WRAMH_A + 0x5000);
+            Expect("second start: the bus time at the hook is the access", b->memTs, 200010);
+        }
+        Expect("after the access: SCU_DMA_TimeCounter is SCU_DMA_RunUntil", SCU_DMA_TimeCounter, SCU_DMA_RunUntil);
+        // A second access forces the final descriptor, and only now does the existing end hook fire.
+        SH7095_mem_timestamp = 200020;
+        SCU_FromSH2_BusRW_DB<uint16, true>(SCSP_A, &db, nullptr);
+        Expect("second access: the level is inactive", DMALevel[1].Active != 0 ? 1 : 0, 0);
+        const Seen* e = Find(SE_HWEV_K_SCU_DMA_END);
+        Expect("second access: the one end event of the chain", (e != nullptr && Find(SE_HWEV_K_SCU_DMA_END, 1) == nullptr) ? 1 : 0, 1);
+        if (e) Expect("second access: end at the bus time of that access", e->memTs, 200020);
+    }
     SeMednafenSetHwEvents(0);
 }
 
@@ -803,8 +842,8 @@ void OnChipDmac()
         {
             const int32 cost = en->dmaTs - startDma;
             Expect("end: the DMA clock advanced by the bus cost of 4 longword transfers, 20 each", cost, 80);
-            Expect("end: DMA_Timestamp at the hook is the start clock plus that cost, whatever the update's time",
-                   en->dmaTs, startDma + cost);
+            // No bound against bus time is claimed for the end: the update that ran it was called for 30032.
+            Expect("end: the DMA clock at the hook is behind the time the update was called for", en->dmaTs < 30032 ? 1 : 0, 1);
             std::printf("       (enabled at 30000, DMA clock %d at the hook, 4 longwords cost %d cycles, modelled end %d, "
                         "%d update(s))\n", (int)startDma, (int)cost, (int)en->dmaTs, (int)calls);
             Expect("a short transfer's modelled end is BEFORE the write that enabled it: not a bus-time interval",
@@ -827,6 +866,56 @@ void OnChipDmac()
         for (auto& d : gDmac) if (d.runMask & 1) { st = &d; break; }
         Expect("a recalc saw channel 0 able to run", st != nullptr ? 1 : 0, 1);
         if (st) Expect("start: DMA_Timestamp at the hook is its own last value, 10 behind the write", st->dmaTs, 39990);
+    }
+
+    std::printf("on-chip DMAC: the run condition falls without the transfer completing (control write, then NMI)\n");
+    Fresh(0, 50000);
+    CPU[0].MWFP32[7](0xFFFFFF80, WRAMH_A + 0x8000);
+    CPU[0].MWFP32[7](0xFFFFFF84, WRAML_A);
+    CPU[0].MWFP32[7](0xFFFFFF88, 0x1000);
+    CPU[0].MWFP32[7](0xFFFFFF8C, chcr);
+    CPU[0].DMA_Timestamp = 49990;
+    SH7095_mem_timestamp = 50000;
+    CPU[0].MWFP32[7](0xFFFFFFB0, 1);
+    CPU[0].DMA_Update(50032);
+    {
+        auto last = [&]() -> const DmacSeen* { return gDmac.empty() ? nullptr : &gDmac.back(); };
+        const uint32 tcrA = CPU[0].DMACH[0].TCR;
+        Expect("partly run: some of 0x1000 longwords moved, not all", (tcrA > 0 && tcrA < 0x1000) ? 1 : 0, 1);
+        gDmac.clear();
+        SH7095_mem_timestamp = 50100;
+        CPU[0].MWFP32[7](0xFFFFFFB0, 0);             // DMAOR.DME cleared
+        const DmacSeen* off = last();
+        Expect("DME cleared: a recalc saw channel 0 no longer able to run", (off && !(off->runMask & 1)) ? 1 : 0, 1);
+        Expect("DME cleared: TE is clear, this is NOT a completion", (int)(CPU[0].DMACH[0].CHCR & 2), 0);
+        // The write is charged a few cycles while a DMA is in progress, so the hook sees the write's own bus time.
+        if (off) ExpectRange("DME cleared: the bus time at the hook is that of the write", off->memTs, 50100, 50110);
+        const uint32 tcrB = CPU[0].DMACH[0].TCR;
+        Expect("DME cleared: the count is where the transfer stopped", (tcrB > 0 && tcrB <= tcrA) ? 1 : 0, 1);
+        CPU[0].DMA_Update(50150);
+        Expect("while disabled nothing moves", CPU[0].DMACH[0].TCR, tcrB);
+        gDmac.clear();
+        SH7095_mem_timestamp = 50200;
+        CPU[0].MWFP32[7](0xFFFFFFB0, 1);             // re-enabled
+        const DmacSeen* on = last();
+        Expect("re-enabled: a recalc saw channel 0 able to run again", (on && (on->runMask & 1)) ? 1 : 0, 1);
+        if (on) ExpectRange("re-enabled: the bus time at the hook is that of the write", on->memTs, 50200, 50210);
+        Expect("re-enabled: it resumes from the remaining count, not the programmed one", CPU[0].DMACH[0].TCR, tcrB);
+
+        CPU[0].DMA_Update(50232);
+        const uint32 tcrC = CPU[0].DMACH[0].TCR;
+        const int32 dmaBefore = CPU[0].DMA_Timestamp;
+        gDmac.clear();
+        CPU[0].SetNMI(true); CPU[0].SetNMI(false); CPU[0].SetNMI(true);   // one of these is the active edge
+        const DmacSeen* nmi = nullptr;
+        for (auto& d : gDmac) if (!(d.runMask & 1)) { nmi = &d; break; }
+        Expect("NMI: a recalc saw channel 0 no longer able to run", nmi != nullptr ? 1 : 0, 1);
+        Expect("NMI: DMAOR.NMIF is set", (int)(CPU[0].DMAOR & 2), 2);
+        Expect("NMI: TE is clear, this is NOT a completion", (int)(CPU[0].DMACH[0].CHCR & 2), 0);
+        Expect("NMI: the count is untouched by the edge", CPU[0].DMACH[0].TCR, tcrC);
+        // SetNMI does not run DMA_Update first, so the DMA clock at this hook is the last update's, not the edge's.
+        if (nmi) Expect("NMI: DMA_Timestamp at the hook was not advanced to the edge", nmi->dmaTs, dmaBefore);
+        Expect("NMI: mid-transfer, some count remains", (tcrC > 0 && tcrC < tcrB) ? 1 : 0, 1);
     }
     SeMednafenSetHwEvents(0);
 }
