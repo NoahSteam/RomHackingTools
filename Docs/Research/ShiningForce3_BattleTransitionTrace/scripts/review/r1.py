@@ -1,0 +1,37 @@
+import sys,gzip,zlib,struct,hashlib,pickle,os
+import numpy as np
+D=os.environ.get("SF3_TRACE_DIR", "states") + "/"
+def raw(path):
+    b=open(path,'rb').read()
+    o=zlib.decompressobj(31)
+    try:
+        d=o.decompress(b); ok=o.eof
+    except Exception as e:
+        d=b''; ok=False
+    return d,ok
+def parse(d):
+    w,h=struct.unpack('<II',d[24:32]); i=32+w*h*3
+    out={}; secs=[]
+    while i+36<=len(d):
+        name=d[i:i+32].split(b'\0')[0].decode('latin1'); size=struct.unpack('<I',d[i+32:i+36])[0]
+        j=i+36; end=j+size; secs.append((name,size,end<=len(d)))
+        while j<min(end,len(d)):
+            nl=d[j]; nm=d[j+1:j+1+nl].decode('latin1'); sz=struct.unpack('<I',d[j+1+nl:j+5+nl])[0]
+            if j+5+nl+sz>len(d): break
+            out[name+"/"+nm]=d[j+5+nl:j+5+nl+sz]; j+=5+nl+sz
+        if j!=end and end<=len(d): print("  MISALIGN",name,j,end)
+        i=end
+    return out,secs,i,len(d)
+KEYS=["SCSP/RAM","SCSP/DSP.MPROG","SCSP/RBP","SCSP/RBL","SCU/DSP_ProgRAM","SCU/&DSP.DataRAM[0][0]","SCU/DSP.PC","SCU/DSP.State","MAIN/WorkRAML","MAIN/WorkRAMH","VDP1/VRAM","CDB/Buffers->Data"]
+S={}
+if __name__!="__main__": raise SystemExit
+for n in range(150):
+    d,ok=raw(D+"s%03d.mc"%n)
+    if len(d)<64: print(n,"no data"); continue
+    out,secs,i,L=parse(d)
+    if n in (0,16): print(n,ok,len(d),"hdr",d[:24],struct.unpack('<II',d[24:32]),"end",i,L,[(s[0],s[1]) for s in secs][:40])
+    if not ok: print(n,"TRUNC len",len(d),"have:",[k for k in KEYS if k in out])
+    S[n]={k:out[k] for k in KEYS if k in out}; S[n]['ok']=ok
+pickle.dump(S,open("S.pkl","wb"),4)
+s=S[0]
+for k in KEYS: print(k,len(s[k]), s[k][:8].hex() if len(s[k])<=8 else "")
