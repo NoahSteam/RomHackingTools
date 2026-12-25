@@ -10,7 +10,7 @@
 #   s000.mc ... sNNN.mc  the states
 #   times.txt            index, seconds since movie playback started
 #   hashes.txt           index, MD5 of each state file
-#   provenance.txt       Mednafen version line, disc file MD5s, movie file MD5
+#   provenance.txt       Mednafen version line and executable MD5, disc file MD5s, movie file MD5
 #
 # Usage: .\trace.ps1 -Disc <game .cue> -MednafenDir <folder holding mednafen.exe> -OutDir <new folder>
 # Note: Mednafen's movie and state slots are per game. This overwrites state slots 1-4 for this disc.
@@ -26,6 +26,7 @@ if (-not (Test-Path $movie)) { throw "input movie not found: $movie" }
 
 # Provenance: which emulator, which disc, which input.
 $ver = (& "$m\mednafen.exe" 2>&1 | Select-Object -First 3) -join " "
+$ver += " exe-md5=$((Get-FileHash "$m\mednafen.exe" -Algorithm MD5).Hash)"
 $discDir = Split-Path $Disc
 $discFiles = @($Disc) + (Select-String -Path $Disc -Pattern 'FILE "(.+?)"' | ForEach-Object { Join-Path $discDir $_.Matches[0].Groups[1].Value })
 @("mednafen: $ver") +
@@ -41,9 +42,17 @@ Add-Type -Name KT -Namespace S -MemberDefinition @'
 function Key([byte]$scan) { [S.KT]::keybd_event(0, $scan, 8, 0); Start-Sleep -Milliseconds 90; [S.KT]::keybd_event(0, $scan, 10, 0); Start-Sleep -Milliseconds 60 }
 function Front($h) { [S.KT]::keybd_event(0x12, 0, 0, 0); [S.KT]::SetForegroundWindow($h) | Out-Null; [S.KT]::keybd_event(0x12, 0, 2, 0); Start-Sleep -Milliseconds 300 }
 function GzipComplete($path) {
-    try { $fs = [IO.File]::OpenRead($path); $gz = New-Object IO.Compression.GZipStream($fs, [IO.Compression.CompressionMode]::Decompress)
-          $buf = New-Object byte[] 1048576; while ($gz.Read($buf, 0, $buf.Length) -gt 0) {}; return $true }
-    catch { return $false } finally { if ($gz) { $gz.Dispose() }; if ($fs) { $fs.Dispose() } }
+    # A whole gzip member decompresses to exactly the length in its 8-byte trailer (ISIZE, mod 2^32).
+    # A truncated file throws, or ends early and disagrees with the last 4 bytes it does have.
+    # Checked against the 2026-12-25 run: this flags exactly its 19 truncated copies and passes the other 131.
+    $bytes = [IO.File]::ReadAllBytes($path)
+    if ($bytes.Length -lt 18 -or $bytes[0] -ne 0x1f -or $bytes[1] -ne 0x8b) { return $false }
+    $isize = [BitConverter]::ToUInt32($bytes, $bytes.Length - 4)
+    $ms = New-Object IO.MemoryStream(,$bytes)
+    $gz = New-Object IO.Compression.GZipStream($ms, [IO.Compression.CompressionMode]::Decompress)
+    $buf = New-Object byte[] 1048576; [uint64]$total = 0
+    try { while (($r = $gz.Read($buf, 0, $buf.Length)) -gt 0) { $total += $r } } catch { return $false } finally { $gz.Dispose() }
+    return (($total % 4294967296) -eq $isize)
 }
 
 $p = Start-Process -FilePath "$m\mednafen.exe" -ArgumentList "`"$Disc`"" -WorkingDirectory $m -PassThru
@@ -73,8 +82,13 @@ for ($i = 0; $i -lt $Count; $i++) {
     if (-not $ok) { "{0:D3} {1:N2} SAVE NOT CONFIRMED" -f $i, $ts | Add-Content "$OutDir\times.txt"; continue }
     $dst = "$OutDir\s{0:D3}.mc" -f $i
     Copy-Item $src $dst
+    # Check the copy itself too: the slot could be rewritten between the check and the copy.
+    if (-not (GzipComplete $dst)) { Remove-Item $dst; "{0:D3} {1:N2} COPY INCOMPLETE" -f $i, $ts | Add-Content "$OutDir\times.txt"; continue }
     "{0:D3} {1:N2}" -f $i, $ts | Add-Content "$OutDir\times.txt"
     "{0:D3} {1}" -f $i, (Get-FileHash $dst -Algorithm MD5).Hash | Add-Content "$OutDir\hashes.txt"
 }
 $p.CloseMainWindow() | Out-Null
-"done: $OutDir"
+$got = @(Get-ChildItem $OutDir -Filter "s*.mc").Count
+"done: $OutDir, $got of $Count states captured"
+# Indices are wall-clock slots, so a given index is not the same scene phase from one run to the next.
+if ($got -lt $Count) { Write-Error "$($Count - $got) saves were not captured; see times.txt"; exit 1 }

@@ -39,7 +39,19 @@ print(" ", ", ".join("s%03d %d/%d" % (n, a, b) for n, (a, b) in res.items()))
 hits = set()
 for n in res:
     hay = grams_all(BE(n, "SCSP/RAM")); hits |= (gw | gv) & hay
-print("distinct matching grams across s000-s028:", len(hits), [x.hex() for x in sorted(hits)][:20])
+print("distinct matching grams across s000-s028:", len(hits))
+for x in sorted(hits): print("   ", x.hex(), "found at sound RAM", hex(BE(20, "SCSP/RAM").find(x)) if x in BE(20, "SCSP/RAM") else "(other state)")
 # baseline: how often would random 8-grams from WRAM-H (not battle data) match? (chance-match control)
+# Control (single state on each side): grams from an unrelated WRAM-H change, s000->s001, searched in
+# the sound RAM of one state, s015. It only estimates how often unrelated non-trivial data matches by chance.
 ctl, _ = changed_grams(BE(0, "MAIN/WorkRAMH"), BE(1, "MAIN/WorkRAMH"))
-print("control: WRAM-H s000->s001 grams found in s015 sound RAM: %d of %d" % (len(ctl & grams_all(BE(15, "SCSP/RAM"))), len(ctl)))
+print("control (single state): WRAM-H s000->s001 grams found in s015 sound RAM: %d of %d" % (len(ctl & grams_all(BE(15, "SCSP/RAM"))), len(ctl)))
+# The walk-up load: low work RAM 0x2E8000-0x2F135C changed between s006 (10.7 s) and s007 (12.6 s).
+# Search its changed windows, the same way, in every state's sound RAM from s000 to s028.
+gk, tk = changed_grams(BE(6, "MAIN/WorkRAML"), BE(7, "MAIN/WorkRAML"))
+print("walk-up s006->s007 WRAM-L grams: %d of %d windows" % (len(gk), tk))
+wk = {n: len(gk & grams_all(BE(n, "SCSP/RAM"))) for n in ids if n <= 28}
+print("  per state hits:", ", ".join("s%03d %d" % kv for kv in wk.items()))
+allk = set()
+for n in wk: allk |= gk & grams_all(BE(n, "SCSP/RAM"))
+for x in sorted(allk): print("   ", x.hex())

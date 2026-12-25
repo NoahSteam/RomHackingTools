@@ -54,22 +54,35 @@ sound chip", such as sound-RAM DMA used briefly as a transfer path inside one fr
 |---|---|
 | Emulator | Mednafen 1.32.1, Saturn Explorer build (v1.6) |
 | Disc, Shining Force III (USA), Mednafen ID `e311d215758a7ffeacce54b7adef8424` | `.cue` MD5 `B36A870EACF55D95C0A98A6BDD4AD36F`; track 1 `.bin` MD5 `51CC5502A3D6192CDE39E9F4001EC701`; track 2 `.bin` MD5 `740D0C4A5889EAF72A76268BBCB498C8` |
+| Emulator executable | `mednafen.exe` MD5 `CF3B20116F4E1863AF8C568806A7E362` |
 | Input movie, slot 9, recorded 2026-12-23 | `.mcm` MD5 `EE961C0B6EC409C9AB9F358B122EBF5C` |
+
+Snapshot times are wall-clock seconds since playback began. Mednafen's save states hold no frame
+counter that we could find, and the movie's playback position was not recorded, so no frame
+numbers are available for this run. For the same reason, an index from a future capture is not
+guaranteed to be the same scene phase as the same index here. Match states by content or by scene,
+not by index.
 
 **Capture integrity in the original run.** The original script copied each slot after a fixed
 350 ms wait, with no check that the save was new or complete.
 
 - 19 of the 150 copies have an incomplete gzip stream (`review/r7.py` lists them).
-- `review/r1.py` recovers them by streaming zlib. It keeps a field only if it was read whole at its
-  expected size.
+- `review/r1.py` recovers them by streaming zlib. It rejects any entry that runs past its section
+  or the data, and keeps a field only at its expected size. Re-run with these guards, it extracts
+  every field exactly as before.
 - Sound RAM, the DSPs, VDP1 and the CD buffers come back from every truncated state. Low work RAM
   comes back from all but two.
 - A stale copy (an older save left in the slot) would show up as a duplicate. No two states are
   identical in sound RAM, high work RAM and VDP1 together, and no two consecutive states have
   identical sound RAM (`review/r7.py`).
-- `scripts/trace.ps1` now waits for each save to be new, stable in size and a complete gzip stream.
-  It also writes per-state MD5s and a provenance file. Future runs therefore don't depend on the
-  recovery step.
+- `scripts/trace.ps1` now waits for each save to be new and stable in size. It then checks that
+  the gzip stream is complete: it must decompress to exactly the length recorded in the gzip
+  trailer. It checks the slot file and the copy. On this run's 150 files, that check flags exactly
+  the 19 truncated ones.
+- A save that never confirms is logged and skipped. The script then reports how many states it
+  captured, and exits with an error if any are missing. `review/r1.py` reports coverage too.
+- `trace.ps1` also writes per-state MD5s and a provenance file. Future runs therefore don't depend
+  on the recovery step.
 
 The save states themselves (269 MB) are not in the repo, because they hold game memory. See
 **Reproducing** below.
@@ -97,8 +110,8 @@ The save states themselves (269 MB) are not in the repo, because they hold game 
    - The first change outside those areas comes after the battle, at 59.0 s (s029), at
      0x7C000–0x7DFEA. Next come 0x7083E–0x75DBC at s033 and 0x6A800–0x6AEE2 at s034, about 30 KB
      in all. Nothing changes after that, through s149.
-2. **No battle data was found anywhere in sound RAM, in any sampled state.** `review/r7.py` ran
-   the search.
+2. **No non-trivial window of the battle data matches sound RAM in any state from s000 to s028.**
+   `review/r7.py` ran the search.
    - **The battle data:** every 8-byte-aligned window containing a byte that changed between s015
      (black screen) and s019 (close-up). That is 18,937 windows in low work RAM and 23,703 in
      VDP1. Windows with fewer than 3 distinct byte values were dropped as uninformative, leaving
@@ -107,9 +120,13 @@ The save states themselves (269 MB) are not in the repo, because they hold game 
      driver area and the echo buffer, at every byte offset.
    - **Result:** no VDP1 value occurs in sound RAM in any state. 26 or 27 of the work-RAM values
      occur in every state. All 27 are trivial patterns: counting sequences (0x0015, 0x0016,
-     0x0017 …), small integers, and runs of 0xFFFF and 0xFFFE.
-   - **Control:** 863 values from an unrelated change in high work RAM found 0 matches in sound
-     RAM. Chance matches of non-trivial data are therefore rare.
+     0x0017 …), small integers, and runs of 0xFFFF and 0xFFFE. `r7.py` prints every one, with
+     where it sits in sound RAM. 24 of the 27 are one counting table at 0x4873–0x48AB, inside the
+     driver's work area.
+   - **Control:** 863 values from an unrelated change in high work RAM (s000→s001) found 0 matches
+     in the sound RAM of one state, s015. Chance matches of non-trivial data are therefore rare. The
+     control covers a single state on each side; it estimates the chance rate and is not a second
+     search.
    - **Limits:** a byte search finds data stored as-is. It cannot find the same data compressed or
      transformed, and it cannot see data that came and went between two snapshots.
 3. **The SCSP DSP program never changed.** All 150 states have the same MPROG hash, and RBP and RBL
@@ -174,8 +191,10 @@ The save states themselves (269 MB) are not in the repo, because they hold game 
    bits and a low-byte entropy of 7.97–7.99 bits, the pattern of 16-bit PCM. This supports the
    table above. It does not prove that every byte is audio.
 10. **A walk-up load exists, but into low work RAM.** 37 KB changes at 0x2E8000–0x2F135C between
-    10.7 and 12.6 s. None of it is in sound RAM, and it is overwritten by the close-up load. What
-    it is has not been identified.
+    s006 (10.7 s) and s007 (12.6 s), and the close-up load later overwrites it. `review/r7.py`
+    searched this load's own changed windows the same way as the battle data. That is 4,700
+    distinct 8-byte values, searched in every state's sound RAM from s000 to s028. There were 0
+    matches. What the load is has not been identified.
 
 ## Inferred
 
@@ -242,6 +261,6 @@ cd ..; python diff.py; python a2.py; python a3.py; python a4.py
 | `scripts/diff.py`, `a2.py`, `a3.py`, `a4.py` | First pass: per-state diffs, a sound-RAM search, load ranges and texture staging. These don't swap bytes and don't recover truncated states. |
 | `scripts/review/r1.py` | Extracts the fields from every state, including truncated ones, checks their sizes, and caches them in `S.pkl`. |
 | `scripts/review/r2.py`–`r6.py` | Fable's re-analysis: CD comparison in matching byte order, the driver table, entropy and timing. |
-| `scripts/review/r7.py` | The full search of sound RAM in every state (answers review point 1) and the stale-copy check (point 4). |
+| `scripts/review/r7.py` | The full sound-RAM search in every state, for the battle data and for the walk-up load. Also the stale-copy check. Prints every hit. |
 | `data/times.txt` | State index and seconds since playback started. |
 | `data/diff.txt` | Output of `diff.py`. |
