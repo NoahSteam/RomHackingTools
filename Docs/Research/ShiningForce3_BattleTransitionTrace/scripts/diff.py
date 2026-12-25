@@ -1,5 +1,7 @@
 import mcs, hashlib, glob, numpy as np
-fs=sorted(glob.glob("st/s*.mc")); T=[float(l.split()[1]) for l in open("times.txt")]
+import os
+D = os.environ.get("SF3_TRACE_DIR", "states")  # folder holding s000.mc ... s149.mc and times.txt
+fs=sorted(glob.glob(D + "/s*.mc")); T=[float(l.split()[1]) for l in open(D + "/times.txt")]
 K={"snd":"SCSP/RAM","mprog":"SCSP/DSP.MPROG","scup":"SCU/DSP_ProgRAM","scud":"SCU/&DSP.DataRAM[0][0]","wl":"MAIN/WorkRAML","wh":"MAIN/WorkRAMH","v1":"VDP1/VRAM"}
 prev=None; rows=[]
 def rng(a,b,blk=0x1000):

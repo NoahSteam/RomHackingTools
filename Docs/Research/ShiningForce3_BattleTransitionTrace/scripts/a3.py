@@ -1,5 +1,7 @@
 import mcs, numpy as np
-L=lambda i: mcs.load("st/s%03d.mc"%i)
+import os
+D = os.environ.get("SF3_TRACE_DIR", "states")  # folder holding s000.mc ... s149.mc and times.txt
+L=lambda i: mcs.load(D + "/s%03d.mc"%i)
 a,b,c,d=L(15),L(19),L(24),L(26)
 print([ (k,v.hex()) for k,v in a.items() if k.startswith("SCSP/") and len(v)<=4 and any(t in k for t in ("RBP","RBL","RB","DSP.RWAddr","MDEC"))])
 def ranges(x,y,gap=256):

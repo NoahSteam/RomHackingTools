@@ -1,5 +1,7 @@
 import mcs, numpy as np, hashlib, struct
-L=lambda i: mcs.load("st/s%03d.mc"%i)
+import os
+D = os.environ.get("SF3_TRACE_DIR", "states")  # folder holding s000.mc ... s149.mc and times.txt
+L=lambda i: mcs.load(D + "/s%03d.mc"%i)
 S={i:L(i) for i in (0,5,9,13,14,15,19,20,24,26,28,32,33,34,60)}
 snd=lambda i: np.frombuffer(S[i]["SCSP/RAM"],np.uint8)
 # 1. sound RAM changes vs state 0 outside the routine areas

@@ -23,6 +23,7 @@ def parse(d):
         i=end
     return out,secs,i,len(d)
 KEYS=["SCSP/RAM","SCSP/DSP.MPROG","SCSP/RBP","SCSP/RBL","SCU/DSP_ProgRAM","SCU/&DSP.DataRAM[0][0]","SCU/DSP.PC","SCU/DSP.State","MAIN/WorkRAML","MAIN/WorkRAMH","VDP1/VRAM","CDB/Buffers->Data"]
+EXPECT={"SCSP/RAM":0x80000,"SCSP/DSP.MPROG":1024,"SCU/DSP_ProgRAM":1024,"SCU/&DSP.DataRAM[0][0]":1024,"MAIN/WorkRAML":0x100000,"MAIN/WorkRAMH":0x100000,"VDP1/VRAM":0x80000,"CDB/Buffers->Data":470400}
 S={}
 if __name__!="__main__": raise SystemExit
 for n in range(150):
@@ -31,7 +32,10 @@ for n in range(150):
     out,secs,i,L=parse(d)
     if n in (0,16): print(n,ok,len(d),"hdr",d[:24],struct.unpack('<II',d[24:32]),"end",i,L,[(s[0],s[1]) for s in secs][:40])
     if not ok: print(n,"TRUNC len",len(d),"have:",[k for k in KEYS if k in out])
-    S[n]={k:out[k] for k in KEYS if k in out}; S[n]['ok']=ok
+    # Accept a recovered field only at its expected size: a truncated stream can end mid-entry.
+    bad=[k for k in KEYS if k in out and k in EXPECT and len(out[k])!=EXPECT[k]]
+    if bad: print(n,"dropped wrong-size fields:",bad)
+    S[n]={k:out[k] for k in KEYS if k in out and k not in bad}; S[n]['ok']=ok
 pickle.dump(S,open("S.pkl","wb"),4)
 s=S[0]
 for k in KEYS: print(k,len(s[k]), s[k][:8].hex() if len(s[k])<=8 else "")

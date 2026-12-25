@@ -1,4 +1,4 @@
-import zlib,struct,pickle
+import os,zlib,struct,pickle
 import numpy as np
 D=os.environ.get("SF3_TRACE_DIR", "states") + "/"
 def load(n):

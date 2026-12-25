@@ -29,8 +29,3 @@ c7=newchunks(BE(7,"MAIN/WorkRAML"),BE(6,"MAIN/WorkRAML")); cd=b''.join(S[n]["CDB
 print("s006->s007 WRAM-L 2E8000 load: %d chunks, %d in CD bufs s0-8, %d in sndRAM, in VDP1@s8 %d, in WRAM-H s7 %d"%(len(c7),sum(1 for x in c7 if x in cd),sum(1 for x in c7 if x in BE(6,"SCSP/RAM")),sum(1 for x in c7 if x in BE(8,"VDP1/VRAM")),sum(1 for x in c7 if x in BE(7,"MAIN/WorkRAMH"))))
 w7=BE(7,"MAIN/WorkRAML"); print(" 2E8000:",w7[0xE8000:0xE8040].hex()); 
 import re; print(" strings:",re.findall(rb'[A-Z0-9_]{4,}\.[A-Z]{3}',BE(7,"MAIN/WorkRAMH"))[:20], re.findall(rb'[A-Z0-9_]{4,}\.[A-Z]{3}',BE(19,"MAIN/WorkRAMH"))[:20])
-# slot sample addresses seen
-sa=set()
-for n in ids:
-    r=np.frombuffer(S[n].get("SCSP/SlotRegs",b''),'<u2')
-print("ring: MDEC etc n/a")
